@@ -7882,3 +7882,16 @@ review write-up). The guard and its tests stay: uncited or unbacked paragraphs
 are dropped silently; if none is left the write-up is asked for once more, and
 if still none the findings stand alone with no message.
 
+## Assess verdict rows: every "worth a look" opens (2026-12-19, MCP 0.8.105)
+
+Simon: Readable's "worth a look" opened to its notes, Sound's did nothing, and
+the footer repeated the count ("3 findings in total" under "3 readability
+notes."). Now: Sound's headline count is backed by findings (advisory, grouped
+as Health groups them: units, structure, simulation; `detail.group`), a row has
+a chevron only when it has findings, Readable's headline names what the notes
+are (formulas nesting deeper than `SHAPE_BUDGET`, variables that only restate
+another), and the footer is only the pointer to Design → Model → Readability,
+shown when there are readability notes. Sound's findings are advisory, so they
+are not design-review or critique findings. `loop_assess_model` text gains them
+under "Worth a look" and the new Readable headline.
+

@@ -38968,6 +38968,17 @@ function warningDimension(text2) {
   const found = WARNING_DIMENSIONS.find((c) => c.patterns.some((p) => p.test(String(text2 ?? ""))));
   return found ? found.key : "other";
 }
+function summariseWarnings(validation) {
+  const errors = validation?.errors || [];
+  const warnings = validation?.warnings || [];
+  const groups = WARNING_DIMENSIONS.map((c) => ({ key: c.key, label: c.label, items: [] }));
+  const other = { key: "other", label: "Other checks", items: [] };
+  for (const w of warnings) {
+    const key = warningDimension(w);
+    (key === "other" ? other : groups.find((g) => g.key === key)).items.push(w);
+  }
+  return { errors, groups: [...groups, other].filter((g) => g.items.length > 0), warningCount: warnings.length };
+}
 function warningCounts(validation) {
   const counts = { units: 0, structure: 0, readability: 0, drift: 0, evidence: 0, data: 0, simulation: 0, other: 0 };
   for (const w of validation?.warnings || []) counts[warningDimension(w)] += 1;
@@ -39540,7 +39551,7 @@ function backingCoverage(model) {
 function soundVerdict(model, validation) {
   const errors = validation?.errors || [];
   if (errors.length > 0) {
-    const findings = errors.map((message, i) => ({
+    const findings2 = errors.map((message, i) => ({
       id: `sound:error:${i}`,
       dimension: "sound",
       severity: "problem",
@@ -39549,7 +39560,7 @@ function soundVerdict(model, validation) {
       variables: [],
       detail: {}
     }));
-    return verdict("problem", `Cannot run: ${errors.length} validation error${errors.length === 1 ? "" : "s"}.`, findings);
+    return verdict("problem", `Cannot run: ${errors.length} validation error${errors.length === 1 ? "" : "s"}.`, findings2);
   }
   const counts = warningCounts(validation);
   const relevant = counts.units + counts.structure + counts.simulation;
@@ -39560,7 +39571,20 @@ function soundVerdict(model, validation) {
     counts.structure > 0 ? `${counts.structure} structural` : null,
     counts.simulation > 0 ? `${counts.simulation} simulation setting${counts.simulation === 1 ? "" : "s"}` : null
   ].filter(Boolean).join(", ");
-  return verdict("attention", `Runs, but ${parts} warning${relevant === 1 ? "" : "s"} to look at.`, [], detail);
+  const findings = [];
+  for (const group of summariseWarnings(validation).groups) {
+    if (!["units", "structure", "simulation"].includes(group.key)) continue;
+    group.items.forEach((message, i) => findings.push({
+      id: `sound:warning:${group.key}:${i}`,
+      dimension: "sound",
+      severity: "advisory",
+      scope: {},
+      message,
+      variables: [],
+      detail: { group: group.label }
+    }));
+  }
+  return verdict("attention", `Runs, but ${parts} warning${relevant === 1 ? "" : "s"} to look at.`, findings, detail);
 }
 function summarise(findings, labelOf) {
   const labels = [...new Set(findings.map(labelOf).filter(Boolean))];
@@ -39584,6 +39608,24 @@ function substantiatedArea(finding2) {
   if (finding2.id === "substantiated:fit") return "the fit against the data";
   if (finding2.id.startsWith("substantiated:flip")) return "a conclusion that moves with an unbacked number";
   return null;
+}
+function readableHeadline(readability) {
+  const named = (prefix) => readability.findings.filter((f) => f.id.startsWith(prefix)).map((f) => f.scope?.variableName || f.variables?.[0]).filter(Boolean);
+  const deep = named("readable:shape:");
+  const thin = named("readable:thin:");
+  const parts = [];
+  if (deep.length > 0) {
+    parts.push(`${deep.length} formula${deep.length === 1 ? " nests" : "s nest"} more than ${SHAPE_BUDGET} blocks deep (${listNames(deep)})`);
+  }
+  if (thin.length > 0) {
+    parts.push(`${thin.length} variable${thin.length === 1 ? " only restates" : "s only restate"} another (${listNames(thin)})`);
+  }
+  if (parts.length === 0) {
+    const n = readability.findings.length;
+    parts.push(`${n} readability note${n === 1 ? "" : "s"}`);
+  }
+  const coverage = readability.coverage.described < readability.coverage.total ? ` - ${readability.coverage.described} of ${readability.coverage.total} variables have a description` : "";
+  return `${parts.join("; ")}${coverage}.`;
 }
 function listNames(names) {
   const quoted2 = names.map((n) => `'${n}'`);
@@ -39777,10 +39819,7 @@ function assessModel(model, { validation, result, halvedResult, comparison, flip
   const readability = readabilityFindings(model);
   const readable = verdict(
     readability.findings.length === 0 ? "good" : "attention",
-    readability.findings.length === 0 ? "Every formula reads in blocks, and every variable says what it is." : [
-      `${readability.findings.length} readability note${readability.findings.length === 1 ? "" : "s"}`,
-      readability.coverage.described < readability.coverage.total ? `${readability.coverage.described} of ${readability.coverage.total} variables have a description` : null
-    ].filter(Boolean).join(" - ") + ".",
+    readability.findings.length === 0 ? "Every formula reads in blocks, and every variable says what it is." : readableHeadline(readability),
     readability.findings,
     { coverage: readability.coverage }
   );
@@ -45552,7 +45591,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.104";
+var VERSION = "0.8.105";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;

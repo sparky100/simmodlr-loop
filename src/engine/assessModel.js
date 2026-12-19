@@ -17,8 +17,8 @@
 // the same model at half the step), because running is the worker's job.
 
 import { validateModel } from './validator.js';
-import { warningCounts, warningDimension } from './warningDimensions.js';
-import { readabilityFindings } from './formulaShape.js';
+import { warningCounts, warningDimension, summariseWarnings } from './warningDimensions.js';
+import { readabilityFindings, SHAPE_BUDGET } from './formulaShape.js';
 import { nonFiniteSeries, clampWarnings, clampKinds, oscillationArtifacts, dtConvergence } from './behaviourChecks.js';
 import { overallFit } from './fitSummary.js';
 import { conclusionFlipFindings } from './conclusionFlip.js';
@@ -90,7 +90,23 @@ function soundVerdict(model, validation) {
     counts.structure > 0 ? `${counts.structure} structural` : null,
     counts.simulation > 0 ? `${counts.simulation} simulation setting${counts.simulation === 1 ? '' : 's'}` : null,
   ].filter(Boolean).join(', ');
-  return verdict('attention', `Runs, but ${parts} warning${relevant === 1 ? '' : 's'} to look at.`, [], detail);
+  // The warnings themselves, grouped as the Model panel's Health groups them, so
+  // the row opens to what the headline counts. Advisory: they are listed and
+  // counted here, and are not design-review or critique findings.
+  const findings = [];
+  for (const group of summariseWarnings(validation).groups) {
+    if (!['units', 'structure', 'simulation'].includes(group.key)) continue;
+    group.items.forEach((message, i) => findings.push({
+      id: `sound:warning:${group.key}:${i}`,
+      dimension: 'sound',
+      severity: 'advisory',
+      scope: {},
+      message,
+      variables: [],
+      detail: { group: group.label },
+    }));
+  }
+  return verdict('attention', `Runs, but ${parts} warning${relevant === 1 ? '' : 's'} to look at.`, findings, detail);
 }
 
 // A verdict's headline is a SUMMARY, never the first finding repeated under it.
@@ -122,6 +138,33 @@ function substantiatedArea(finding) {
   if (finding.id === 'substantiated:fit') return 'the fit against the data';
   if (finding.id.startsWith('substantiated:flip')) return 'a conclusion that moves with an unbacked number';
   return null;
+}
+
+// The Readable headline names what the notes are, as the other verdicts do,
+// instead of a bare count: which formulas nest too deep, which variables only
+// restate another.
+function readableHeadline(readability) {
+  const named = prefix => readability.findings
+    .filter(f => f.id.startsWith(prefix))
+    .map(f => f.scope?.variableName || f.variables?.[0])
+    .filter(Boolean);
+  const deep = named('readable:shape:');
+  const thin = named('readable:thin:');
+  const parts = [];
+  if (deep.length > 0) {
+    parts.push(`${deep.length} formula${deep.length === 1 ? ' nests' : 's nest'} more than ${SHAPE_BUDGET} blocks deep (${listNames(deep)})`);
+  }
+  if (thin.length > 0) {
+    parts.push(`${thin.length} variable${thin.length === 1 ? ' only restates' : 's only restate'} another (${listNames(thin)})`);
+  }
+  if (parts.length === 0) {
+    const n = readability.findings.length;
+    parts.push(`${n} readability note${n === 1 ? '' : 's'}`);
+  }
+  const coverage = readability.coverage.described < readability.coverage.total
+    ? ` - ${readability.coverage.described} of ${readability.coverage.total} variables have a description`
+    : '';
+  return `${parts.join('; ')}${coverage}.`;
 }
 
 function listNames(names) {
@@ -361,12 +404,7 @@ export function assessModel(model, { validation, result, halvedResult, compariso
     readability.findings.length === 0 ? 'good' : 'attention',
     readability.findings.length === 0
       ? 'Every formula reads in blocks, and every variable says what it is.'
-      : [
-      `${readability.findings.length} readability note${readability.findings.length === 1 ? '' : 's'}`,
-      readability.coverage.described < readability.coverage.total
-        ? `${readability.coverage.described} of ${readability.coverage.total} variables have a description`
-        : null,
-    ].filter(Boolean).join(' - ') + '.',
+      : readableHeadline(readability),
     readability.findings,
     { coverage: readability.coverage },
   );

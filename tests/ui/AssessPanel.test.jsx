@@ -131,6 +131,36 @@ describe('AssessPanel', () => {
   });
 });
 
+describe('AssessPanel verdict rows', () => {
+  const unused = () => model({ auxiliaries: [{ id: 'a2', name: 'spare', units: 'units/year', equation: '1', description: 'Unused.' }] });
+
+  test('a row with nothing to open has no chevron; a worth-a-look row opens to its detail', () => {
+    render(<AssessPanel model={unused()} result={null} />);
+    // Substantiated: not backed, so it has findings. Robust: not run, nothing to open.
+    expect(screen.getByTestId('assess-verdict-robust').querySelector('button').getAttribute('aria-expanded')).toBeNull();
+    const sound = screen.getByTestId('assess-verdict-sound').querySelector('button');
+    expect(sound.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText(/not referenced by any other variable/)).toBeNull();
+    fireEvent.click(sound);
+    expect(screen.getByTestId('assess-verdict-sound').textContent).toMatch(/Structure & orphans/);
+    expect(screen.getByTestId('assess-verdict-sound').textContent).toMatch(/not referenced by any other variable/);
+    expect(screen.getByTestId('assess-verdict-sound').textContent).toMatch(/The full list is in Design → Model → Health\./);
+  });
+
+  test('the footer no longer repeats a count, and points to Readability only when there are notes', () => {
+    const { rerender } = render(<AssessPanel model={model()} result={null} />);
+    expect(screen.queryByText(/findings? in total/)).toBeNull();
+    expect(screen.queryByText(/Readability notes are editable/)).toBeNull();
+    const deep = model({
+      constants: [...model().constants, ...['a', 'b', 'c', 'd', 'e', 'f'].map(n => ({ id: `x${n}`, name: n, units: 'units', value: 1, description: 'A constant.' }))],
+      auxiliaries: [{ id: 'deep', name: 'deep', units: 'units', equation: '(a + b) * (c + d * (e + f))', description: 'A value.' }],
+    });
+    rerender(<AssessPanel model={deep} result={null} />);
+    expect(screen.getByText(/Readability notes are editable in Design → Model → Readability\./)).toBeTruthy();
+    expect(screen.getByTestId('assess-verdict-readable').textContent).toMatch(/1 formula nests more than 3 blocks deep \('deep'\)/);
+  });
+});
+
 describe('AssessPanel design review', () => {
   test('lists design findings and claims nothing it did not check', () => {
     render(<AssessPanel model={model()} result={null} />);
