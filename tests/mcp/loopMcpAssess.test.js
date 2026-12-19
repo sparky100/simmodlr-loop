@@ -59,10 +59,12 @@ describe('loop_critique', () => {
     const { critique } = await import('../../mcp/src/tools.js');
     const text = await critique({ model: bass });
     expect(text).toMatch(/^Critique of "Bass Diffusion" against the system dynamics method/);
-    for (const title of ['Purpose', 'Boundary', 'Reference mode', 'Dynamic hypothesis', 'Behaviour', 'Testing']) expect(text).toContain(title);
+    for (const title of ['Reference mode', 'Behaviour']) expect(text).toContain(title);
+    expect(text).toMatch(/Checked and clear:/);
     expect(text).toMatch(/\[loops:in-charge\]/);
-    expect(text).toMatch(/Not checked:/);
-    expect(text).toMatch(/not evidence that it is sound/);
+    // Only what was checked is claimed: no limits list, no "nothing found" lines.
+    expect(text).not.toMatch(/Not checked:|nothing found/);
+    expect(text).toMatch(/Say only what is listed above/);
   });
 
   test('json carries sections, findings with ids and sections, and the not-checked list', async () => {

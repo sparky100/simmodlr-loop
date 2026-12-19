@@ -22,8 +22,9 @@ vi.mock('../../src/ui/execute/useSimulation.js', () => ({
 
 vi.mock('../../src/llm/apiClient.js', () => ({
   isAiConfigured: () => true,
-  callLLM: async () => '[readable:shape:deep] The formula nests four levels deep.\n\nThis model is well built overall.',
+  callLLM: vi.fn(async () => '[readable:shape:deep] The formula nests four levels deep.\n\nThis model is well built overall.'),
 }));
+import { callLLM } from '../../src/llm/apiClient.js';
 
 afterEach(cleanup);
 
@@ -131,12 +132,12 @@ describe('AssessPanel', () => {
 });
 
 describe('AssessPanel design review', () => {
-  test('lists design findings and what was not checked', () => {
+  test('lists design findings and claims nothing it did not check', () => {
     render(<AssessPanel model={model()} result={null} />);
     expandAll();
     expect(screen.getByTestId('design-review')).toBeTruthy();
     expect(screen.getByTestId('design-review').textContent).toMatch(/No reference mode is recorded/);
-    expect(screen.getByTestId('design-review').textContent).toMatch(/Not checked/);
+    expect(screen.getByTestId('design-review').textContent).not.toMatch(/Not checked|Nothing found|Can't judge/);
   });
 });
 
@@ -178,18 +179,30 @@ describe('AssessPanel design review (one section, by the method\'s questions)', 
     expect(screen.queryByTestId('critique-reference')).toBeNull();
     fireEvent.click(critique.querySelector('button'));
     expect(screen.getByTestId('critique-reference').textContent).toMatch(/No reference mode is recorded/);
-    expect(screen.getByTestId('critique-behaviour').textContent).toMatch(/Nothing found\. That is not the same as sound/);
-    expect(critique.textContent).toMatch(/Not checked:/);
+    // Sections with nothing to say are not shown, and no limits list is printed.
+    expect(screen.queryByTestId('critique-behaviour')).toBeNull();
+    expect(critique.textContent).not.toMatch(/Not checked|Nothing found/);
   });
 
-  test('a write-up that cites no finding of this model is dropped, and says so', async () => {
+  test('says what was checked and clear, as facts', () => {
+    render(<AssessPanel model={model({ notes: 'How many homes wait for a heat pump.', description: 'Heat pump installs', goals: [{ id: 'g', name: 'g' }] })} result={null} />);
+    fireEvent.click(screen.getByTestId('design-review').querySelector('button'));
+    const checked = screen.getByTestId('critique-checked').textContent;
+    expect(checked).toMatch(/Checked and clear/);
+    expect(checked).toMatch(/The model has a description, 36 characters of notes and 1 goal\./);
+  });
+
+  test('a write-up that cites no finding of this model is dropped silently, asked for once more, and the findings stand alone', async () => {
     render(<AssessPanel model={model()} result={null} />);
     fireEvent.click(screen.getByTestId('design-review').querySelector('button'));
+    const before = callLLM.mock.calls.length;
     // The mocked reply cites an id this model has no finding for, and adds an uncited sentence.
     fireEvent.click(screen.getByTestId('critique-button'));
-    await waitFor(() => expect(screen.getByText(/paragraphs? left out/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('critique-button').textContent).toBe('Write again'));
+    expect(callLLM.mock.calls.length - before).toBe(2);
     expect(screen.queryByText(/well built overall/)).toBeNull();
     expect(screen.queryByTestId('critique-paragraph')).toBeNull();
-    expect(screen.getByTestId('design-review').textContent).toMatch(/No write-up available/);
+    expect(screen.getByTestId('design-review').textContent).not.toMatch(/left out|No write-up available|not backed/);
+    expect(screen.getByTestId('design-review').textContent).toMatch(/No reference mode is recorded/);
   });
 });

@@ -52,11 +52,13 @@ const MEANINGFUL_SHARE = 0.1;
 function pct(x) { return `${Math.round(x * 100)}%`; }
 const listNames = names => names.slice(0, 3).map(n => `'${n}'`).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
 
+const allVariables = model => [
+  ...(model.stocks || []), ...(model.flows || []),
+  ...(model.auxiliaries || []), ...(model.constants || []),
+];
+
 function unitFinding(model) {
-  const all = [
-    ...(model.stocks || []), ...(model.flows || []),
-    ...(model.auxiliaries || []), ...(model.constants || []),
-  ];
+  const all = allVariables(model);
   const missing = all.filter(v => !String(v.units ?? '').trim());
   if (missing.length === 0) return null;
   return {
@@ -64,6 +66,58 @@ function unitFinding(model) {
     message: `${missing.length} of ${all.length} variables declare no units (${listNames(missing.map(v => v.name || v.id))}), so the units checks have nothing to compare for them.`,
     variables: missing.map(v => v.id),
   };
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * What was checked and came back clear, as plain facts, per section. Only
+ * what the app actually verified is stated: a section the app could not check
+ * gets no line, and the screen says nothing about it. (What the app cannot
+ * judge stays in `notChecked`, for the AI write-up's prompt only.)
+ */
+function checkedFacts(m, review, all, { assessment, result }) {
+  const ids = new Set(review.findings.map(f => f.id));
+  const out = [];
+  const add = (section, text) => out.push({ section, text });
+
+  const notesLength = String(m.notes || '').trim().length;
+  const goals = (m.goals || []).length;
+  const hasDescription = String(m.description || '').trim().length > 0;
+  const recorded = [];
+  if (hasDescription) recorded.push('a description');
+  if (notesLength > 0) recorded.push(`${notesLength.toLocaleString('en-GB')} characters of notes`);
+  if (goals > 0) recorded.push(plural(goals, 'goal'));
+  if (recorded.length > 0) {
+    const text = recorded.length === 1 ? recorded[0] : `${recorded.slice(0, -1).join(', ')} and ${recorded.at(-1)}`;
+    add('purpose', `The model has ${text}.`);
+  }
+
+  if (!ids.has('boundary:set-path-inputs') && (m.stocks || []).length > 0) {
+    add('boundary', 'No input other than a clock follows a set path into a stock.');
+  }
+
+  const refs = (m.referenceModels || []).length;
+  if (refs > 0 && !ids.has('reference:not-linked') && !ids.has('reference:no-shape')) {
+    add('reference', `${plural(refs, 'reference mode')} recorded, each linked to a variable and with a shape or data.`);
+  }
+
+  const structureClear = !['structure:stocks-without-flows', 'structure:flows-without-stocks', 'structure:no-feedback', 'structure:simple-feedback-only']
+    .some(id => ids.has(id));
+  if (structureClear && review.facts.loops > 0) {
+    add('hypothesis', `${plural(review.facts.loops, 'feedback loop group')} found; every stock has a flow in or out and no flow is detached.`);
+  }
+
+  const parts = [];
+  if (result) parts.push('the model runs');
+  const assessorClean = assessment && !(assessment.findings || []).some(f => f.severity !== 'advisory');
+  if (assessorClean) parts.push('the four checks raise nothing');
+  if (all.length > 0 && !all.some(v => !String(v.units ?? '').trim())) parts.push(`all ${all.length} variables declare units`);
+  if (parts.length > 0) {
+    const text = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+    add('testing', text.charAt(0).toUpperCase() + text.slice(1) + '.');
+  }
+  return out;
 }
 
 function loopName(l) { return (l.nodeNames && l.nodeNames.length ? l.nodeNames.join(' → ') : l.label) || l.id; }
@@ -131,7 +185,7 @@ export function critiqueDominance(model, result) {
 
 /**
  * critiqueFacts(model, { assessment?, result?, dominance? }) →
- *   { findings, sections, notChecked, facts }
+ *   { findings, sections, checked, notChecked, facts }
  *
  * `findings` carry `section`; `sections` list their ids in the method's order,
  * with empty sections kept so a reader sees what had nothing to say.
@@ -146,6 +200,7 @@ export function critiqueFacts(model, { assessment = null, result = null, dominan
     return {
       findings: review.findings.map(f => ({ ...f, section: 'hypothesis' })),
       sections: CRITIQUE_SECTIONS.map(s => ({ ...s, ids: s.key === 'hypothesis' ? ['structure:empty'] : [] })),
+      checked: [],
       notChecked,
       facts: { ...review.facts, omitted: 0 },
     };
@@ -170,6 +225,7 @@ export function critiqueFacts(model, { assessment = null, result = null, dominan
 
   return {
     findings: kept,
+    checked: checkedFacts(m, review, allVariables(m), { assessment, result }),
     sections: CRITIQUE_SECTIONS.map(s => ({ ...s, ids: kept.filter(f => f.section === s.key).map(f => f.id) })),
     notChecked: [...new Set(notChecked)],
     facts: { ...review.facts, omitted: Math.max(0, ranked.length - MAX_FINDINGS) },

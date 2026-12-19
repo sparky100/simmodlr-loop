@@ -48,7 +48,7 @@ import { MODEL_FORMAT_VERSION, FORMAT_FIELD, fileFormatVersion, isNewerFormat } 
 import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
 
-export const VERSION = '0.8.102';
+export const VERSION = '0.8.103';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -1533,22 +1533,28 @@ export async function critique(args, folder) {
   const assessment = assessModel(model, { validation, result, halvedResult: halved, comparison: result ? compareEmpiricalData(model, result) : null });
   const c = critiqueFacts(model, { assessment, result, dominance: critiqueDominance(model, result) });
   if (args.format === 'json') {
-    return asJson({ name: model.name || 'model', sections: c.sections, findings: c.findings, notChecked: c.notChecked, facts: c.facts });
+    return asJson({ name: model.name || 'model', sections: c.sections, findings: c.findings, checked: c.checked, notChecked: c.notChecked, facts: c.facts });
   }
   const lines = [`Critique of "${model.name || 'model'}" against the system dynamics method: ${c.findings.length} finding${c.findings.length === 1 ? '' : 's'}.`, ''];
+  // Only sections with findings are listed, then what was checked and clear.
+  // Nothing is said about sections the app could not check.
   for (const sec of c.sections) {
-    lines.push(`${sec.title} (${sec.question})`);
     const items = c.findings.filter(f => f.section === sec.key);
-    if (items.length === 0) lines.push('- (nothing found; that is not evidence the area is sound)');
-    else lines.push(...items.map(f => `- [${f.id}] ${f.message}`));
+    if (items.length === 0) continue;
+    lines.push(`${sec.title} (${sec.question})`);
+    lines.push(...items.map(f => `- [${f.id}] ${f.message}`));
+  }
+  if (c.findings.length === 0) lines.push('No findings.');
+  if (c.checked.length > 0) {
+    lines.push('', 'Checked and clear:');
+    lines.push(...c.checked.map(x => `- ${(c.sections.find(sec => sec.key === x.section) || {}).title || x.section}: ${x.text}`));
   }
   if (c.facts.omitted) lines.push('', `and ${c.facts.omitted} more findings, lowest priority, not listed.`);
   lines.push(
     '',
-    'Not checked:',
-    ...c.notChecked.map(n => `- ${n}`),
+    'Say only what is listed above. Do not say anything else was checked or is sound.',
     '',
-    'To write the critique: give at most five short plain-English paragraphs, most important first, each beginning with the finding ids it rests on in square brackets. Say what to look at and why it matters under the method. Use only these findings, and only the numbers and names they state, in the model\'s own variable names; a section with nothing found is not evidence that it is sound, so say it was not checked or leave it out. Where something is under "Not checked", say it was not checked rather than guessing. Do not invent numbers, variables, causes or fixes.',
+    'To write the critique: give at most five short plain-English paragraphs, most important first, each beginning with the finding ids it rests on in square brackets. Say what to look at and why it matters under the method. Use only these findings, and only the numbers and names they state, in the model\'s own variable names; a section that is not listed was not reported on, so do not call it sound or fine. Do not invent numbers, variables, causes or fixes.',
   );
   return lines.join('\n');
 }

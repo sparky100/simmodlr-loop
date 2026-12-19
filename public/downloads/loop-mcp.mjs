@@ -41969,13 +41969,14 @@ function pct2(x) {
   return `${Math.round(x * 100)}%`;
 }
 var listNames4 = (names) => names.slice(0, 3).map((n) => `'${n}'`).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+var allVariables3 = (model) => [
+  ...model.stocks || [],
+  ...model.flows || [],
+  ...model.auxiliaries || [],
+  ...model.constants || []
+];
 function unitFinding(model) {
-  const all = [
-    ...model.stocks || [],
-    ...model.flows || [],
-    ...model.auxiliaries || [],
-    ...model.constants || []
-  ];
+  const all = allVariables3(model);
   const missing = all.filter((v) => !String(v.units ?? "").trim());
   if (missing.length === 0) return null;
   return {
@@ -41985,6 +41986,44 @@ function unitFinding(model) {
     message: `${missing.length} of ${all.length} variables declare no units (${listNames4(missing.map((v) => v.name || v.id))}), so the units checks have nothing to compare for them.`,
     variables: missing.map((v) => v.id)
   };
+}
+var plural2 = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+function checkedFacts(m, review, all, { assessment, result }) {
+  const ids = new Set(review.findings.map((f) => f.id));
+  const out = [];
+  const add = (section, text2) => out.push({ section, text: text2 });
+  const notesLength = String(m.notes || "").trim().length;
+  const goals = (m.goals || []).length;
+  const hasDescription = String(m.description || "").trim().length > 0;
+  const recorded = [];
+  if (hasDescription) recorded.push("a description");
+  if (notesLength > 0) recorded.push(`${notesLength.toLocaleString("en-GB")} characters of notes`);
+  if (goals > 0) recorded.push(plural2(goals, "goal"));
+  if (recorded.length > 0) {
+    const text2 = recorded.length === 1 ? recorded[0] : `${recorded.slice(0, -1).join(", ")} and ${recorded.at(-1)}`;
+    add("purpose", `The model has ${text2}.`);
+  }
+  if (!ids.has("boundary:set-path-inputs") && (m.stocks || []).length > 0) {
+    add("boundary", "No input other than a clock follows a set path into a stock.");
+  }
+  const refs = (m.referenceModels || []).length;
+  if (refs > 0 && !ids.has("reference:not-linked") && !ids.has("reference:no-shape")) {
+    add("reference", `${plural2(refs, "reference mode")} recorded, each linked to a variable and with a shape or data.`);
+  }
+  const structureClear = !["structure:stocks-without-flows", "structure:flows-without-stocks", "structure:no-feedback", "structure:simple-feedback-only"].some((id) => ids.has(id));
+  if (structureClear && review.facts.loops > 0) {
+    add("hypothesis", `${plural2(review.facts.loops, "feedback loop group")} found; every stock has a flow in or out and no flow is detached.`);
+  }
+  const parts = [];
+  if (result) parts.push("the model runs");
+  const assessorClean = assessment && !(assessment.findings || []).some((f) => f.severity !== "advisory");
+  if (assessorClean) parts.push("the four checks raise nothing");
+  if (all.length > 0 && !all.some((v) => !String(v.units ?? "").trim())) parts.push(`all ${all.length} variables declare units`);
+  if (parts.length > 0) {
+    const text2 = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+    add("testing", text2.charAt(0).toUpperCase() + text2.slice(1) + ".");
+  }
+  return out;
 }
 function loopName(l) {
   return (l.nodeNames && l.nodeNames.length ? l.nodeNames.join(" \u2192 ") : l.label) || l.id;
@@ -42060,6 +42099,7 @@ function critiqueFacts(model, { assessment = null, result = null, dominance = nu
     return {
       findings: review.findings.map((f) => ({ ...f, section: "hypothesis" })),
       sections: CRITIQUE_SECTIONS.map((s) => ({ ...s, ids: s.key === "hypothesis" ? ["structure:empty"] : [] })),
+      checked: [],
       notChecked,
       facts: { ...review.facts, omitted: 0 }
     };
@@ -42078,6 +42118,7 @@ function critiqueFacts(model, { assessment = null, result = null, dominance = nu
   const kept = ranked.slice(0, MAX_FINDINGS3).map((f) => ({ ...f, section: critiqueSectionOf(f.id) }));
   return {
     findings: kept,
+    checked: checkedFacts(m, review, allVariables3(m), { assessment, result }),
     sections: CRITIQUE_SECTIONS.map((s) => ({ ...s, ids: kept.filter((f) => f.section === s.key).map((f) => f.id) })),
     notChecked: [...new Set(notChecked)],
     facts: { ...review.facts, omitted: Math.max(0, ranked.length - MAX_FINDINGS3) }
@@ -45511,7 +45552,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.102";
+var VERSION = "0.8.103";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -46851,22 +46892,26 @@ async function critique(args, folder) {
   const assessment = assessModel(model, { validation, result, halvedResult: halved, comparison: result ? compareEmpiricalData(model, result) : null });
   const c = critiqueFacts(model, { assessment, result, dominance: critiqueDominance(model, result) });
   if (args.format === "json") {
-    return asJson({ name: model.name || "model", sections: c.sections, findings: c.findings, notChecked: c.notChecked, facts: c.facts });
+    return asJson({ name: model.name || "model", sections: c.sections, findings: c.findings, checked: c.checked, notChecked: c.notChecked, facts: c.facts });
   }
   const lines = [`Critique of "${model.name || "model"}" against the system dynamics method: ${c.findings.length} finding${c.findings.length === 1 ? "" : "s"}.`, ""];
   for (const sec of c.sections) {
-    lines.push(`${sec.title} (${sec.question})`);
     const items = c.findings.filter((f) => f.section === sec.key);
-    if (items.length === 0) lines.push("- (nothing found; that is not evidence the area is sound)");
-    else lines.push(...items.map((f) => `- [${f.id}] ${f.message}`));
+    if (items.length === 0) continue;
+    lines.push(`${sec.title} (${sec.question})`);
+    lines.push(...items.map((f) => `- [${f.id}] ${f.message}`));
+  }
+  if (c.findings.length === 0) lines.push("No findings.");
+  if (c.checked.length > 0) {
+    lines.push("", "Checked and clear:");
+    lines.push(...c.checked.map((x) => `- ${(c.sections.find((sec) => sec.key === x.section) || {}).title || x.section}: ${x.text}`));
   }
   if (c.facts.omitted) lines.push("", `and ${c.facts.omitted} more findings, lowest priority, not listed.`);
   lines.push(
     "",
-    "Not checked:",
-    ...c.notChecked.map((n) => `- ${n}`),
+    "Say only what is listed above. Do not say anything else was checked or is sound.",
     "",
-    `To write the critique: give at most five short plain-English paragraphs, most important first, each beginning with the finding ids it rests on in square brackets. Say what to look at and why it matters under the method. Use only these findings, and only the numbers and names they state, in the model's own variable names; a section with nothing found is not evidence that it is sound, so say it was not checked or leave it out. Where something is under "Not checked", say it was not checked rather than guessing. Do not invent numbers, variables, causes or fixes.`
+    "To write the critique: give at most five short plain-English paragraphs, most important first, each beginning with the finding ids it rests on in square brackets. Say what to look at and why it matters under the method. Use only these findings, and only the numbers and names they state, in the model's own variable names; a section that is not listed was not reported on, so do not call it sound or fine. Do not invent numbers, variables, causes or fixes."
   );
   return lines.join("\n");
 }
