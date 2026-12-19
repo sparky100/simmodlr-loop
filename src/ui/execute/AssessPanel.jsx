@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import t from '../shared/tokens.js';
 import ApproachCard from '../overview/ApproachCard.jsx';
 import { useTheme } from '../shared/ThemeContext.jsx';
@@ -34,21 +34,21 @@ const VERDICTS = [
 
 // A fold header: chevron, title and a count or chip on one line, same type
 // ladder everywhere (12px semibold title, 12px body, 11px muted hints).
-function Fold({ title, open, onToggle, right, children, testId }) {
+function Fold({ title, open, onToggle, right, children, testId, expandable = true }) {
   const { C: d } = useTheme();
   return (
     <div data-testid={testId} style={{ borderTop: `1px solid ${d.border}` }}>
       <button
         type="button"
-        onClick={onToggle}
-        aria-expanded={open}
+        onClick={expandable ? onToggle : undefined}
+        aria-expanded={expandable ? open : undefined}
         style={{
           width: '100%', display: 'flex', alignItems: 'center', gap: t.space.sm, flexWrap: 'wrap',
-          padding: `${t.space.sm} 0`, background: 'none', border: 'none', cursor: 'pointer',
+          padding: `${t.space.sm} 0`, background: 'none', border: 'none', cursor: expandable ? 'pointer' : 'default',
           textAlign: 'left', font: 'inherit', color: d.text,
         }}
       >
-        <span aria-hidden style={{ fontSize: '10px', color: d.textMuted, width: 10, flexShrink: 0 }}>{open ? '▾' : '▸'}</span>
+        <span aria-hidden style={{ fontSize: '10px', color: d.textMuted, width: 10, flexShrink: 0 }}>{expandable ? (open ? '▾' : '▸') : ''}</span>
         <span style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, minWidth: 96 }}>{title}</span>
         {right}
       </button>
@@ -176,6 +176,7 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
             testId={`assess-verdict-${v.key}`}
             title={v.title}
             open={open}
+            expandable={entry.findings.length > 0}
             onToggle={() => toggleKey(v.key)}
             right={(
               <>
@@ -186,13 +187,22 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
           >
             <div style={{ paddingLeft: 18, paddingBottom: t.space.sm, display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ fontSize: t.fontSize.sm, color: d.text }}>{entry.headline}</div>
-              {open && shown.map(f => (
-                <div key={f.id} style={{ fontSize: t.fontSize.sm, color: d.textMuted, paddingLeft: t.space.sm }}>{f.message}</div>
+              {open && shown.map((f, i) => (
+                <Fragment key={f.id}>
+                  {/* Sound's warnings come grouped as Model → Health groups them. */}
+                  {f.detail?.group && f.detail.group !== shown[i - 1]?.detail?.group && (
+                    <div style={{ ...mutedStyle, paddingLeft: t.space.sm, marginTop: i === 0 ? 0 : 2 }}>{f.detail.group}</div>
+                  )}
+                  <div style={{ fontSize: t.fontSize.sm, color: d.textMuted, paddingLeft: t.space.sm }}>{f.message}</div>
+                </Fragment>
               ))}
               {open && entry.findings.length > shown.length && (
                 <div style={{ ...mutedStyle, paddingLeft: t.space.sm }}>
                   {`and ${entry.findings.length - shown.length} more`}
                 </div>
+              )}
+              {open && v.key === 'sound' && entry.findings.some(f => f.detail?.group) && (
+                <div style={{ ...mutedStyle, paddingLeft: t.space.sm }}>The full list is in Design → Model → Health.</div>
               )}
               {v.key === 'robust' && result && model?.experimentDefaults?.dt > 0 && (
                 <div>
@@ -217,9 +227,9 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
         );
       })}
 
-      <div style={{ ...mutedStyle, marginTop: t.space.md }}>
-        {`${assessment.findings.length} finding${assessment.findings.length === 1 ? '' : 's'} in total. Readability notes are editable in Design → Model → Readability.`}
-      </div>
+      {assessment.verdicts?.readable?.findings?.length > 0 && (
+        <div style={{ ...mutedStyle, marginTop: t.space.md }}>Readability notes are editable in Design → Model → Readability.</div>
+      )}
 
       {assessment.findings.length > 0 && isAiConfigured() && (
         <div style={{ marginTop: t.space.sm }} data-testid="assess-narration">

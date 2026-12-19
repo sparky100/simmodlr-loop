@@ -65,6 +65,18 @@ describe('sound', () => {
     expect(verdicts.sound.state).toBe('attention');
     expect(verdicts.sound.detail.structure).toBeGreaterThan(0);
   });
+
+  test('the warnings a headline counts are listed as findings, grouped, and advisory', () => {
+    const model = base({
+      auxiliaries: [...base().auxiliaries, { id: 'a2', name: 'spare', units: 'units/month', equation: '1', description: 'Unused.' }],
+    });
+    const { verdicts, findings } = assessModel(model);
+    const sound = verdicts.sound.findings;
+    expect(sound.length).toBe(verdicts.sound.detail.units + verdicts.sound.detail.structure + verdicts.sound.detail.simulation);
+    expect(sound.every(f => f.dimension === 'sound' && f.severity === 'advisory' && f.detail.group)).toBe(true);
+    expect(sound.some(f => /spare/.test(f.message) && f.detail.group === 'Structure & orphans')).toBe(true);
+    expect(findings).toEqual(expect.arrayContaining(sound));
+  });
 });
 
 describe('robust', () => {
@@ -191,7 +203,20 @@ describe('readable', () => {
     });
     const { verdicts } = assessModel(model);
     expect(verdicts.readable.state).toBe('attention');
-    expect(verdicts.readable.headline).toMatch(/readability note/);
+    expect(verdicts.readable.headline).toBe("1 formula nests more than 3 blocks deep ('deep').");
+  });
+
+  test('the headline names formulas that nest too deep and variables that only restate another', () => {
+    const model = base({
+      constants: [...base().constants, ...['a', 'b', 'c', 'd', 'e', 'f'].map(n => ({ id: `x${n}`, name: n, units: 'units', value: 1, description: 'A constant.' }))],
+      auxiliaries: [...base().auxiliaries,
+        { id: 'deep', name: 'deep', units: 'units', equation: '(a + b) * (c + d * (e + f))', description: 'A value.' },
+        { id: 'copy', name: 'copy', units: 'units', equation: 'a' },
+      ],
+    });
+    const { verdicts } = assessModel(model);
+    expect(verdicts.readable.headline).toMatch(/^1 formula nests more than 3 blocks deep \('deep'\); 1 variable only restates another \('copy'\)/);
+    expect(verdicts.readable.findings).toHaveLength(2);
   });
 
   test('a tidy model holds up', () => {
@@ -224,7 +249,7 @@ describe('headlines summarise, they do not repeat', () => {
       }],
     });
     const { verdicts } = assessModel(model);
-    expect(verdicts.readable.headline).toMatch(/1 readability note\.$/);
+    expect(verdicts.readable.headline).toBe("1 formula nests more than 3 blocks deep ('deep').");
     expect(verdicts.readable.headline).not.toMatch(/have a description/);
   });
 

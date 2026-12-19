@@ -1,5 +1,5 @@
 {
-  "version": "0.8.104",
-  "notes": "loop_critique and loop_design_review now return exactly the same thing, matching the Design review in Run → Assess: only sections that have findings, then Checked and clear facts, and no Not checked list in the text (it stays in the JSON). loop_design_review is an alias of loop_critique.",
-  "serverSha256": "0d668b19f72d37ed503eb047deb1df9861361bc1cfad687000a9e33815cbe7f8"
+  "version": "0.8.105",
+  "notes": "loop_assess_model: Sound now lists the unit, structure and simulation warnings its headline counts (under Worth a look), and the Readable headline names the formulas that nest too deep and the variables that only restate another instead of a bare count.",
+  "serverSha256": "c1dac4ed0c6cf8eecb0fd57f34da4eacb8fa33003291ea2e17b8941b16d58743"
 }
