@@ -1,5 +1,5 @@
 {
-  "version": "0.8.103",
-  "notes": "loop_critique lists only sections that have findings, then what was checked and clear (for example: the model has a description, notes and goals; the model runs and the four checks raise nothing). The long Not checked list is gone from its text output; it stays in the JSON for the write-up.",
-  "serverSha256": "531572d78c56f47595445783e1b49b37d5ae1dd57efd747f95154e0e64bbb5cd"
+  "version": "0.8.104",
+  "notes": "loop_critique and loop_design_review now return exactly the same thing, matching the Design review in Run → Assess: only sections that have findings, then Checked and clear facts, and no Not checked list in the text (it stays in the JSON). loop_design_review is an alias of loop_critique.",
+  "serverSha256": "0d668b19f72d37ed503eb047deb1df9861361bc1cfad687000a9e33815cbe7f8"
 }

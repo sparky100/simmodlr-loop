@@ -7871,8 +7871,9 @@ runs, the four checks raise nothing, all variables declare units). The panel
 and `loop_critique` text list only sections with findings, then "Checked and
 clear", and show no Not checked text. `notChecked` stays in the JSON and in the
 AI write-up prompt only, so the write-up does not overclaim. A section the app
-could not check gets no line. `loop_design_review` text is unchanged (still
-prints Not checked): propose before changing it.
+could not check gets no line. `loop_design_review` is now an alias that returns exactly what
+`loop_critique` returns (MCP 0.8.104), so the MCP and the in-app section say
+the same thing; one test covers both.
 
 Also (same PR, Simon's instruction): the visible notes "N paragraphs left out:
 not backed by the findings above" and "No write-up available…" are gone from
