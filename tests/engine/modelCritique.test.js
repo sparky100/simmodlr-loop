@@ -81,6 +81,28 @@ describe('critiqueFacts', () => {
     expect(run('SIR Epidemic')).toContain('loops:handover');
   });
 
+  describe('checked and clear', () => {
+    const textOf = (c, section) => c.checked.find(x => x.section === section)?.text;
+    test('states only what was verified, as facts', () => {
+      const result = runOf(bass);
+      const c = critiqueFacts(bass, { assessment: assessModel(bass, { result }), result, dominance: critiqueDominance(bass, result) });
+      expect(textOf(c, 'purpose')).toMatch(/^The model has a description, [\d,]+ characters of notes and 1 goal\.$/);
+      expect(textOf(c, 'hypothesis')).toMatch(/feedback loop group found; every stock has a flow/);
+      expect(textOf(c, 'testing')).toMatch(/^The model runs, the four checks raise nothing and all \d+ variables declare units\.$/);
+    });
+    test('claims nothing for a section it could not check or found a problem in', () => {
+      const c = critiqueFacts(bare);
+      expect(textOf(c, 'purpose')).toBeUndefined();
+      expect(textOf(c, 'hypothesis')).toBeUndefined();
+      // No run and no assessor: testing says only that units are missing nothing, and here they are missing.
+      expect(textOf(c, 'testing')).toBeUndefined();
+      expect(textOf(c, 'reference')).toBeUndefined();
+    });
+    test('the not-checked list stays for the write-up prompt', () => {
+      expect(critiqueFacts(bare).notChecked.length).toBeGreaterThan(0);
+    });
+  });
+
   test('ranks problems ahead of notes', () => {
     const r = critiqueFacts(bare).findings.map(f => f.severity);
     const rank = s => ['problem', 'attention', 'note'].indexOf(s);

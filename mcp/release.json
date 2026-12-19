@@ -1,3 +1,3 @@
 {
-  "notes": "Design review and critique are one section: loop_critique now carries the design review findings, and loop_design_review is kept as its shorter form. Tuned on real models: the no-delay finding is gone, loop handover is only reported for three or more loops that held control for a tenth of the run, clocks are not reported as set-path inputs, evidence coverage and warnings are one finding, and findings every model gets until annotated rank last."
+  "notes": "loop_critique and loop_design_review now return exactly the same thing, matching the Design review in Run → Assess: only sections that have findings, then Checked and clear facts, and no Not checked list in the text (it stays in the JSON). loop_design_review is an alias of loop_critique."
 }

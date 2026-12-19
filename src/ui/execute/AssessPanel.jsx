@@ -107,8 +107,11 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
     setNarrating(true);
     setNarrationError(null);
     try {
-      const text = await callLLM(buildAssessmentPrompt(model, assessment), 500);
-      setNarration(parseAssessmentNarration(text, assessment.findings));
+      // Uncited paragraphs are dropped silently. If nothing is left, ask once
+      // more; if still nothing, the findings stand on their own, unannounced.
+      let parsed = parseAssessmentNarration(await callLLM(buildAssessmentPrompt(model, assessment), 500), assessment.findings);
+      if (parsed.paragraphs.length === 0) parsed = parseAssessmentNarration(await callLLM(buildAssessmentPrompt(model, assessment), 500), assessment.findings);
+      setNarration(parsed);
     } catch (e) {
       setNarrationError(e?.message || 'Analysis unavailable. Try again.');
     } finally {
@@ -131,8 +134,11 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
     setCritiquing(true);
     setCritiqueError(null);
     try {
-      const text = await callLLM(buildCritiquePrompt(model, critique), 900);
-      setCritiqueText(parseCritique(text, critique.findings));
+      // Paragraphs the findings do not back are dropped silently. If nothing is
+      // left, ask once more; if still nothing, show the findings alone.
+      let parsed = parseCritique(await callLLM(buildCritiquePrompt(model, critique), 900), critique.findings);
+      if (parsed.paragraphs.length === 0) parsed = parseCritique(await callLLM(buildCritiquePrompt(model, critique), 900), critique.findings);
+      setCritiqueText(parsed);
     } catch (e) {
       setCritiqueError(e?.message || 'Critique unavailable. Try again.');
     } finally {
@@ -236,9 +242,6 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
               <span style={{ ...mutedStyle, marginLeft: t.space.xs }}>{p.ids.join(', ')}</span>
             </div>
           ))}
-          {narration && narration.paragraphs.length === 0 && (
-            <div style={{ ...mutedStyle, marginTop: t.space.xs }}>No write-up available. The findings above stand on their own.</div>
-          )}
         </div>
       )}
       <Fold
@@ -246,13 +249,14 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
         title="Design review"
         open={critiqueOpen}
         onToggle={() => toggleKey('design')}
-        right={<span style={{ ...mutedStyle, flex: 1, minWidth: 160 }}>Is the design right? Purpose, boundary, reference mode, feedback, behaviour and testing, ranked, and limited to what the app can check.</span>}
+        right={<span style={{ ...mutedStyle, flex: 1, minWidth: 160 }}>Is the design right? Findings by the method's questions, then what was checked and clear.</span>}
       >
       {critiqueOpen && critique && <div style={{ paddingLeft: 18, paddingBottom: t.space.sm }}>
-        {critique.sections.map(sec => (
+        {/* Only sections with something to say are shown, and only what was
+            actually checked is claimed: no list of what the app cannot judge. */}
+        {critique.sections.filter(sec => sec.ids.length > 0).map(sec => (
           <div key={sec.key} data-testid={`critique-${sec.key}`} style={{ padding: '2px 0' }}>
             <div style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text }}>{sec.title}</div>
-            {sec.ids.length === 0 && <div style={mutedStyle}>Nothing found. That is not the same as sound: see what was not checked.</div>}
             {/* The assessor's own findings are printed once, above; here they are counted. */}
             {critique.findings.filter(f => f.section === sec.key && !assessmentIds.has(f.id)).map(f => (
               <div key={f.id} style={{ fontSize: t.fontSize.sm, color: d.text, padding: '1px 0' }}>{f.message}</div>
@@ -262,8 +266,18 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
             )}
           </div>
         ))}
+        {critique.findings.length === 0 && <div style={mutedStyle}>No findings.</div>}
         {critique.facts.omitted > 0 && <div style={mutedStyle}>{`and ${critique.facts.omitted} more`}</div>}
-        <div style={{ ...mutedStyle, marginTop: t.space.xs }}>Not checked: {critique.notChecked.join(' ')}</div>
+        {critique.checked.length > 0 && (
+          <div data-testid="critique-checked" style={{ marginTop: t.space.xs }}>
+            <div style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text }}>Checked and clear</div>
+            {critique.checked.map(c => (
+              <div key={c.section} style={mutedStyle}>
+                <span style={{ color: d.text }}>{critique.sections.find(sec => sec.key === c.section)?.title}</span>{`: ${c.text}`}
+              </div>
+            ))}
+          </div>
+        )}
         {isAiConfigured() && critique.findings.length > 0 && (
           <div style={{ marginTop: t.space.sm }}>
             <button
@@ -284,12 +298,6 @@ export default function AssessPanel({ model, result, stepRun, onStepRun }) {
                 <span style={{ ...mutedStyle, marginLeft: t.space.xs }}>{p.ids.join(', ')}</span>
               </div>
             ))}
-            {critiqueText && critiqueText.dropped > 0 && (
-              <div style={{ ...mutedStyle, marginTop: t.space.xs }}>{`${critiqueText.dropped} paragraph${critiqueText.dropped === 1 ? '' : 's'} left out: not backed by the findings above.`}</div>
-            )}
-            {critiqueText && critiqueText.paragraphs.length === 0 && (
-              <div style={{ ...mutedStyle, marginTop: t.space.xs }}>No write-up available. The list above stands on its own.</div>
-            )}
           </div>
         )}
       </div>}

@@ -20,7 +20,6 @@ import { parseEquation, getHardCodedNumbers } from '../../src/engine/equations.j
 import { buildPromptPackText } from '../../src/llm/prompts.js';
 import { promptExampleModel } from '../../src/data/promptExampleModel.js';
 import { assessModel } from '../../src/engine/assessModel.js';
-import { designReviewFacts } from '../../src/engine/designReview.js';
 import { critiqueFacts, critiqueDominance } from '../../src/engine/modelCritique.js';
 import { conclusionFlipCandidates } from '../../src/engine/conclusionFlip.js';
 import { studyModelConvergence, stockComparison, DT_STUDY_BUDGET } from '../../src/engine/studyModelConvergence.js';
@@ -48,7 +47,7 @@ import { MODEL_FORMAT_VERSION, FORMAT_FIELD, fileFormatVersion, isNewerFormat } 
 import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
 
-export const VERSION = '0.8.102';
+export const VERSION = '0.8.104';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -1483,35 +1482,11 @@ export async function loopDominance(args, folder) {
 
 // Does this model need system dynamics, or would a spreadsheet do? The same
 // check as Overview → Excel or Loop?, with a run when the model has no errors.
+// One source of truth: the design review is the critique, exactly as the app's
+// Run → Assess Design review section shows it. loop_design_review is kept as
+// an alias of loop_critique so existing prompts keep working.
 export async function designReview(args, folder) {
-  const original = await modelFrom(args, folder);
-  const validation = validationReport(original);
-  if (validation.errors.length) return notRun(args, original, validation);
-  const { model } = withSet(original, args.set);
-  let result = null;
-  let halved = null;
-  try {
-    const config = runConfig(model, args);
-    result = runOnce(model, config);
-    const dt = model.experimentDefaults?.dt;
-    if (dt > 0) { try { halved = runOnce(model, { ...config, dt: dt / 2 }); } catch (_) { halved = null; } }
-  } catch (_) { result = null; }
-  const assessment = assessModel(model, { validation, result, halvedResult: halved, comparison: result ? compareEmpiricalData(model, result) : null });
-  const review = designReviewFacts(model, { assessment, result });
-  if (args.format === 'json') {
-    return asJson({ name: model.name || 'model', findings: review.findings, notChecked: review.notChecked, facts: review.facts });
-  }
-  return [
-    `Design review of "${model.name || 'model'}": ${review.findings.length} finding${review.findings.length === 1 ? '' : 's'}, most important first.`,
-    '',
-    ...review.findings.map(f => `- [${f.id}] (${f.area}) ${f.message}`),
-    ...(review.facts.omitted ? [`- and ${review.facts.omitted} more`] : []),
-    '',
-    'Not checked:',
-    ...review.notChecked.map(n => `- ${n}`),
-    '',
-    'To write the review: give at most four short plain-English paragraphs, most important first, each beginning with the finding ids it rests on in square brackets. Say what to look at and why it matters for the design. Use only these findings; where something is under "Not checked", say it was not checked rather than guessing.',
-  ].join('\n');
+  return critique(args, folder);
 }
 
 // Critique of a model against the system dynamics method: the design review,
@@ -1533,22 +1508,28 @@ export async function critique(args, folder) {
   const assessment = assessModel(model, { validation, result, halvedResult: halved, comparison: result ? compareEmpiricalData(model, result) : null });
   const c = critiqueFacts(model, { assessment, result, dominance: critiqueDominance(model, result) });
   if (args.format === 'json') {
-    return asJson({ name: model.name || 'model', sections: c.sections, findings: c.findings, notChecked: c.notChecked, facts: c.facts });
+    return asJson({ name: model.name || 'model', sections: c.sections, findings: c.findings, checked: c.checked, notChecked: c.notChecked, facts: c.facts });
   }
-  const lines = [`Critique of "${model.name || 'model'}" against the system dynamics method: ${c.findings.length} finding${c.findings.length === 1 ? '' : 's'}.`, ''];
+  const lines = [`Design review of "${model.name || 'model'}" against the system dynamics method: ${c.findings.length} finding${c.findings.length === 1 ? '' : 's'}.`, ''];
+  // Only sections with findings are listed, then what was checked and clear.
+  // Nothing is said about sections the app could not check.
   for (const sec of c.sections) {
-    lines.push(`${sec.title} (${sec.question})`);
     const items = c.findings.filter(f => f.section === sec.key);
-    if (items.length === 0) lines.push('- (nothing found; that is not evidence the area is sound)');
-    else lines.push(...items.map(f => `- [${f.id}] ${f.message}`));
+    if (items.length === 0) continue;
+    lines.push(`${sec.title} (${sec.question})`);
+    lines.push(...items.map(f => `- [${f.id}] ${f.message}`));
+  }
+  if (c.findings.length === 0) lines.push('No findings.');
+  if (c.checked.length > 0) {
+    lines.push('', 'Checked and clear:');
+    lines.push(...c.checked.map(x => `- ${(c.sections.find(sec => sec.key === x.section) || {}).title || x.section}: ${x.text}`));
   }
   if (c.facts.omitted) lines.push('', `and ${c.facts.omitted} more findings, lowest priority, not listed.`);
   lines.push(
     '',
-    'Not checked:',
-    ...c.notChecked.map(n => `- ${n}`),
+    'Say only what is listed above. Do not say anything else was checked or is sound.',
     '',
-    'To write the critique: give at most five short plain-English paragraphs, most important first, each beginning with the finding ids it rests on in square brackets. Say what to look at and why it matters under the method. Use only these findings, and only the numbers and names they state, in the model\'s own variable names; a section with nothing found is not evidence that it is sound, so say it was not checked or leave it out. Where something is under "Not checked", say it was not checked rather than guessing. Do not invent numbers, variables, causes or fixes.',
+    'To write the design review: give at most five short plain-English paragraphs, most important first, each beginning with the finding ids it rests on in square brackets. Say what to look at and why it matters under the method. Use only these findings, and only the numbers and names they state, in the model\'s own variable names; a section that is not listed was not reported on, so do not call it sound or fine. Do not invent numbers, variables, causes or fixes.',
   );
   return lines.join('\n');
 }

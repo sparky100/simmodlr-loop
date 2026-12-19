@@ -171,14 +171,14 @@ server.registerTool('loop_check_approach', {
 
 server.registerTool('loop_design_review', {
   title: 'Design review',
-  description: 'The shorter form of loop_critique, which includes everything here and is what the app\'s Design review section shows: prefer loop_critique. Is the model\'s design sound: its boundary, its reference mode and its structure? Returns one short, ranked list of findings with stable ids (no reference mode recorded, stocks with no flows, no feedback, inputs that follow a set path instead of responding, no notes or goals, plus the assessor\'s own problems), and an explicit "not checked" list. Write the review in plain English from these findings only, citing their ids; say "not checked" rather than guessing. The same list as the Design review in Loop\'s Run → Assess.',
+  description: 'A critical colleague\'s review of the model\'s design against the system dynamics method: purpose, boundary, reference mode, dynamic hypothesis (feedback structure), behaviour (which loop was in charge) and testing (runs, units, step size, evidence). Returns only the sections that have findings, each finding with a stable id, then "Checked and clear" facts (what was checked and raised nothing). It says nothing about what it could not check. Write the review in plain English from these findings only, citing their ids, and say nothing is sound beyond what is listed under Checked and clear. The same content as the Design review in Loop\'s Run → Assess. Same as loop_critique: both names return exactly the same text.',
   inputSchema: { model: modelArg, file: fileArg, set: setArg, format: formatArg, ...runArgs },
   annotations: { readOnlyHint: true },
 }, handler(args => designReview(args, FOLDER)));
 
 server.registerTool('loop_critique', {
-  title: 'Critique against the method',
-  description: 'A critical colleague\'s review of the model against the system dynamics method: purpose, boundary, reference mode, dynamic hypothesis (feedback structure), behaviour (which loop was in charge) and testing (runs, units, step size, evidence). Returns the findings grouped by those questions, each with a stable id, and an explicit "not checked" list. It adds nothing of its own to what loop_design_review, loop_assess_model and loop_loop_dominance find, plus the count of variables with no units. Write the critique in plain English from these findings only, citing their ids; a section with nothing found is not evidence that it is sound. The same list as the Critique against the method in Loop\'s Run → Assess.',
+  title: 'Design review',
+  description: 'A critical colleague\'s review of the model\'s design against the system dynamics method: purpose, boundary, reference mode, dynamic hypothesis (feedback structure), behaviour (which loop was in charge) and testing (runs, units, step size, evidence). Returns only the sections that have findings, each finding with a stable id, then "Checked and clear" facts (what was checked and raised nothing). It says nothing about what it could not check. Write the review in plain English from these findings only, citing their ids, and say nothing is sound beyond what is listed under Checked and clear. The same content as the Design review in Loop\'s Run → Assess. Same as loop_design_review: both names return exactly the same text.',
   inputSchema: { model: modelArg, file: fileArg, set: setArg, format: formatArg, ...runArgs },
   annotations: { readOnlyHint: true },
 }, handler(args => critique(args, FOLDER)));

@@ -7860,3 +7860,25 @@ model (harness kept out of the repo). Changes:
   findings specific to the model within a severity.
 Not done: AI write-ups were not read against real output (no AI key).
 Proposal-first rule applies to anything beyond this list.
+
+## Design review: only what was checked (2026-12-19, MCP 0.8.103)
+
+Simon on the merged section: three of six sections said "Nothing found" and a
+long Not checked list repeated generic limits. Now `critiqueFacts` returns
+`checked` (plain facts per section: description, notes length and goals; no
+set-path inputs; feedback loop groups and every stock has a flow; the model
+runs, the four checks raise nothing, all variables declare units). The panel
+and `loop_critique` text list only sections with findings, then "Checked and
+clear", and show no Not checked text. `notChecked` stays in the JSON and in the
+AI write-up prompt only, so the write-up does not overclaim. A section the app
+could not check gets no line. `loop_design_review` is now an alias that returns exactly what
+`loop_critique` returns (MCP 0.8.104), so the MCP and the in-app section say
+the same thing; one test covers both.
+
+Also (same PR, Simon's instruction): the visible notes "N paragraphs left out:
+not backed by the findings above" and "No write-up available…" are gone from
+both AI write-ups in Run → Assess (the assessment write-up and the design
+review write-up). The guard and its tests stay: uncited or unbacked paragraphs
+are dropped silently; if none is left the write-up is asked for once more, and
+if still none the findings stand alone with no message.
+

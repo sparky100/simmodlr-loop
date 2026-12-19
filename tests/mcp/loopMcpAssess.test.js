@@ -38,31 +38,24 @@ describe('loop_assess_model', () => {
 });
 
 describe('loop_design_review', () => {
-  test('gives ranked findings with ids, a not-checked list and how to write it up', async () => {
-    const { designReview } = await import('../../mcp/src/tools.js');
-    const text = await designReview({ model: bass });
-    expect(text).toMatch(/^Design review of "Bass Diffusion"/);
-    expect(text).toMatch(/Not checked:/);
-    expect(text).toMatch(/begin(ning)? with the finding ids/);
-  });
-
-  test('json carries findings with ids and areas', async () => {
-    const { designReview } = await import('../../mcp/src/tools.js');
-    const out = JSON.parse(await designReview({ model: bass, format: 'json' }));
-    expect(out.findings.every(f => f.id && f.area)).toBe(true);
-    expect(out.notChecked.length).toBeGreaterThan(0);
+  test('is an alias: returns exactly what loop_critique returns, text and JSON', async () => {
+    const { designReview, critique } = await import('../../mcp/src/tools.js');
+    expect(await designReview({ model: bass })).toBe(await critique({ model: bass }));
+    expect(await designReview({ model: bass, format: 'json' })).toBe(await critique({ model: bass, format: 'json' }));
   });
 });
 
 describe('loop_critique', () => {
-  test('groups findings by the method\'s questions, with ids, loops in charge and a not-checked list', async () => {
+  test('groups findings by the method\'s questions, with ids, loops in charge and checked-and-clear facts', async () => {
     const { critique } = await import('../../mcp/src/tools.js');
     const text = await critique({ model: bass });
-    expect(text).toMatch(/^Critique of "Bass Diffusion" against the system dynamics method/);
-    for (const title of ['Purpose', 'Boundary', 'Reference mode', 'Dynamic hypothesis', 'Behaviour', 'Testing']) expect(text).toContain(title);
+    expect(text).toMatch(/^Design review of "Bass Diffusion" against the system dynamics method/);
+    for (const title of ['Reference mode', 'Behaviour']) expect(text).toContain(title);
+    expect(text).toMatch(/Checked and clear:/);
     expect(text).toMatch(/\[loops:in-charge\]/);
-    expect(text).toMatch(/Not checked:/);
-    expect(text).toMatch(/not evidence that it is sound/);
+    // Only what was checked is claimed: no limits list, no "nothing found" lines.
+    expect(text).not.toMatch(/Not checked:|nothing found/);
+    expect(text).toMatch(/Say only what is listed above/);
   });
 
   test('json carries sections, findings with ids and sections, and the not-checked list', async () => {
