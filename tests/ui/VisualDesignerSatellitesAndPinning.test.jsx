@@ -22,8 +22,6 @@ const VIEW_PREFS_KEY = 'sd.viewPrefs.satPinTest';
 const ALL_TYPES = ['stock', 'flow', 'auxiliary', 'constant', 'tableFunction'];
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   // visibleTypes defaults to stock+flow only (VisualDesigner.jsx) —
   // auxiliaries/constants (and so satellite chips, which are constants)
   // never render at all without this, same pre-seeding VisualDesignerSubModels

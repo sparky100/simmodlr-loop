@@ -4,10 +4,8 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 import { cloudNodeId } from '../../src/ui/visual-designer/cloudOverlay.js';
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   // VariableExplorer scrolls the newly-selected item into view on
   // selection change — jsdom doesn't implement scrollIntoView at all.
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(cleanup);
 

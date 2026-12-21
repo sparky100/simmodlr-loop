@@ -9,10 +9,6 @@ import { openViewMenu } from './viewMenuHelpers.js';
 // (buildGraphFromModel) and ghosts.test.js (collapse-aware instance
 // resolution) — this file exercises the actual SubModelNode component and
 // the collapse toggle's readOnly-exception behavior.
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(cleanup);
 
 function setMobile(isMobile) {

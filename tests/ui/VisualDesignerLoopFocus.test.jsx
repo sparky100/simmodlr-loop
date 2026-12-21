@@ -22,10 +22,8 @@ import { toggleViewOption, closeViewMenu, viewCheckbox } from './viewMenuHelpers
 
 let mobile = false;
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.matchMedia = query => ({ matches: mobile && query.includes('max-width: 640px'), media: query,
     addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => { cleanup(); localStorage.clear(); capture.author = null; capture.dependency = null; mobile = false; });
 

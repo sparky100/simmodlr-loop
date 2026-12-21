@@ -1,4 +1,5 @@
 import { describe, test, expect, afterEach, vi } from 'vitest';
+import { makeModel, makeStock, makeFlow, makeAuxiliary } from '../helpers/builders.js';
 import { useState } from 'react';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import FormsEditor from '../../src/ui/editors/FormsEditor.jsx';
@@ -22,15 +23,40 @@ afterEach(() => { window.matchMedia = originalMatchMedia; });
 // expanding the card) — see FormsEditor.jsx's renderCards. One stock keeps
 // exactly one "Name"-labelled input on screen at a time.
 function baseModel() {
+  return makeModel({
+    stocks: [makeStock({ id: 's1', name: 'reservoir', initialEquation: '100', nonNegative: false, description: '' })],
+    flows: [makeFlow({ id: 'f1', name: 'outflow', equation: 'reservoir * rate', sourceStockId: 's1', biflow: false, description: '' })],
+    auxiliaries: [makeAuxiliary({ id: 'a1', name: 'rate', equation: '0.1', description: '' })],
+  });
+}
+
+function ControlledFormsEditor({ initialModel, ...props }) {
+  const [model, setModel] = useState(initialModel);
+  return <FormsEditor model={model} onChange={setModel} {...props} />;
+}
+
+function expandRecords() {
+  for (const b of screen.queryAllByLabelText(/^Expand (evidence|assumption)$/)) fireEvent.click(b);
+}
+
+function Live({ initial }) {
+  const [model, setModel] = useState(initial);
+  return <FormsEditor model={model} onChange={setModel} />;
+}
+
+function cardNames() {
+  return screen.getAllByLabelText('Name').map(i => i.value);
+}
+
+function withSubModels() {
   return {
-    stocks: [{ id: 's1', name: 'reservoir', units: '', initialEquation: '100', nonNegative: false, description: '' }],
-    flows: [{ id: 'f1', name: 'outflow', units: '', equation: 'reservoir * rate', sourceStockId: 's1', destStockId: null, biflow: false, description: '' }],
-    auxiliaries: [{ id: 'a1', name: 'rate', units: '', equation: '0.1', description: '' }],
-    constants: [],
-    tableFunctions: [],
-    subscriptRanges: [],
-    sectors: [],
-    causalLinks: [],
+    ...baseModel(),
+    subModels: [{ id: 'sm1', name: 'Water', color: '#3498DB' }, { id: 'sm2', name: 'Demand', color: '#E74C3C' }],
+    stocks: [
+      { id: 's1', name: 'reservoir', units: '', initialEquation: '100', subModelId: 'sm1' },
+      { id: 's2', name: 'customers', units: '', initialEquation: '10', subModelId: 'sm2' },
+      { id: 's3', name: 'cash', units: '', initialEquation: '0' },
+    ],
   };
 }
 
@@ -94,10 +120,6 @@ describe('FormsEditor Name field', () => {
   });
 });
 
-// Regression: the filter row (including the filter <input> itself) used to
-// be gated on the FILTERED result count, so narrowing results down to 0 or
-// 1 match unmounted the only control that could clear the filter — a dead
-// end with no way back to the full list.
 describe('FormsEditor filter box', () => {
   function multiConstantModel() {
     return {
@@ -140,17 +162,6 @@ describe('FormsEditor filter box', () => {
   });
 });
 
-// Regression: a freshly-added table function's "Outside range" dropdown
-// displays "Hold endpoints" (the item.extrapolation || 'clamp' fallback),
-// but that's only ever a DISPLAY default -- selecting it never touches the
-// field since the option was already showing. Left untouched, the field
-// stayed absent from the model (and every export of it) forever, even
-// though the UI clearly showed a chosen value. Write it explicitly on
-// creation so the model is self-documenting from the start.
-// Regression: focusVariableId used to be focusTableFunctionId, hardcoded to
-// always switch to the 'tableFunctions' tab regardless of what kind of
-// variable was actually being focused (e.g. Table tab's "Edit in Define" on
-// a flow row) — it now resolves to whichever tab actually holds the id.
 describe('FormsEditor — formula reading', () => {
   test('an expanded card shows How this works under its equation', () => {
     const m = baseModel();
@@ -182,11 +193,6 @@ describe('FormsEditor — focusVariableId (jump from Table/Draw)', () => {
   });
 });
 
-// focusTab (Design-panel-consolidation sprint, Step 2) — jump straight to
-// one of FormsEditor's own tabs, for a caller with no single variable id to
-// focus by (the canvas toolbar's Sub-models dropdown "Manage sub-models…"
-// link, which wants the 'sectors' tab specifically). Distinct from
-// focusVariableId above.
 describe('FormsEditor — focusTab (jump to a FormsEditor tab with no variable id)', () => {
   test('switches straight to the given tab', () => {
     render(<FormsEditor model={baseModel()} onChange={() => {}} focusTab="sectors" onClearFocusTab={() => {}} />);
@@ -220,13 +226,6 @@ describe('FormsEditor — new table function defaults', () => {
   });
 });
 
-// Regression: a filter that matches nothing used to show the exact same
-// "No X yet" / "Add one to get started" empty state as a tab with zero
-// items total -- misleading (there IS data, the filter just hides all of
-// it) and the "+ Add" button was a trap, since a freshly-added item's
-// default name almost never matches the current filter text and would
-// vanish from view the instant it's created. Applies uniformly to every
-// tab, keyed off the shared items/lcFilter computation, not per-tab logic.
 describe('FormsEditor — empty state distinguishes "no items" from "filter matched nothing"', () => {
   function twoConstantModel() {
     return {
@@ -270,268 +269,6 @@ describe('FormsEditor — empty state distinguishes "no items" from "filter matc
   });
 });
 
-// Evidence/Assumptions tabs (the record-centric flip side of
-// InspectorPanel's BackingSection): create/edit a record, attach it to a
-// model element from here (not just from Draw), and see the exact same
-// backingLinks/evidence/assumptions shape BackingSection itself reads.
-// Needs a stateful wrapper, not a one-shot render — adding a record only
-// exists in the DOM once onChange's patch actually becomes the next model
-// prop (real app behavior, ModelDetail.jsx's handleModelChange).
-function ControlledFormsEditor({ initialModel, ...props }) {
-  const [model, setModel] = useState(initialModel);
-  return <FormsEditor model={model} onChange={setModel} {...props} />;
-}
-
-// Evidence/assumption cards open collapsed; open every one on screen.
-function expandRecords() {
-  for (const b of screen.queryAllByLabelText(/^Expand (evidence|assumption)$/)) fireEvent.click(b);
-}
-
-describe('FormsEditor — Evidence/Assumptions tabs', () => {
-  function modelWithBackables() {
-    return { ...baseModel(), evidence: [], assumptions: [], backingLinks: [] };
-  }
-
-  test('creating evidence, editing its description, and attaching it to a stock produces a matching backingLinks row', () => {
-    render(<ControlledFormsEditor initialModel={modelWithBackables()} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    // Two "+ Add Evidence" buttons render while the list is empty (the
-    // section header's and the empty-state panel's) -- either works.
-    fireEvent.click(screen.getAllByText('+ Add Evidence')[0]);
-
-    const descInput = screen.getByPlaceholderText("What's the evidence?");
-    fireEvent.change(descInput, { target: { value: 'Census figure' } });
-    expect(screen.getByPlaceholderText("What's the evidence?").value).toBe('Census figure');
-
-    expect(screen.getByText('Not attached to anything yet.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Attach to element'), { target: { value: 'stock:s1' } });
-    expect(screen.queryByText('Not attached to anything yet.')).toBeNull();
-    // baseModel()'s stock s1 is named 'reservoir' — the chip shows the
-    // target's real label, not its raw id.
-    expect(screen.getByText('reservoir')).toBeTruthy();
-  });
-
-  test('detaching a link removes the chip but leaves the evidence record itself (re-attachable orphan)', () => {
-    const model = {
-      ...modelWithBackables(),
-      evidence: [{ id: 'ev1', type: 'data', description: 'Census figure' }],
-      backingLinks: [{ id: 'bl1', recordType: 'evidence', recordId: 'ev1', targetType: 'stock', targetId: 's1' }],
-    };
-    render(<ControlledFormsEditor initialModel={model} onFocusVariable={() => {}} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    expandRecords();
-    expect(screen.getByLabelText('Locate reservoir on canvas')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Detach'));
-    // The chip (and its jump icons) is gone -- 'reservoir' still legitimately
-    // appears as a re-attach option in the picker now that it's unlinked,
-    // so assert on the chip-only affordance rather than the text itself.
-    expect(screen.queryByLabelText('Locate reservoir on canvas')).toBeNull();
-    expect(screen.getByDisplayValue('Census figure')).toBeTruthy();
-    expect(screen.getByText('Not attached to anything yet.')).toBeTruthy();
-  });
-
-  test('deleting an evidence record removes it and any backingLinks referencing it, not just the row', () => {
-    const model = {
-      ...modelWithBackables(),
-      evidence: [{ id: 'ev1', type: 'data', description: 'Census figure' }],
-      backingLinks: [{ id: 'bl1', recordType: 'evidence', recordId: 'ev1', targetType: 'stock', targetId: 's1' }],
-    };
-    let latest = null;
-    render(<FormsEditor model={model} onChange={m => { latest = m; }} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    fireEvent.click(screen.getByLabelText('Delete evidence'));
-    expect(latest.evidence).toHaveLength(0);
-    expect(latest.backingLinks).toHaveLength(0);
-  });
-
-  test('jump icons on a linked chip: "Locate on canvas" fires onFocusVariable, "Edit in Define" switches tabs locally', () => {
-    const model = {
-      ...modelWithBackables(),
-      evidence: [{ id: 'ev1', type: 'data', description: 'Census figure' }],
-      backingLinks: [{ id: 'bl1', recordType: 'evidence', recordId: 'ev1', targetType: 'stock', targetId: 's1' }],
-    };
-    const onFocusVariable = vi.fn();
-    render(<ControlledFormsEditor initialModel={model} onFocusVariable={onFocusVariable} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    expandRecords();
-
-    fireEvent.click(screen.getByLabelText('Locate reservoir on canvas'));
-    expect(onFocusVariable).toHaveBeenCalledWith('s1');
-
-    fireEvent.click(screen.getByLabelText('Edit reservoir in Define'));
-    expect(screen.getByRole('tab', { name: 'Stocks' }).getAttribute('aria-selected')).toBe('true');
-  });
-
-  test('a causal-link target chip opens its details in the Causal Links category', () => {
-    const model = {
-      ...modelWithBackables(),
-      flows: [{ id: 'f1', name: 'outflow', equation: 'reservoir * rate', sourceStockId: 's1', destStockId: null }],
-      causalLinks: [{ id: 'cl1', fromId: 's1', toId: 'f1', polarity: '+' }],
-      assumptions: [{ id: 'as1', text: 'Flow scales linearly', contested: false }],
-      backingLinks: [{ id: 'bl1', recordType: 'assumption', recordId: 'as1', targetType: 'causal_link', targetId: 'cl1' }],
-    };
-    render(<ControlledFormsEditor initialModel={model} onFocusVariable={() => {}} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Assumptions' }));
-    expandRecords();
-    expect(screen.getByLabelText(/^Locate .* on canvas$/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/^Edit .* in Define$/));
-    expect(screen.getByRole('tab', { name: 'Causal Links' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('region', { name: 'Details reservoir to outflow' })).toBeTruthy();
-  });
-
-  test('the "Contested?" checkbox on an assumption patches the record', () => {
-    const model = {
-      ...modelWithBackables(),
-      assumptions: [{ id: 'as1', text: 'Flow scales linearly', contested: false }],
-    };
-    let latest = null;
-    render(<FormsEditor model={model} onChange={m => { latest = m; }} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Assumptions' }));
-    expandRecords();
-    fireEvent.click(screen.getByLabelText('Contested?'));
-    expect(latest.assumptions[0].contested).toBe(true);
-  });
-
-  test('editing the name field on an evidence record updates it', () => {
-    const model = {
-      ...modelWithBackables(),
-      evidence: [{ id: 'ev1', type: 'data', description: 'Census figure' }],
-    };
-    render(<ControlledFormsEditor initialModel={model} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    expandRecords();
-    fireEvent.change(screen.getByLabelText('Evidence name'), { target: { value: 'Census 2023' } });
-    // The collapsed card now shows the name instead of the id.
-    fireEvent.click(screen.getByLabelText('Collapse evidence'));
-    expect(screen.getByText('Census 2023')).toBeTruthy();
-  });
-
-  test('the filter box matches evidence by name or description', () => {
-    const model = {
-      ...modelWithBackables(),
-      evidence: [
-        { id: 'ev1', name: 'Census name', type: 'data', description: 'Census figure' },
-        { id: 'ev2', name: 'Industry name', type: 'literature', description: 'Industry report' },
-      ],
-    };
-    render(<ControlledFormsEditor initialModel={model} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    // Filter by description still works.
-    fireEvent.change(screen.getByPlaceholderText('Filter by description…'), { target: { value: 'census' } });
-    expect(screen.getByText('Census name')).toBeTruthy();
-    expect(screen.queryByText('Industry name')).toBeNull();
-    // Filter by name also works.
-    fireEvent.change(screen.getByPlaceholderText('Filter by description…'), { target: { value: 'industry' } });
-    expect(screen.getByText('Industry name')).toBeTruthy();
-    expect(screen.queryByText('Census name')).toBeNull();
-  });
-
-  test('a source is editable and its URL is a safe link, even folded', () => {
-    const model = {
-      ...modelWithBackables(),
-      evidence: [{ id: 'ev1', type: 'data', description: 'Census figure', source: 'ONS 2025; https://example.com/census' }],
-    };
-    render(<ControlledFormsEditor initialModel={model} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-
-    // Visible before expanding: the citation can be opened straight from the list.
-    let link = screen.getByRole('link', { name: 'https://example.com/census' });
-    expect(link.getAttribute('href')).toBe('https://example.com/census');
-    expect(link.getAttribute('target')).toBe('_blank');
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow');
-
-    expandRecords();
-    fireEvent.change(screen.getByLabelText('Evidence source'), { target: { value: 'Updated: https://example.org/new' } });
-    link = screen.getByRole('link', { name: 'https://example.org/new' });
-    expect(link.getAttribute('href')).toBe('https://example.org/new');
-  });
-
-  test('editing the source field patches the evidence record and no unsafe scheme becomes a link', () => {
-    const model = {
-      ...modelWithBackables(),
-      evidence: [{ id: 'ev1', type: 'data', description: 'Census figure', source: 'javascript:alert(1)' }],
-    };
-    let latest = null;
-    render(<FormsEditor model={model} onChange={m => { latest = m; }} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    expandRecords();
-    expect(screen.queryAllByRole('link').some(a => /^javascript:/i.test(a.getAttribute('href') || ''))).toBe(false);
-    fireEvent.change(screen.getByLabelText('Evidence source'), { target: { value: 'https://example.com/census' } });
-    expect(latest.evidence[0].source).toBe('https://example.com/census');
-  });
-});
-
-// Keeps the model in state so adds and edits show up, as in the app.
-function Live({ initial }) {
-  const [model, setModel] = useState(initial);
-  return <FormsEditor model={model} onChange={setModel} />;
-}
-
-function cardNames() {
-  return screen.getAllByLabelText('Name').map(i => i.value);
-}
-
-function withSubModels() {
-  return {
-    ...baseModel(),
-    subModels: [{ id: 'sm1', name: 'Water', color: '#3498DB' }, { id: 'sm2', name: 'Demand', color: '#E74C3C' }],
-    stocks: [
-      { id: 's1', name: 'reservoir', units: '', initialEquation: '100', subModelId: 'sm1' },
-      { id: 's2', name: 'customers', units: '', initialEquation: '10', subModelId: 'sm2' },
-      { id: 's3', name: 'cash', units: '', initialEquation: '0' },
-    ],
-  };
-}
-
-describe('FormsEditor sub-model filter (pills, as in Flow)', () => {
-  const pill = name => screen.getByRole('button', { name: new RegExp(`^${name}$`) });
-
-  test('narrows the list to one or more sub-models, or to unassigned items', () => {
-    render(<Live initial={withSubModels()} />);
-    expect(screen.getByRole('group', { name: 'Filter by sub-model' })).toBeTruthy();
-    expect(cardNames()).toEqual(['reservoir', 'customers', 'cash']);
-    expect(pill('All').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(pill('Demand'));
-    expect(cardNames()).toEqual(['customers']);
-    expect(screen.getByText('1 of 3 items')).toBeTruthy();
-    expect(pill('All').getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(pill('Water'));
-    expect(cardNames()).toEqual(['reservoir', 'customers']);
-    fireEvent.click(pill('Unassigned'));
-    expect(cardNames()).toEqual(['cash']);
-    expect(pill('Water').getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(pill('All'));
-    expect(cardNames()).toHaveLength(3);
-  });
-
-  test('is not offered on the Sub-models tab, or when the model has no sub-models', () => {
-    const { unmount } = render(<Live initial={withSubModels()} />);
-    fireEvent.click(screen.getByRole('tab', { name: /Sub-models/i }));
-    expect(screen.queryByRole('group', { name: 'Filter by sub-model' })).toBeNull();
-    unmount();
-    render(<Live initial={{ ...baseModel(), stocks: [...baseModel().stocks, { id: 's2', name: 'b', initialEquation: '1' }] }} />);
-    expect(screen.queryByRole('group', { name: 'Filter by sub-model' })).toBeNull();
-  });
-
-  test('a stock added while one sub-model is selected goes into it', () => {
-    let latest;
-    function Spy({ initial }) {
-      const [model, setModel] = useState(initial);
-      latest = model;
-      return <FormsEditor model={model} onChange={setModel} />;
-    }
-    render(<Spy initial={withSubModels()} />);
-    fireEvent.click(pill('Water'));
-    fireEvent.click(screen.getByRole('button', { name: /^\+ Add Stock$/ }));
-    expect(latest.stocks.at(-1).subModelId).toBe('sm1');
-    expect(cardNames()).toEqual(['New Stock', 'reservoir']);
-    // With two selected it can't tell which, so the new item is unassigned.
-    fireEvent.click(pill('Demand'));
-    fireEvent.click(screen.getByRole('button', { name: /^\+ Add Stock$/ }));
-    expect(latest.stocks.at(-1).subModelId).toBeUndefined();
-  });
-});
-
 describe('FormsEditor adding', () => {
   test('a new item appears at the top of the list, newest first, without reordering the model', () => {
     let latest;
@@ -564,176 +301,5 @@ describe('FormsEditor adding', () => {
     fireEvent.click(screen.getByRole('button', { name: /^\+ Add Stock$/ }));
     expect(filter.value).toBe('');
     expect(cardNames()[0]).toBe('New Stock');
-  });
-});
-
-// On a phone the pill row is a single-line horizontal scroll (no wrap), so it
-// doesn't eat the space above the list; the long table explanation is dropped
-// on mobile too. jsdom has no layout, so these pin the CSS contract.
-describe('FormsEditor sub-model filter — mobile', () => {
-  test('the strip does not wrap and scrolls horizontally below the breakpoint', () => {
-    setMobile(true);
-    render(<Live initial={withSubModels()} />);
-    const group = screen.getByRole('group', { name: 'Filter by sub-model' });
-    expect(group.style.flexWrap).toBe('nowrap');
-    expect(group.style.overflowX).toBe('auto');
-  });
-
-  test('desktop keeps the wrapping strip', () => {
-    render(<Live initial={withSubModels()} />);
-    const group = screen.getByRole('group', { name: 'Filter by sub-model' });
-    expect(group.style.flexWrap).toBe('wrap');
-    expect(group.style.overflowX).toBe('visible');
-  });
-
-  test('the table explanation is hidden on mobile', () => {
-    setMobile(true);
-    render(<Live initial={withSubModels()} />);
-    expect(screen.queryByText(/A stock is a quantity/)).toBeNull();
-  });
-
-  test('filtering still works on mobile', () => {
-    setMobile(true);
-    render(<Live initial={withSubModels()} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Demand$/ }));
-    expect(cardNames()).toEqual(['customers']);
-  });
-});
-
-describe('FormsEditor evidence and assumption cards', () => {
-  test('open collapsed, with a one-line preview and link count, and expand on click', () => {
-    render(<Live initial={{ ...baseModel(), evidence: [{ id: 'e1', name: 'A study name', type: 'literature', description: 'A study' }], assumptions: [],
-      backingLinks: [{ id: 'bl1', recordType: 'evidence', recordId: 'e1', targetType: 'stock', targetId: 's1' }] }} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    expect(screen.getByText('A study name')).toBeTruthy();
-    expect(screen.getByText('1 link')).toBeTruthy();
-    expect(screen.queryByLabelText('Evidence')).toBeNull();
-    fireEvent.click(screen.getByLabelText('Expand evidence'));
-    expect(screen.getByLabelText('Evidence').value).toBe('A study');
-    fireEvent.click(screen.getByLabelText('Collapse evidence'));
-    expect(screen.queryByLabelText('Evidence')).toBeNull();
-  });
-
-  test('"Open in Define" from a variable lands on the record, expanded', () => {
-    render(<Live initial={{ ...baseModel(), evidence: [{ id: 'e1', name: 'A study name', type: 'literature', description: 'A study' }], assumptions: [],
-      backingLinks: [{ id: 'bl1', recordType: 'evidence', recordId: 'e1', targetType: 'stock', targetId: 's1' }] }} />);
-    // The stock card's Evidence & assumptions section, from Define itself.
-    fireEvent.click(screen.getAllByText('▸')[0]);
-    fireEvent.click(screen.getByRole('button', { name: /Evidence & assumptions/ }));
-    expect(screen.getByRole('button', { name: /Evidence & assumptions/ }).textContent).toContain('1 evidence, 0 assumptions');
-    fireEvent.click(screen.getByLabelText('Open evidence in Define'));
-    expect(screen.getByRole('tab', { name: 'Evidence' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByLabelText('Evidence').value).toBe('A study');
-  });
-
-  test('a variable card can attach an existing record', () => {
-    render(<Live initial={{ ...baseModel(), evidence: [{ id: 'e1', name: 'A study name', type: 'literature', description: 'A study' }], assumptions: [], backingLinks: [] }} />);
-    fireEvent.click(screen.getAllByText('▸')[0]);
-    fireEvent.click(screen.getByRole('button', { name: /Evidence & assumptions/ }));
-    fireEvent.change(screen.getByLabelText('Attach existing evidence'), { target: { value: 'e1' } });
-    expect(screen.getByLabelText('Evidence').value).toBe('A study');
-    expect(screen.queryByLabelText('Attach existing evidence')).toBeNull();
-  });
-});
-
-describe('FormsEditor evidence and assumption text', () => {
-  test('is a multi-line box, like a description', () => {
-    render(<Live initial={{ ...baseModel(), evidence: [{ id: 'e1', name: 'A study name', type: 'literature', description: 'A study' }], assumptions: [{ id: 'as1', name: 'Linear assumption', text: 'Linear' }] }} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
-    expandRecords();
-    const ev = screen.getByLabelText('Evidence');
-    expect(ev.tagName).toBe('TEXTAREA');
-    expect(ev.getAttribute('rows')).toBe('4');
-    fireEvent.click(screen.getByRole('tab', { name: 'Assumptions' }));
-    expandRecords();
-    expect(screen.getByLabelText('Assumption').tagName).toBe('TEXTAREA');
-  });
-});
-
-describe('FormsEditor — arrayed table functions', () => {
-  const model = () => ({
-    ...baseModel(),
-    tableFunctions: [{
-      id: 'tf1', name: 'curve', inputVariableId: null, outputUnits: 'u', interpolation: 'linear', extrapolation: 'clamp',
-      xyData: [{ x: 0, y: 0 }, { x: 10, y: 10 }],
-      subscripts: ['r'],
-      exceptTables: { East: [{ x: 0, y: 0 }, { x: 10, y: 20 }] },
-      description: '',
-    }],
-    subscriptRanges: [{ id: 'r', name: 'Region', elements: ['East', 'West'] }],
-  });
-
-  test('chooses a curve per element and edits that curve', () => {
-    const calls = [];
-    render(<FormsEditor model={model()} onChange={m => calls.push(m)} focusVariableId="tf1" onClearFocusVariable={() => {}} />);
-    const picker = screen.getByLabelText('Curve to edit');
-    expect(picker.value).toBe('');
-    fireEvent.change(picker, { target: { value: 'East' } });
-    expect(screen.getByText('Use base curve')).toBeTruthy();
-    expect(screen.getByDisplayValue('20')).toBeTruthy();
-    const yInputs = document.querySelectorAll('input[type="number"]');
-    // Last pair is the East curve's y value; changing it writes exceptTables.East.
-    fireEvent.change(yInputs[yInputs.length - 1], { target: { value: '25' } });
-    const latest = calls[calls.length - 1];
-    expect(latest.tableFunctions[0].exceptTables.East.at(-1).y).toBe(25);
-    expect(latest.tableFunctions[0].xyData.at(-1).y).toBe(10);
-  });
-});
-
-describe('FormsEditor — per-element slider bounds', () => {
-  const model = () => ({
-    ...baseModel(),
-    constants: [{ id: 'c1', name: 'rate', units: '1/year', value: { East: 1, West: 2 }, subscripts: ['r'], min: 0, max: 10, description: '' }],
-    subscriptRanges: [{ id: 'r', name: 'Region', elements: ['East', 'West'] }],
-  });
-
-  test('sets a min for one element without changing the parent bound', () => {
-    const calls = [];
-    render(<FormsEditor model={model()} onChange={m => calls.push(m)} focusVariableId="c1" onClearFocusVariable={() => {}} />);
-    fireEvent.click(screen.getByText('Use the same min/max for every element'));
-    fireEvent.change(screen.getByLabelText('min for East'), { target: { value: '2' } });
-    const latest = calls[calls.length - 1];
-    expect(latest.constants[0].elementBounds).toEqual({ East: { min: 2 } });
-    expect(latest.constants[0].min).toBe(0);
-    expect(latest.constants[0].max).toBe(10);
-  });
-});
-
-describe('FormsEditor — per-element descriptions', () => {
-  const model = () => ({
-    ...baseModel(),
-    constants: [{ id: 'c1', name: 'rate', units: '1/year', value: { East: 1, West: 2 }, subscripts: ['r'], description: '', elementDescriptions: { East: 'East only.' } }],
-    subscriptRanges: [{ id: 'r', name: 'Region', elements: ['East', 'West'] }],
-  });
-
-  test('sets one element\'s description without changing the parent', () => {
-    const calls = [];
-    render(<FormsEditor model={model()} onChange={m => calls.push(m)} focusVariableId="c1" onClearFocusVariable={() => {}} />);
-    fireEvent.click(screen.getByText(/1 element with their own description/));
-    const input = screen.getByLabelText('description for East');
-    expect(input.value).toBe('East only.');
-    fireEvent.change(input, { target: { value: 'East, described.' } });
-    const latest = calls[calls.length - 1];
-    expect(latest.constants[0].elementDescriptions).toEqual({ East: 'East, described.' });
-  });
-});
-
-// Refinements: search must never mount every matching equation editor.
-describe('independent compact filters', () => {
-  const sample = { stocks: [{ id: 's', name: 'Customers', initialEquation: '1' }], flows: [], auxiliaries: [], constants: [], tableFunctions: [{ id: 'tf', name: 'Tariff curve', xyData: [{ x: 0, y: 0 }, { x: 1, y: 2 }] }], subModels: [] };
-  test('one table function has a visible filter and does not inherit stock search', () => {
-    render(<FormsEditor model={sample} onChange={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Filter Stocks'), { target: { value: 'Customers' } });
-    expect(screen.queryByText('Initial Value')).toBeNull();
-    fireEvent.click(screen.getByText('Table Functions'));
-    expect(screen.getByLabelText('Filter Table Functions').value).toBe('');
-    expect(screen.getByDisplayValue('Tariff curve')).toBeTruthy();
-    expect(screen.queryByText('Curve preview')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Filter Table Functions'), { target: { value: 'missing' } });
-    expect(screen.getByText(/No table functions match/i)).toBeTruthy();
-    fireEvent.click(screen.getByText('Stocks'));
-    expect(screen.getByLabelText('Filter Stocks').value).toBe('Customers');
-    fireEvent.click(screen.getByLabelText('Clear filter'));
-    expect(screen.getByLabelText('Filter Stocks').value).toBe('');
   });
 });

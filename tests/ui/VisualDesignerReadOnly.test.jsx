@@ -6,10 +6,8 @@ import { viewCheckbox, toggleViewOption, currentDiagram, selectDiagram } from '.
 beforeAll(() => {
   // @xyflow/react measures nodes via ResizeObserver, which jsdom doesn't
   // implement — a no-op stub is enough for a render-only smoke test.
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   // VariableExplorer scrolls a newly-selected row into view — jsdom
   // doesn't implement scrollIntoView at all.
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(cleanup);
 

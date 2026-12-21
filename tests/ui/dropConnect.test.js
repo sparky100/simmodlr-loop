@@ -1,18 +1,16 @@
 import { describe, test, expect } from 'vitest';
+import { makeModel, makeStock, makeFlow, makeAuxiliary } from '../helpers/builders.js';
 import { inferDropConnectKind, dropConnectMenu, buildDropConnectModel } from '../../src/ui/visual-designer/dropConnect.js';
 
 function baseModel(overrides = {}) {
-  return {
-    stocks: [{ id: 's1', name: 'Stock 1', units: '', initialEquation: '0', nonNegative: false, description: '' }],
-    flows: [{ id: 'f1', name: 'Flow 1', units: '', equation: '0', sourceStockId: null, destStockId: null, biflow: false, description: '' }],
-    auxiliaries: [{ id: 'a1', name: 'Calc 1', units: '', equation: '0', description: '' }],
-    constants: [],
-    tableFunctions: [],
+  return makeModel({
+    stocks: [makeStock({ id: 's1', name: 'Stock 1', units: '', initialEquation: '0', nonNegative: false, description: '' })],
+    flows: [makeFlow({ id: 'f1', name: 'Flow 1', units: '', equation: '0', biflow: false, description: '' })],
+    auxiliaries: [makeAuxiliary({ id: 'a1', name: 'Calc 1', units: '', equation: '0', description: '' })],
     annotations: [],
-    causalLinks: [],
     graph: { nodes: { s1: { x: 0, y: 0 } } },
     ...overrides,
-  };
+  });
 }
 
 const POS = { x: 100, y: 80 };

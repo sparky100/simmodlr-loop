@@ -26,7 +26,6 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 80 });
   const rect = () => ({ width: 200, height: 80, left: 0, top: 0, right: 200, bottom: 80, x: 0, y: 0 });
   Element.prototype.getBoundingClientRect = rect;
-  Element.prototype.scrollIntoView = () => {};
   // The live connection's pointermove calls elementFromPoint to detect a
   // hovered target handle; jsdom has no hit-testing, so report empty canvas.
   Document.prototype.elementFromPoint = () => null;

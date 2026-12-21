@@ -62,7 +62,6 @@ vi.mock('../../src/ui/execute/useBatchSimulation.js', () => ({
 }));
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.matchMedia = query => ({
     matches: false,
     media: query,

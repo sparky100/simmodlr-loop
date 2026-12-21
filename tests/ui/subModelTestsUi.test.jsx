@@ -9,10 +9,6 @@ import { captureSubModelTest, recordSubModelRun, runSubModelTests } from '../../
 
 // ADR-042 step 2b: the Inspector's "Test on its own" section and the
 // badges in the Tests panel.
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(cleanup);
 
 function shop() {

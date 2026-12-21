@@ -8,7 +8,6 @@ import { selectDiagram } from './viewMenuHelpers.js';
 // connections (so no pipe can be dragged onto or from it).
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.matchMedia = query => ({
     matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
   });

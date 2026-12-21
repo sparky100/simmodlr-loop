@@ -10,12 +10,6 @@ import { computeLoopDominance } from '../../src/engine/loopDominance.js';
 import { loopRanking } from '../../src/engine/loopDominanceSummary.js';
 import covid from '../fixtures/covid-seir-distancing.json';
 import { toggleViewOption, viewCheckbox, closeViewMenu } from './viewMenuHelpers.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-  Element.prototype.scrollIntoView = () => {};
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 const result = buildModel(covid, { ...covid.experimentDefaults, seed: 1, warmupPeriod: 0, stochasticTerms: false, outputVariables: [] }).run();
 const ranking = loopRanking(computeLoopDominance(covid, result));

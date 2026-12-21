@@ -4,11 +4,6 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 
 // Gentle tidy (B3) and the tidy preview (B4): nothing is written until
 // Apply, only crammed nodes move, pins hold, and Cancel leaves the model alone.
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 function model(graph = {}) {

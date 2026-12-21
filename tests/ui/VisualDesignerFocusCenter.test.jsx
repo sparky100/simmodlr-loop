@@ -25,8 +25,6 @@ vi.mock('@xyflow/react', async (importOriginal) => {
 const { default: VisualDesigner } = await import('../../src/ui/visual-designer/VisualDesigner.jsx');
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   Element.prototype.scrollIntoView = () => {}; // jsdom — selecting a row scrolls it into view
 });
 afterEach(() => { cleanup(); localStorage.clear(); cap.props = null; });

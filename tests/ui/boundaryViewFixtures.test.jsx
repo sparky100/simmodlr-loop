@@ -24,10 +24,6 @@ const cases = files.flatMap(file => {
 });
 
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(cleanup);
 
 test('the fixtures cover the reported model and enough sub-models to matter', () => {

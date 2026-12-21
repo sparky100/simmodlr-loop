@@ -16,7 +16,6 @@ import { lerpColor } from '../../src/ui/shared/tokens.js';
 // useInternalNode/ResizeObserver-driven measurement to render its own JSX).
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.matchMedia = query => ({
     matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
   });

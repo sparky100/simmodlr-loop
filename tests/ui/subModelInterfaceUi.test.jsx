@@ -15,10 +15,6 @@ vi.mock('@xyflow/react', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, useStore: () => 1, useReactFlow: () => ({ getViewport: () => ({ x: 0, y: 0, zoom: 1 }), setViewport: () => {} }) };
 });
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(cleanup);
 
 function model() {

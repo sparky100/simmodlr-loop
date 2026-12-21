@@ -2,10 +2,6 @@ import { describe, test, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import ModelTestsPanel from '../../src/ui/execute/ModelTestsPanel.jsx';
 import { simulationSignature } from '../../src/engine/modelTests.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const result = {

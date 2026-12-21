@@ -8,12 +8,6 @@ import { openViewMenu } from './viewMenuHelpers.js';
 // The model's `graph.subModelLayout` stays the author's default and Design
 // still writes it; a Run open/collapse is a per-surface override, saved with
 // that surface's view prefs, so reviewing a run never edits the model.
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  Element.prototype.scrollIntoView = () => {};
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const RUN_PREFS = 'sd.runViewPrefs.runFoldTest';

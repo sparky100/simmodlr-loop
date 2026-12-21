@@ -7,11 +7,6 @@ vi.mock('../../src/db/models.js', () => ({
   getRun: vi.fn(),
 }));
 import { getRun } from '../../src/db/models.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
-
 // A stand-in for the engine's Web Worker. jsdom has no Worker, and the
 // point of these tests is the *dialog's* behaviour — that it rebuilds the
 // run's own config, hands the snapshot to the engine, and reports the

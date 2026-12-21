@@ -5,11 +5,6 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 // window.__loopLayoutMetrics — the dev-only console hook from Ticket 1 of
 // the Loop Canvas Layout series (docs/decisions/ADR-025). No in-app UI to
 // exercise, so this is the whole test surface for it.
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-});
 afterEach(cleanup);
 
 const model = {

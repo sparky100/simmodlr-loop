@@ -8,10 +8,6 @@ import ResultsCanvas from '../../src/ui/execute/ResultsCanvas.jsx';
 // copy) so every results-producing surface, ScenarioPanel.jsx included,
 // renders the exact same canvas ("the run or results canvas we see is what
 // we need" — user request).
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(cleanup);
 
 function model(overrides = {}) {

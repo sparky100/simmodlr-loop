@@ -27,7 +27,7 @@ vi.mock('../../src/db/comments.js', async () => {
 import { CommentsProvider } from '../../src/ui/shared/CommentsContext.jsx';
 import CommentsSection, { CommentBadge } from '../../src/ui/shared/CommentsSection.jsx';
 import DiscussionCard from '../../src/ui/overview/DiscussionCard.jsx';
-import { addComment, setThreadStatus } from '../../src/db/comments.js';
+import { addComment, setThreadStatus, getComments } from '../../src/db/comments.js';
 
 const row = o => ({
   id: 'r1', model_id: 'm1', parent_id: null, author_id: 'other', author_email: 'dana@x.test',
@@ -52,8 +52,8 @@ describe('CommentsSection', () => {
   test('shows nothing when comments cannot be read, e.g. the migration is not applied', async () => {
     api.fail = true;
     const { container } = renderIn(<CommentsSection anchorType="assumption" anchorId="as_1" />);
-    await new Promise(r => setTimeout(r, 20));
-    expect(container.innerHTML).toBe('');
+    await waitFor(() => expect(getComments).toHaveBeenCalled());
+    await waitFor(() => expect(container.innerHTML).toBe(''));
   });
 
   test('counts open threads and challenges on the collapsed header', async () => {

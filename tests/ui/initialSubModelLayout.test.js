@@ -21,7 +21,15 @@ function model(count = 10, collapsed) {
   if (collapsed !== undefined) m.graph.subModelLayout = Object.fromEntries(m.subModels.map(sm => [sm.id, { collapsed }]));
   return m;
 }
-function internal(m) { return { ...m, graph: { ...m.graph, nodes: runSDAwareLayoutPipeline(m).mergedNodes } }; }
+const internalCache = new Map();
+function internal(m) {
+  // The layout pipeline is deterministic and several cases ask for the same
+  // synthetic model; cache the pre-packing nodes and clone them so each test
+  // can still mutate its own copy.
+  const key = JSON.stringify(m);
+  if (!internalCache.has(key)) internalCache.set(key, runSDAwareLayoutPipeline(m).mergedNodes);
+  return { ...m, graph: { ...m.graph, nodes: structuredClone(internalCache.get(key)) } };
+}
 function extent(rects) {
   return { width: Math.max(...rects.map(r => r.x + r.width)) - Math.min(...rects.map(r => r.x)),
     height: Math.max(...rects.map(r => r.y + r.height)) - Math.min(...rects.map(r => r.y)) };

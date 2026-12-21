@@ -17,11 +17,6 @@ import { toggleViewOption } from './viewMenuHelpers.js';
 // during Focus regardless of relevance. Reported as "some artefacts that
 // are not connected are still displayed without dimming".
 const LOOP_LABELS_KEY = 'sd.pref.loopLabels';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  Element.prototype.scrollIntoView = () => {};
-});
 afterEach(cleanup);
 
 function findNode(container, id) {

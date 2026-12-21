@@ -1,11 +1,5 @@
 import { describe, test, expect, beforeAll } from 'vitest';
 import { panVelocity } from '../../src/ui/visual-designer/nodes/SubModelNode.jsx';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener: {}, addListener() {}, removeListener() {} });
-});
-
 // Edge auto-pan during a sub-model group drag (SubModelNode's useGroupDrag).
 // panVelocity is the whole decision (where to scroll, how fast) and is pure,
 // so it's tested directly — jsdom has no layout, so the drag itself can't be

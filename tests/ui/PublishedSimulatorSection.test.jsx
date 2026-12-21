@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 import PublishedSimulatorSection, { notesHeadingsMentioningEvidence } from '../../src/ui/shared/PublishedSimulatorSection.jsx';
 
 const getSimulatorSettings = vi.fn();
@@ -20,10 +20,6 @@ vi.mock('../../src/db/models.js', async (importOriginal) => ({
   ...(await importOriginal()),
   getScenarios: (...a) => getScenarios(...a),
 }));
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 // A default for every test: a model with no saved scenarios. The tests
 // that care override it.
 beforeEach(() => {
@@ -426,7 +422,7 @@ describe('PublishedSimulatorSection — the saved selection is respected', () =>
     await screen.findByText('Efficiency');
     fireEvent.click(screen.getByText('Efficiency').closest('label').querySelector('input'));
     rerender(<PublishedSimulatorSection modelId="m1" model={{ ...model, is_public: true }} />);
-    await new Promise(r => setTimeout(r, 0));
+    await act(async () => { await Promise.resolve(); });
     expect(getSimulatorSettings).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Efficiency').closest('label').querySelector('input').checked).toBe(true);
   });

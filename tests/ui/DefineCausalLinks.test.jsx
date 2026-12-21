@@ -5,8 +5,6 @@ import FormsEditor from '../../src/ui/editors/FormsEditor.jsx';
 import { causalLinkRows } from '../../src/ui/editors/CausalLinksTab.jsx';
 
 beforeAll(() => {
-  Element.prototype.scrollIntoView = () => {};
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 });
 afterEach(cleanup);
@@ -125,7 +123,9 @@ test('649 relationships mount no expanded editors until requested and can be fil
   expect(screen.queryByText('Equation dependency')).toBeNull();
   // The full DOM fixture is deliberately large; browser responsiveness is
   // checked separately rather than using jsdom timing as a performance gate.
-}, 20000);
+  // Under the bounded 2-worker run this single spec can take 15-25 s when
+  // another heavy layout file shares the CPU, so give it an explicit bound.
+}, 45000);
 
 test('expanded entries keep editable metadata without duplicating endpoints, basis or equations', () => {
   const onChange = vi.fn();

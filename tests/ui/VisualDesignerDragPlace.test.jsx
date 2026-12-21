@@ -9,7 +9,6 @@ beforeAll(() => {
   // real connection drag here, so none of VisualDesignerDropConnect.test.jsx's
   // other stubs -- DOMMatrix, elementFromPoint, offsetWidth/Height -- are
   // needed).
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 });
 afterEach(cleanup);
 

@@ -12,11 +12,6 @@ import { ensureImportedModelLayout } from '../../src/ui/visual-designer/layoutPi
 // sub-model (expanded or collapsed).
 
 const VIEW_PREFS_KEY = 'sd.viewPrefs.persistTest';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 function model(overrides = {}) {

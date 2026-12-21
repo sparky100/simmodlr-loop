@@ -3,10 +3,8 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   // jsdom doesn't implement scrollIntoView — VariableExplorer calls it when
   // the selection changes to bring the newly-selected row into view.
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => {
   cleanup();

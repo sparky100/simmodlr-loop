@@ -14,7 +14,14 @@
     "test:ui": "vitest run --project ui",
     "bench": "vitest run tests/engine/benchmarks --environment node",
     "prompt-pack": "node scripts/generate-prompt-pack.mjs",
-    "layout-baseline": "node scripts/capture-layout-baseline.mjs"
+    "layout-baseline": "node scripts/capture-layout-baseline.mjs",
+    "test:fast": "vitest run --config vitest.fast.config.js",
+    "test:db": "vitest run --project db-integration",
+    "test:db:postgrest": "vitest run --project db-postgrest",
+    "test:coverage": "node scripts/test-coverage.mjs",
+    "dev:e2e": "vite --mode e2e",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.0.0",
@@ -34,6 +41,9 @@
     "@vitest/ui": "^4.1.10",
     "jsdom": "^24.0.0",
     "vite": "^8.2.0",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "@playwright/test": "^1.66.1",
+    "@vitest/coverage-v8": "^4.1.10",
+    "pg": "^8.23.1"
   }
 }

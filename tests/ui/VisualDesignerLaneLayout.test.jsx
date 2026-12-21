@@ -12,8 +12,6 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 const VIEW_PREFS_KEY = 'sd.viewPrefs.laneTest';
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   localStorage.setItem(VIEW_PREFS_KEY, JSON.stringify({ visibleTypes: ['stock', 'flow', 'auxiliary', 'constant', 'tableFunction'], showCausalLinks: true }));
 });
 afterEach(cleanup);

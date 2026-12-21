@@ -2,10 +2,6 @@ import { describe, test, expect, beforeAll, afterEach } from 'vitest';
 import { render, fireEvent, cleanup } from '@testing-library/react';
 import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 import { EXPLORER_CONTROLS_CLEARANCE } from '../../src/ui/visual-designer/VariableExplorer.jsx';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 function setMobile(isMobile) {
