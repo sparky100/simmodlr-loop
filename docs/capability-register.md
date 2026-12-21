@@ -1,4 +1,4 @@
-# Loop (SD-Studio) — Capability Register
+# Loop — Capability Register
 
 **Status date:** 19 December 2026 · **Refreshed against `main` at** `f4adea8`, plus the critique work in this change
 
