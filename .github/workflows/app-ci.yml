@@ -26,6 +26,8 @@ jobs:
       # the pull request. See tests/engine/benchmarks/
       # benchmark-register.test.js.
       LOOP_SKIP_PERF_ASSERTIONS: "1"
+      # Bound jsdom workers so a CI runner does not lose a fork to V8 OOM.
+      CI_MAX_WORKERS: "2"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,14 +42,131 @@ jobs:
       - name: Production build
         run: npm run build
 
+  db:
+    name: Database migrations and RLS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: loop_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LOOP_TEST_DATABASE_URL: postgres://postgres@localhost:5432/loop_test
+      LOOP_TEST_JWT_SECRET: ci-test-jwt-key-${{ github.run_id }}-${{ github.run_attempt }}-padding
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: 'npm'
+      - run: npm ci
+      - name: Apply migrations 001-023 and run RLS, trigger and RPC tests
+        run: npm run test:db
+      - name: Start PostgREST for real client tests
+        run: |
+          docker run -d --name loop-postgrest --network host \
+            -e PGRST_DB_URI="postgres://authenticator@127.0.0.1:5432/loop_test" \
+            -e PGRST_DB_SCHEMAS=public \
+            -e PGRST_DB_ANON_ROLE=anon \
+            -e PGRST_JWT_SECRET="$LOOP_TEST_JWT_SECRET" \
+            postgrest/postgrest:v14.5
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs loop-postgrest
+          exit 1
+      - name: Real PostgREST client tests (src/db/*.js)
+        env:
+          LOOP_TEST_POSTGREST_URL: http://127.0.0.1:3000
+        run: npm run test:db:postgrest
+
+  e2e:
+    name: Browser e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: 'npm'
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke suite (Supabase mocked at the network layer)
+        run: npm run test:e2e
+      - name: Upload e2e artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+
+  coverage:
+    name: Engine coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LOOP_SKIP_PERF_ASSERTIONS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: 'npm'
+      - run: npm ci
+      - name: Engine tests with coverage thresholds (src/engine)
+        run: npm run test:coverage
+      - name: Upload coverage summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-summary
+          path: coverage/
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows Node suites
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      LOOP_SKIP_PERF_ASSERTIONS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: 'npm'
+      - run: npm ci
+      - name: Engine, LLM, DB unit, MCP and report tests
+        run: npm run test:fast
+      - name: Prompt pack is current and uses LF
+        run: |
+          npm run prompt-pack
+          git diff --exit-code -- PROMPT_PACK.md
+
   performance:
     name: Performance report (non-blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Measures the engine's wall-clock on a runner and reports it. This
     # does not block a pull request: the current architecture's ceiling is
-    # a known, documented gap (see
-    # docs/performance-envelope.md), and a red build
+    # a known, documented gap (CA-01 in
+    # docs/reviews/2026-10/competitive-assessment.md), and a red build
     # teaches people to ignore the build. Tighten the bound once the
     # engine compiles equations to closures.
     continue-on-error: true

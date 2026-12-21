@@ -14,10 +14,6 @@ function viewport(width) {
   window.matchMedia = query => ({ matches: query.includes('max-width') ? width <= Number(query.match(/max-width:\s*(\d+)/)?.[1] || 0) : false,
     addEventListener() {}, removeEventListener() {} });
 }
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  Element.prototype.scrollIntoView = () => {};
-});
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); capture.mockReset(); openDocument.mockClear(); });
 
 describe('mobile authoring controls', () => {

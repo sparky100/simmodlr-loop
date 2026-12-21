@@ -7,11 +7,6 @@ import { loopWorkStats } from '../../src/engine/loops.js';
 // arrays. It must cost no loop work: no search, and not even a whole-model
 // key (other panels on the canvas, such as the validator, also ask for loops
 // on every change; they get the earlier answer by identity).
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-  Element.prototype.scrollIntoView = () => {};
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const base = {

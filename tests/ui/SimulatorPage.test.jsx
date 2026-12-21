@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeAll, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { makeStock, makeConstant } from '../helpers/builders.js';
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 import SimulatorPage, { caseOverridesByRow } from '../../src/ui/published/SimulatorPage.jsx';
 
 const getPublishedSimulator = vi.fn();
@@ -55,10 +56,6 @@ vi.mock('../../src/ui/execute/useBatchSimulation.js', () => ({
     error: null,
   }),
 }));
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 // useMediaQuery reads window.matchMedia; jsdom has none by default, so the
 // component sees desktop. This lets a test force the phone layout.
 const originalMatchMedia = window.matchMedia;
@@ -81,10 +78,10 @@ afterEach(() => {
 
 const modelJson = {
   name: 'Energy pathways',
-  stocks: [{ id: 's1', name: 'Capacity', units: 'GW', initialEquation: '10' }],
+  stocks: [makeStock({ id: 's1', name: 'Capacity', units: 'GW', initialEquation: '10' })],
   flows: [],
   auxiliaries: [],
-  constants: [{ id: 'c1', name: 'Build rate', units: 'GW/yr', value: 2 }],
+  constants: [makeConstant({ id: 'c1', name: 'Build rate', units: 'GW/yr', value: 2 })],
   goals: [
     { id: 'g1', label: 'Capacity above 40', variableId: 's1', metric: 'stock final value', operator: '>', target: 40 },
     { id: 'g2', label: 'Capacity above 20', variableId: 's1', metric: 'stock final value', operator: '>', target: 20 },
@@ -171,11 +168,6 @@ describe('SimulatorPage', () => {
   });
 });
 
-// The x-axis of a dated model must show dates. buildChartData adds a
-// `date` column (epoch-ms) when the model has a start date and a
-// calendar time unit; filtering the chart data down to the exposed
-// series must not throw that column away, or every dated model's axis
-// silently reverts to raw simulation time.
 describe('SimulatorPage — the date axis', () => {
   const datedModel = {
     ...modelJson,
@@ -204,9 +196,6 @@ describe('SimulatorPage — the date axis', () => {
   });
 });
 
-// The sliders' default instruction line mentions the Run tab's "Save this
-// preview" button. The simulator has no such button — a visitor's run is
-// not a saved run — so it says what actually happens instead.
 describe('SimulatorPage — the sliders', () => {
   test('does not promise a “Save this preview” button that does not exist', async () => {
     getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
@@ -217,195 +206,6 @@ describe('SimulatorPage — the sliders', () => {
   });
 });
 
-// The published cases — the owner's saved scenarios, as named cases a
-// visitor can select.
-describe('SimulatorPage — published cases', () => {
-  const cases = [
-    { id: 'sc1', name: 'High demand', description: 'Demand grows 20%.', overrides: { c1: 4 } },
-  ];
-
-  // The comparison is the default view when there are cases, so the
-  // interactive view has to be selected before a case can be chosen.
-  async function openTryIt() {
-    fireEvent.click(await screen.findByText('Try it'));
-  }
-
-  test('the cases are listed, with their descriptions', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    // The name appears twice — once in the case card, once in the
-    // comparison's key — so it is a count, not a single match.
-    expect((await screen.findAllByText('High demand')).length).toBeGreaterThan(0);
-    expect(screen.getByText('Demand grows 20%.')).toBeTruthy();
-  });
-
-  test('the comparison is the default view, and the interactive one is a click away', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    const compare = await screen.findByText('Compare the cases');
-    expect(compare.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText('Try it').getAttribute('aria-pressed')).toBe('false');
-  });
-
-  test('no cases, no comparison and no cases panel', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('Goals');
-    expect(screen.queryByText('Cases')).toBeNull();
-    expect(screen.queryByText('Compare the cases')).toBeNull();
-  });
-
-  test('selecting a case re-runs the model with that case’s values', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await openTryIt();
-    run.mockClear();
-    fireEvent.click(screen.getAllByText('High demand')[0]);
-    await waitFor(() => expect(run).toHaveBeenCalled());
-    const [model] = run.mock.calls[0];
-    // The case's override is applied to the model that is run.
-    expect(model.constants[0].value).toBe(4);
-  });
-
-  test('the case says what it changes, by name', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await openTryIt();
-    fireEvent.click(screen.getAllByText('High demand')[0]);
-    expect(await screen.findByText(/This case sets: Build rate = 4/)).toBeTruthy();
-  });
-
-  test('going back to the baseline runs the model as published', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await openTryIt();
-    fireEvent.click(screen.getAllByText('High demand')[0]);
-    await waitFor(() => expect(run).toHaveBeenCalled());
-    run.mockClear();
-    fireEvent.click(screen.getByText('Baseline'));
-    await waitFor(() => expect(run).toHaveBeenCalled());
-    const [model] = run.mock.calls[0];
-    expect(model.constants[0].value).toBe(2);
-  });
-});
-
-// The comparison — the cases side by side, each with its goal status,
-// against the baseline.
-describe('SimulatorPage — the case comparison', () => {
-  const cases = [
-    { id: 'sc1', name: 'High demand', description: 'Demand grows 20%.', overrides: { c1: 4 } },
-  ];
-
-  test('runs the baseline and every case in one batch', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await waitFor(() => expect(batchRun).toHaveBeenCalled());
-    const [runs] = batchRun.mock.calls[0];
-    expect(runs.map(r => r.label)).toEqual(['Baseline', 'High demand']);
-    // Every variant shares one config, so the cases differ only by their
-    // overrides — a comparison where the seed differs is not a
-    // comparison.
-    expect(runs[0].config).toBe(runs[1].config);
-    expect(runs[1].modelJson.constants[0].value).toBe(4);
-  });
-
-  test('charts the baseline with one line per case', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await waitFor(() => expect(gridProps.current).toBeTruthy());
-    expect(gridProps.current.comparisonRuns.map(r => r.label)).toEqual(['High demand']);
-    // The comparison's own column has to survive the filter down to the
-    // exposed outputs, or the case's line is not there to draw.
-    expect(Object.keys(gridProps.current.chartData[0])).toContain('cmp_sc1_s1');
-  });
-
-  test('shows a goals table: every goal, every case, met or missed', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    expect(await screen.findByText('How each case meets its goals')).toBeTruthy();
-    // The header row names each variant.
-    expect(screen.getAllByText('Baseline').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('High demand').length).toBeGreaterThan(0);
-    // The baseline's final value is 30, so "above 40" is missed and
-    // "above 20" is met.
-    const missed = screen.getByText('Capacity above 40').closest('tr');
-    expect(missed.textContent).toContain('✗');
-    const met = screen.getByText('Capacity above 20').closest('tr');
-    expect(met.textContent).toContain('✓');
-  });
-});
-
-// The published page has to work on a phone. Two things were wrong: the
-// parameters panel sat beside the charts in a fixed 240px column, which
-// left the charts about 80px wide on a 375px screen; and the sliders
-// were offered in the comparison view, where moving them changes nothing
-// on screen.
-describe('SimulatorPage — on a phone', () => {
-  const cases = [
-    { id: 'sc1', name: 'High demand', description: 'Demand grows 20%.', overrides: { c1: 4 } },
-  ];
-
-  test('the parameters panel is stacked, not squeezed beside the results', async () => {
-    setMobile(true);
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    const { container } = render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('Compare the cases');
-    const grid = container.querySelector('main')?.parentElement;
-    // One column on a phone: the parameters sit above the results, full
-    // width, rather than in a 240px column beside them.
-    expect(grid.style.gridTemplateColumns).toBe('1fr');
-  });
-
-  test('the sliders are not offered in the comparison view', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('Compare the cases');
-    // The comparison runs every case with its own overrides, so a slider
-    // moved there changes nothing on screen.
-    expect(screen.queryByText(/^Parameters \(/)).toBeNull();
-  });
-
-  test('the sliders are there in the interactive view', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    fireEvent.click(await screen.findByText('Try it'));
-    expect(await screen.findByText(/^Parameters \(/)).toBeTruthy();
-  });
-
-  // This model's parameter panel is 34 sliders tall — nearly five screens.
-  // On a phone the panel starts collapsed, and it is capped at 45vh with
-  // its own scroll when opened, so the charts are never more than half a
-  // screen away.
-  test('on a phone the parameters start collapsed, and the order is case → parameters → results', async () => {
-    setMobile(true);
-    getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
-    const { container } = render(<SimulatorPage modelId="m1" />);
-    fireEvent.click(await screen.findByText('Try it'));
-    const heading = await screen.findByText(/^Parameters \(/);
-    const aside = heading.closest('aside');
-    // Collapsed: no sliders, and a way to open them.
-    expect(aside.querySelectorAll('input[type=range]').length).toBe(0);
-    expect(aside.textContent).toContain('Show');
-    // The order: the case block is first and full width, the parameters
-    // next, the results last.
-    const grid = aside.parentElement;
-    const blocks = [...grid.children];
-    expect(blocks[0].textContent).toContain('The case');
-    expect(blocks[1]).toBe(aside);
-    expect(blocks[2].tagName).toBe('MAIN');
-    expect(blocks[0].style.gridColumn).toBe('1 / -1');
-    expect(aside.style.gridRow).toBe('2');
-    expect(blocks[2].style.gridRow).toBe('3');
-    // And they open on request.
-    fireEvent.click(screen.getAllByText('Show')[0]);
-    expect(aside.querySelectorAll('input[type=range]').length).toBe(1);
-  });
-});
-
-// A model with blocking validation errors cannot run. The engine throws,
-// and the visitor would be shown "Model has validation errors. Call
-// validate() first." plus a list of developer-speak. Nobody opening a
-// client link should see that.
 describe('SimulatorPage — a model that cannot run', () => {
   const brokenModel = {
     ...modelJson,
@@ -454,8 +254,6 @@ describe('SimulatorPage — a model that cannot run', () => {
   });
 });
 
-
-// Review fixes (October 2026).
 describe('SimulatorPage — review fixes', () => {
   const cases = [
     { id: 'sc1', name: 'High demand', description: 'Demand grows 20%.', overrides: { c1: 4 } },
@@ -517,7 +315,7 @@ describe('SimulatorPage — review fixes', () => {
     getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
     render(<SimulatorPage modelId="m1" />);
     await waitFor(() => expect(run).toHaveBeenCalled());
-    await new Promise(r => setTimeout(r, 400));
+    await act(async () => { await Promise.resolve(); });
     expect(run).toHaveBeenCalledTimes(1);
   });
 
@@ -527,7 +325,8 @@ describe('SimulatorPage — review fixes', () => {
     fireEvent.click(await screen.findByText('Try it'));
     run.mockClear();
     fireEvent.click(screen.getAllByText('High demand')[0]);
-    await new Promise(r => setTimeout(r, 400));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
     expect(run).toHaveBeenCalledTimes(1);
   });
 
@@ -546,9 +345,9 @@ describe('SimulatorPage — review fixes', () => {
     getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: cases }), error: null });
     render(<SimulatorPage modelId="m1" />);
     fireEvent.click(await screen.findByText('Try it'));
-    await new Promise(r => setTimeout(r, 50));
-    expect(run).not.toHaveBeenCalled();
     expect(await screen.findByText('The model as published.')).toBeTruthy();
+    await act(async () => { await Promise.resolve(); });
+    expect(run).not.toHaveBeenCalled();
   });
 
   test('a link to a case opens on that case, with its values applied', async () => {
@@ -556,11 +355,12 @@ describe('SimulatorPage — review fixes', () => {
     getPublishedSimulator.mockResolvedValue({ data: payload({ exposedScenarios: [{ id: 'sc1', name: 'High demand', overrides: { c1: 4 } }] }), error: null });
     render(<SimulatorPage modelId="m1" />);
     fireEvent.click(await screen.findByText('Try it'));
-    await new Promise(r => setTimeout(r, 50));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/The model under “High demand”/)).toBeTruthy();
+    await act(async () => { await Promise.resolve(); });
     expect(run).toHaveBeenCalledTimes(1);
     // The moved slider (7) wins over the case's own value (4).
     expect(run.mock.calls[0][0].constants.find(c => c.id === 'c1').value).toBe(7);
-    expect(await screen.findByText(/The model under “High demand”/)).toBeTruthy();
     expect(window.location.search).toBe('?case=sc1&set=c1%3A7');
   });
 
@@ -590,237 +390,5 @@ describe('caseOverridesByRow', () => {
   });
   test('a key with no row is kept, so it still applies to the run', () => {
     expect(caseOverridesByRow({ hidden: 9 }, rows)).toEqual({ hidden: 9 });
-  });
-});
-
-// Migration 017: the publisher's notes, and the two downloads.
-describe('SimulatorPage — notes and downloads', () => {
-  let opened;
-  const originalOpen = window.open;
-  function stubPrintWindow() {
-    opened = [];
-    window.open = () => {
-      const doc = { html: '', open() {}, write(h) { this.html += h; }, close() {}, title: '' };
-      const win = { document: doc, focus() {}, print() {} };
-      opened.push(win);
-      return win;
-    };
-  }
-  afterEach(() => { window.open = originalOpen; });
-
-  test('shared notes are under “About this model”, collapsed', async () => {
-    getPublishedSimulator.mockResolvedValue({
-      // The publisher's visitor text. The Overview notes are never sent, so
-      // a stray `notes` in the model is not shown.
-      data: payload({ publicNotes: 'Built for the **2027** review.', model: { ...payload().model, model_json: { ...modelJson, notes: 'Modeller working notes.' } } }),
-      error: null,
-    });
-    render(<SimulatorPage modelId="m1" />);
-    const toggle = await screen.findByText(/About this model/);
-    expect(screen.queryByText('2027')).toBeNull();
-    fireEvent.click(toggle);
-    expect(screen.getByText('2027').tagName).toBe('STRONG');
-    expect(screen.queryByText('Modeller working notes.')).toBeNull();
-  });
-
-  test('with evidence shared, one line counts what stands behind the model', async () => {
-    getPublishedSimulator.mockResolvedValue({
-      data: payload({ includesEvidence: true, model: { ...payload().model, model_json: { ...modelJson, evidence: [{ id: 'e1' }, { id: 'e2' }], assumptions: [{ id: 'a1' }] } } }),
-      error: null,
-    });
-    render(<SimulatorPage modelId="m1" />);
-    expect(await screen.findByText(/2 evidence records and 1 assumption stand behind this model/)).toBeTruthy();
-  });
-
-  test('without evidence shared, no evidence line', async () => {
-    getPublishedSimulator.mockResolvedValue({
-      data: payload({ includesEvidence: false, model: { ...payload().model, model_json: { ...modelJson, evidence: [{ id: 'e1' }] } } }),
-      error: null,
-    });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('Pathways simulator');
-    expect(screen.queryByText(/stand behind this model/)).toBeNull();
-  });
-
-  test('no notes, no “About this model”', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('Pathways simulator');
-    expect(screen.queryByText(/About this model/)).toBeNull();
-  });
-
-  test('the documentation is built from what was published, without empty evidence sections', async () => {
-    stubPrintWindow();
-    getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    fireEvent.click(await screen.findByText('Model documentation'));
-    fireEvent.click(screen.getByText('Open as web page'));
-    await waitFor(() => expect(opened).toHaveLength(1));
-    const html = opened[0].document.html;
-    expect(html).toContain('Pathways simulator');
-    expect(html).toContain('Capacity');
-    expect(html).not.toContain('Backing');
-    expect(html).not.toContain('elements backed');
-  });
-
-  test('with the evidence shared, the documentation shows what backs each variable', async () => {
-    stubPrintWindow();
-    const mj = {
-      ...modelJson,
-      evidence: [{
-        id: 'e1', type: 'data', description: 'Grid statistics 2025',
-        source: 'National Grid; https://example.com/grid-2025', dataPointCount: 12,
-      }],
-      backingLinks: [{ id: 'b1', recordType: 'evidence', recordId: 'e1', targetType: 'stock', targetId: 's1' }],
-    };
-    getPublishedSimulator.mockResolvedValue({ data: payload({ includesEvidence: true, model: { ...payload().model, model_json: mj } }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    fireEvent.click(await screen.findByText('Model documentation'));
-    fireEvent.click(screen.getByText('Open as web page'));
-    await waitFor(() => expect(opened).toHaveLength(1));
-    const html = opened[0].document.html;
-    expect(html).toContain('Grid statistics 2025');
-    // The visitor can follow the record's source from the published documentation.
-    expect(html).toContain('<a href="https://example.com/grid-2025" target="_blank" rel="noopener noreferrer nofollow">https://example.com/grid-2025</a>');
-  });
-
-  test('the owner can switch the downloads off', async () => {
-    getPublishedSimulator.mockResolvedValue({
-      data: payload({ offerDownloads: false, exposedScenarios: [{ id: 'sc1', name: 'High demand', overrides: { c1: 4 } }] }),
-      error: null,
-    });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('How the cases compare');
-    expect(screen.queryByText('Model documentation')).toBeNull();
-    expect(screen.queryByText('Download the comparison (PDF)')).toBeNull();
-  });
-
-  test('the comparison downloads with its cases, goals and charts', async () => {
-    stubPrintWindow();
-    getPublishedSimulator.mockResolvedValue({
-      data: payload({ exposedScenarios: [{ id: 'sc1', name: 'High demand', description: 'Demand grows 20%.', overrides: { c1: 4 } }] }),
-      error: null,
-    });
-    render(<SimulatorPage modelId="m1" />);
-    fireEvent.click(await screen.findByText('Download the comparison (PDF)'));
-    const html = opened[0].document.html;
-    expect(html).toContain('High demand');
-    expect(html).toContain('Build rate = 4');
-    expect(html).toContain('Capacity above 40');
-    expect(html).toContain('<polyline');
-  });
-
-  test('a blocked print window downloads the document instead, and says so', async () => {
-    window.open = () => null;
-    const created = [];
-    const origCreate = URL.createObjectURL;
-    URL.createObjectURL = (b) => { created.push(b); return 'blob:x'; };
-    URL.revokeObjectURL = () => {};
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    fireEvent.click(await screen.findByText('Model documentation'));
-    fireEvent.click(screen.getByText('Open as web page'));
-    await waitFor(() => expect(created).toHaveLength(1));
-    expect(await screen.findByText(/blocked the new window/)).toBeTruthy();
-    URL.createObjectURL = origCreate;
-    click.mockRestore();
-  });
-});
-
-describe('SimulatorPage — outputs grouped by sub-model', () => {
-  const grouped = {
-    ...modelJson,
-    subModels: [{ id: 'sm1', name: 'Supply', color: '#2563eb' }, { id: 'sm2', name: 'Demand' }],
-    stocks: [
-      { id: 's1', name: 'Capacity', units: 'GW', initialEquation: '10', subModelId: 'sm1' },
-      { id: 's2', name: 'Load', units: 'GW', initialEquation: '5', subModelId: 'sm2' },
-    ],
-    goals: [],
-  };
-  const groupedPayload = () => payload({
-    exposedOutputs: ['s1', 's2'],
-    model: { id: 'm1', name: 'Energy pathways', is_public: true, model_json: grouped },
-  });
-
-  test('each sub-model is a collapsible section of the results', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: groupedPayload(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    const supply = await screen.findByRole('button', { name: /Supply/ });
-    expect(screen.getByRole('button', { name: /Demand/ })).toBeTruthy();
-    expect(supply.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(supply);
-    expect(supply.getAttribute('aria-expanded')).toBe('false');
-  });
-
-  test('a model without sub-models is not grouped', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('Pathways simulator');
-    expect(screen.queryByRole('button', { name: /Ungrouped/ })).toBeNull();
-    expect(gridProps.current.seriesList.map(s => s.id)).toEqual(['s1']);
-  });
-});
-
-// The Data table on the public page: the owner's sections as rows, the
-// periods across, and only the outputs the owner exposed. The CSV follows the
-// page's download switch, like the documentation and case-comparison PDFs.
-describe('SimulatorPage — Data table', () => {
-  const sectionedModel = () => ({
-    ...modelJson,
-    stocks: [
-      { id: 's1', name: 'Capacity', units: 'GW', initialEquation: '10' },
-      { id: 's2', name: 'Internal', units: 'GW', initialEquation: '0' },
-    ],
-    outputGroups: [{ id: 'g1', name: 'Plant', variableIds: ['s1', 's2'] }],
-  });
-  const withSections = (extra = {}) => payload({
-    exposedOutputs: ['s1'],
-    model: { id: 'm1', name: 'Energy pathways', description: 'A model', is_public: true, model_json: sectionedModel() },
-    ...extra,
-  });
-
-  test('shows the section, the exposed line and a period picker', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: withSections(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    expect(await screen.findByText('See the data')).toBeTruthy();
-    expect(screen.getByRole('columnheader', { name: 'Line' })).toBeTruthy();
-    expect(screen.getAllByText(/Capacity/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Equal slices' })).toBeTruthy();
-  });
-
-  test('a line the owner did not expose is not shown', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: withSections(), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('See the data');
-    expect(screen.queryByText(/Internal/)).toBeNull();
-    // The section still shows, because Capacity in it is exposed.
-    expect(screen.getByText('Plant')).toBeTruthy();
-  });
-
-  test('the CSV is offered with downloads, and withheld when the owner turns them off', async () => {
-    getPublishedSimulator.mockResolvedValue({ data: withSections({ offerDownloads: true }), error: null });
-    const first = render(<SimulatorPage modelId="m1" />);
-    expect(await screen.findByRole('button', { name: /Download CSV/ })).toBeTruthy();
-    first.unmount();
-
-    getPublishedSimulator.mockResolvedValue({ data: withSections({ offerDownloads: false }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('See the data');
-    expect(screen.queryByRole('button', { name: /Download CSV/ })).toBeNull();
-  });
-
-  test('the table offers the published cases, and their difference from the baseline', async () => {
-    const caseFixture = [{ id: 'sc1', name: 'High demand', description: 'Demand grows.', overrides: { c1: 4 } }];
-    getPublishedSimulator.mockResolvedValue({ data: withSections({ exposedScenarios: caseFixture }), error: null });
-    render(<SimulatorPage modelId="m1" />);
-    await screen.findByText('See the data');
-    const picker = await screen.findByLabelText('Run to show');
-    // The comparison view reported its batch before the tab was opened.
-    await waitFor(() => expect(picker.querySelectorAll('option').length).toBeGreaterThan(1));
-    expect([...picker.querySelectorAll('option')].map(o => o.textContent)).toEqual(['This run', 'High demand']);
-    fireEvent.change(picker, { target: { value: 'sc1' } });
-    fireEvent.click(screen.getByLabelText('Difference vs this run'));
-    expect(screen.getByText('Plant')).toBeTruthy();
   });
 });

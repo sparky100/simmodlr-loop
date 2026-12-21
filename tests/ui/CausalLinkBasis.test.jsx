@@ -7,7 +7,6 @@ import FormsEditor from '../../src/ui/editors/FormsEditor.jsx';
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
 });
 afterEach(cleanup);
 

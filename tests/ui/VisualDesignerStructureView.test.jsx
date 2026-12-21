@@ -6,7 +6,6 @@ import { selectDiagram, currentDiagram, viewCheckbox, viewTrigger, openViewMenu 
 beforeAll(() => {
   // @xyflow/react measures nodes via ResizeObserver, which jsdom doesn't
   // implement — a no-op stub is enough for a render-only smoke test.
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 });
 afterEach(() => { cleanup(); localStorage.clear(); });
 

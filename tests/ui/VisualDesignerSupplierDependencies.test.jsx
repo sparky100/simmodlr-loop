@@ -18,9 +18,6 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 import { buildFocusedDependencyGraph, buildFocusedInfluenceIndex, buildFocusedInfluenceGraph } from '../../src/ui/visual-designer/focusedDependencyGraph.js';
 afterEach(() => { cleanup(); cap.authorInstance = null; });
 test.each(['dependencies', 'influences'])('supplier model: %s entry, expansion, Inspector selection, types, collapse, and restoration are read-only', async direction => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-  Element.prototype.scrollIntoView = () => {};
   const model = JSON.parse(readFileSync('tests/engine/fixtures/uk-electricity-supplier-gap3.json', 'utf8'));
   const before = JSON.stringify(model);
   const onChange = vi.fn();

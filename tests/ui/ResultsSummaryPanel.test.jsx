@@ -20,10 +20,6 @@ vi.mock('../../src/ui/execute/CausesStripPanel.jsx', async (importOriginal) => {
     },
   };
 });
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); });
 
 const modelSnapshot = {

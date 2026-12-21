@@ -9,11 +9,6 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 // duplicateSubModel) live inside the VisualDesigner component and aren't
 // separately exported, so this is render-level rather than pure-function
 // testing, same posture as VisualDesignerDuplicateShortcut.test.jsx.
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  Element.prototype.scrollIntoView = () => {};
-});
 afterEach(cleanup);
 
 function modelWithSubModel() {

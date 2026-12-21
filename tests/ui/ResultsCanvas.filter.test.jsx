@@ -3,7 +3,6 @@ import { render, screen, fireEvent, cleanup, within } from '@testing-library/rea
 import ResultsCanvas from '../../src/ui/execute/ResultsCanvas.jsx';
 
 beforeEach(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 });
 afterEach(cleanup);
 

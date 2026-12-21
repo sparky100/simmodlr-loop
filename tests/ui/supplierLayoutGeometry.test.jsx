@@ -12,6 +12,10 @@ function drawn(model, visibleTypes = null) {
     classifySatelliteConstants(model), { visibleTypes }), { boundingKinds: visibleTypes, anchorKinds: null });
 }
 const expandAll = Object.fromEntries(topology.subModels.map(sm => [sm.id, false]));
+// Preparing the 385-variable supplier topology is expensive and deterministic.
+// Compute the initial layout once and reuse it across the cases; tests either
+// read it or copy it before changing fold state.
+const initialLayout = ensureImportedModelLayout(topology);
 
 function footprint(rects) {
   return { width: Math.max(...rects.map(r => r.x + r.width)) - Math.min(...rects.map(r => r.x)),
@@ -19,7 +23,7 @@ function footprint(rects) {
 }
 
 test.each(['collapsed', 'mixed', 'expanded'])('supplier %s packing is balanced, non-overlapping and stable across repeated Tidy in both diagrams', state => {
-  const initial = ensureImportedModelLayout(topology);
+  const initial = initialLayout;
   const groups = [...new Set(topology.stocks.map(v => v.subModelId))];
   const m = { ...initial, graph: { ...initial.graph, subModelLayout: Object.fromEntries(topology.subModels.map(sm =>
     [sm.id, { collapsed: state === 'collapsed' || (state === 'mixed' && !groups.slice(0, 3).includes(sm.id)) }])) } };
@@ -64,7 +68,7 @@ test('supplier topology starts compact and collision-free, with identical anchor
   expect(kinds.flatMap(k => topology[k])).toHaveLength(385);
   expect(topology.causalLinks).toHaveLength(648);
   expect(classifySatelliteConstants(topology).size).toBe(119);
-  const initial = ensureImportedModelLayout(topology);
+  const initial = initialLayout;
   const plan = initialSubModelGeometry(initial);
   const rendered = drawn(initial);
   expect(fixedSubModels(plan.nodes, new Set()).size).toBe(0);
@@ -75,13 +79,13 @@ test('supplier topology starts compact and collision-free, with identical anchor
   const height = Math.max(...ys) - Math.min(...ys) + 64;
   expect(width / height).toBeGreaterThan(0.7);
   expect(width / height).toBeLessThan(3);
-  expect(ensureImportedModelLayout(topology)).toEqual(initial);
+  expect(ensureImportedModelLayout(topology)).toEqual(initialLayout);
   expect(initial.graph.ghosts).toBeUndefined();
   expect(initial.graph.pinnedIds).toBeUndefined();
 });
 
 test('all supplier positions persist on the first preparation and remain unchanged on reopening', () => {
-  const initial = ensureImportedModelLayout(topology);
+  const initial = initialLayout;
   expect(Object.keys(initial.graph.nodes)).toHaveLength(385);
   const saved = JSON.parse(JSON.stringify(initial));
   expect(ensureImportedModelLayout(saved)).toBe(saved);
@@ -91,7 +95,7 @@ test('all supplier positions persist on the first preparation and remain unchang
 
 test.each([[null], [['stock', 'flow', 'auxiliary', 'tableFunction']], [['stock', 'flow']]])(
   'supplier expansion resolves every movable conflict with visibility %j', visibleTypes => {
-    const initial = ensureImportedModelLayout(topology);
+    const initial = initialLayout;
     const expanded = applySubModelFoldChanges(initial, expandAll, { visibleTypes });
     const nodes = drawn(expanded, visibleTypes);
     const fixed = fixedSubModels(nodes, new Set(), new Set(), { boundingKinds: visibleTypes });

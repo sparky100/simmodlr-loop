@@ -1,15 +1,16 @@
 import { describe, test, expect } from 'vitest';
+import { makeModel, makeStock, makeFlow, makeAuxiliary, makeConstant } from '../helpers/builders.js';
 import { importDefinitionsCsv } from '../../src/ui/editors/definitionsCsvImport.js';
 import { buildDefinitionsCsv } from '../../src/reports/csvExport.js';
 
 function baseModel() {
-  return {
-    stocks: [{ id: 's1', name: 'reservoir', initialEquation: '100', units: 'liters', description: 'Tank level' }],
-    flows: [{ id: 'f1', name: 'outflow', equation: 'reservoir * rate', sourceStockId: 's1', destStockId: null }],
-    auxiliaries: [{ id: 'a1', name: 'rate', equation: '0.1', units: '', description: '' }],
-    constants: [{ id: 'c1', name: 'kappa', value: 5, units: '', min: null, max: null }],
-    tableFunctions: [], causalLinks: [], backingLinks: [],
-  };
+  return makeModel({
+    stocks: [makeStock({ id: 's1', name: 'reservoir', initialEquation: '100', units: 'liters', description: 'Tank level' })],
+    flows: [makeFlow({ id: 'f1', name: 'outflow', equation: 'reservoir * rate', sourceStockId: 's1' })],
+    auxiliaries: [makeAuxiliary({ id: 'a1', name: 'rate', equation: '0.1', units: '', description: '' })],
+    constants: [makeConstant({ id: 'c1', name: 'kappa', value: 5, units: '', min: null, max: null })],
+    backingLinks: [],
+  });
 }
 
 const HEADER = 'Name,Type,Formula / Initial,Inflows,Outflows,Influences (Outputs),Dependents (Inputs),Units,Description,Min,Max';

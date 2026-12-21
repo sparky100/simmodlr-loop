@@ -27,8 +27,6 @@ const { updateModel } = await import('../../src/db/models.js');
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function setup() {
-  Element.prototype.scrollIntoView = () => {};
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   saved = {
     stocks: [], flows: [], tableFunctions: [],

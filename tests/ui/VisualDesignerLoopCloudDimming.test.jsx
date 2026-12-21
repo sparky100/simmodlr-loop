@@ -13,10 +13,6 @@ vi.mock('@xyflow/react', async () => {
     return createElement(actual.ReactFlow, props);
   } };
 });
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  Element.prototype.scrollIntoView = () => {};
-});
 afterEach(cleanup);
 
 test('loop selection dims external cloud nodes and pipe stubs, including on member flows, then restores them', () => {

@@ -11,10 +11,6 @@ vi.mock('../../src/engine/modelExplanation.js', async (importOriginal) => {
   return { ...actual, explainVariable: vi.fn(actual.explainVariable) };
 });
 import { explainVariable as spiedExplainVariable } from '../../src/engine/modelExplanation.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function model() {

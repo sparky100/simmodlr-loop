@@ -11,11 +11,9 @@ beforeAll(() => {
   // (lines, axes, reference line) to assert against here, only the
   // ResultsFlowReplay-owned JSX around it (the section/column header, the
   // normalize-toggle button, presence/absence of the chart panel).
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   // VariableExplorer scrolls a newly-selected row into view (now including
   // stock/flow rows, reachable via a canvas click too) — jsdom doesn't
   // implement scrollIntoView at all.
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(cleanup);
 // Chart column width persists to localStorage — clear between tests so

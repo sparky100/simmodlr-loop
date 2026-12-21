@@ -1,4 +1,5 @@
 import { describe, test, expect, vi, beforeAll, afterEach } from 'vitest';
+import { makeModel, makeStock, makeConstant } from '../helpers/builders.js';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 
 const simRun = vi.fn();
@@ -11,17 +12,16 @@ vi.mock('../../src/ui/execute/useCalibration.js', () => ({
 
 const { default: FitToDataPanel } = await import('../../src/ui/execute/FitToDataPanel.jsx');
 
-beforeAll(() => { global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }; });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function model(withData = true) {
-  return {
-    stocks: [{ id: 'pop', name: 'Population', initialEquation: '10' }], flows: [], auxiliaries: [],
-    constants: [{ id: 'k', name: 'k', value: 2 }],
+  return makeModel({
+    stocks: [makeStock({ id: 'pop', name: 'Population', initialEquation: '10' })],
+    constants: [makeConstant({ id: 'k', name: 'k', value: 2 })],
     evidence: withData ? [{ id: 'ev1', dataPoints: [{ time: 0, value: 10 }, { time: 10, value: 20 }] }] : [],
     backingLinks: withData ? [{ id: 'bl1', recordType: 'evidence', recordId: 'ev1', targetType: 'stock', targetId: 'pop' }] : [],
     experimentDefaults: { stopTime: 10, dt: 1, seed: 1 },
-  };
+  });
 }
 
 describe('FitToDataPanel', () => {

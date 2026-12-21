@@ -6,9 +6,6 @@ import { buildCoverageItems } from '../../src/ui/visual-designer/panels/Evidence
 import { buildFocusedSubModelGraph } from '../../src/ui/visual-designer/focusedDependencyGraph.js';
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
-  Element.prototype.scrollIntoView = () => {};
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 });
 afterEach(cleanup);

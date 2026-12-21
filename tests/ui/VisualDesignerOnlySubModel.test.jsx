@@ -16,12 +16,6 @@ vi.mock('@xyflow/react', async importOriginal => {
 import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 import SubModelNode from '../../src/ui/visual-designer/nodes/SubModelNode.jsx';
 import { ReactFlowProvider } from '@xyflow/react';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-  Element.prototype.scrollIntoView = () => {};
-});
 afterEach(() => { cleanup(); localStorage.clear(); canvas.props = null; canvas.dependency = null; });
 
 function model() {

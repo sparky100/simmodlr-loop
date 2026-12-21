@@ -1,15 +1,14 @@
 import { describe, test, expect } from 'vitest';
+import { makeModel, makeStock, makeFlow, makeAuxiliary, makeConstant } from '../helpers/builders.js';
 import { buildVariableIndex, syncCausalLinksForEquation, backfillCausalLinks } from '../../src/ui/shared/equationCausalLinks.js';
 
 function baseModel() {
-  return {
-    stocks: [{ id: 's1', name: 'prey' }, { id: 's2', name: 'predator' }],
-    flows: [{ id: 'f1', name: 'predation' }],
-    auxiliaries: [{ id: 'a1', name: 'growthRate' }],
-    constants: [{ id: 'c1', name: 'alpha' }],
-    tableFunctions: [],
-    causalLinks: [],
-  };
+  return makeModel({
+    stocks: [makeStock({ id: 's1', name: 'prey' }), makeStock({ id: 's2', name: 'predator' })],
+    flows: [makeFlow({ id: 'f1', name: 'predation' })],
+    auxiliaries: [makeAuxiliary({ id: 'a1', name: 'growthRate' })],
+    constants: [makeConstant({ id: 'c1', name: 'alpha' })],
+  });
 }
 
 describe('buildVariableIndex', () => {

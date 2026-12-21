@@ -1,10 +1,6 @@
 import { test, expect, beforeAll, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react';
 import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
-beforeAll(() => {
- global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
- Element.prototype.scrollIntoView = () => {};
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 function viewport(width) {
  window.matchMedia = query => ({ matches: query.includes('max-width') && width <= Number(query.match(/max-width:\s*(\d+)/)?.[1]), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });

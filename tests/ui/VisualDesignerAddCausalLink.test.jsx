@@ -5,8 +5,6 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 beforeAll(() => {
   // @xyflow/react measures nodes via ResizeObserver, which jsdom doesn't
   // implement — a no-op stub is enough for a render-only smoke test.
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(cleanup);
 

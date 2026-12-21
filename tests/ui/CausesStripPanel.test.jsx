@@ -6,10 +6,6 @@ import CausesStripPanel from '../../src/ui/execute/CausesStripPanel.jsx';
 // provide — mocked so the PNG-export tests below exercise this panel's own
 // wiring, not chartExport.js's actual rendering.
 vi.mock('../../src/ui/shared/charts/chartExport.js', () => ({ exportChartAsPng: vi.fn(() => Promise.resolve()) }));
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(cleanup);
 
 function model() {

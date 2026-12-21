@@ -14,7 +14,6 @@ import covidFixture from '../fixtures/covid-seir-distancing.json';
 
 beforeAll(() => {
   // Recharts' ResponsiveContainer uses ResizeObserver; jsdom doesn't have it.
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 });
 
 afterEach(cleanup);

@@ -6,10 +6,6 @@ vi.mock('../../src/db/models.js', () => ({
   searchRuns: vi.fn(() => Promise.resolve({ data: [] })),
 }));
 import { searchRuns } from '../../src/db/models.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 function makeRun(overrides) {

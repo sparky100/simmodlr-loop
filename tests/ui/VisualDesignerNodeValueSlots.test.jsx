@@ -10,7 +10,6 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 // alignment the author arranged in Design. The slot is now present (empty)
 // in Design too, with the same fixed height, so measured bounds match.
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.matchMedia = query => ({
     matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
   });

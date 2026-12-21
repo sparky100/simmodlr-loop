@@ -1,15 +1,14 @@
 import { describe, test, expect } from 'vitest';
+import { makeModel, makeStock, makeFlow, makeAuxiliary, makeConstant } from '../helpers/builders.js';
 import { updateVariableField } from '../../src/ui/editors/variableFieldUpdate.js';
 
 function baseModel() {
-  return {
-    stocks: [{ id: 's1', name: 'reservoir', initialEquation: '100' }],
-    flows: [{ id: 'f1', name: 'outflow', equation: 'reservoir * rate', sourceStockId: 's1', destStockId: null }],
-    auxiliaries: [{ id: 'a1', name: 'rate', equation: '0.1' }],
-    constants: [{ id: 'c1', name: 'k', value: 5 }],
-    tableFunctions: [],
-    causalLinks: [],
-  };
+  return makeModel({
+    stocks: [makeStock({ id: 's1', name: 'reservoir', initialEquation: '100' })],
+    flows: [makeFlow({ id: 'f1', name: 'outflow', equation: 'reservoir * rate', sourceStockId: 's1' })],
+    auxiliaries: [makeAuxiliary({ id: 'a1', name: 'rate', equation: '0.1' })],
+    constants: [makeConstant({ id: 'c1', name: 'k', value: 5 })],
+  });
 }
 
 describe('updateVariableField', () => {

@@ -9,10 +9,6 @@ vi.mock('../../src/db/models.js', () => ({
   updateRun: vi.fn(() => Promise.resolve({})),
 }));
 import { getRuns, getRun, deleteRun, updateRun } from '../../src/db/models.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const modelSnapshot = {

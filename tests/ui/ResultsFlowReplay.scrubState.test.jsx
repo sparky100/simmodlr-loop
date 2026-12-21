@@ -16,8 +16,6 @@ vi.mock('../../src/ui/shared/charts/ResultsChart.jsx', () => ({
 }));
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  Element.prototype.scrollIntoView = () => {};
   window.matchMedia = query => ({
     matches: false,
     media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},

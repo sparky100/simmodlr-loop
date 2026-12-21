@@ -14,10 +14,6 @@ vi.mock('../../src/ui/shared/DocumentMenu.jsx', () => ({
 }));
 
 import { buildRunReport, runReportHtml, runReportMarkdown } from '../../src/reports/reportGenerator.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); vi.clearAllMocks(); globalThis.__menu = null; });
 
 const model = {

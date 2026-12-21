@@ -15,10 +15,6 @@ vi.mock('../../src/ui/shared/downloadText.js', () => ({
 
 import { openAndPrintHtml, openPrintableHtml, downloadBlob } from '../../src/reports/reportDownload.js';
 import { downloadText } from '../../src/ui/shared/downloadText.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const model = {

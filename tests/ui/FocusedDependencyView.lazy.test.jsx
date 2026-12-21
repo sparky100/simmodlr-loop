@@ -7,10 +7,8 @@ import FocusedDependencyView from '../../src/ui/visual-designer/FocusedDependenc
 import { PALETTES } from '../../src/ui/shared/ThemeContext.jsx';
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.matchMedia = query => ({ matches: false, media: query, addEventListener() {},
     removeEventListener() {}, addListener() {}, removeListener() {} });
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(cleanup);
 

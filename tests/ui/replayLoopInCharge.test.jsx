@@ -43,11 +43,6 @@ describe('loop in charge: lookup', () => {
 });
 
 describe('loop in charge: Diagram replay caption', () => {
-  beforeAll(() => {
-    global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-    Element.prototype.scrollIntoView = () => {};
-    window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-  });
   afterEach(() => { cleanup(); localStorage.clear(); });
 
   const model = {

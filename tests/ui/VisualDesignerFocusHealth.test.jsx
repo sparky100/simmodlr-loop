@@ -9,14 +9,12 @@ import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 // Health.
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.matchMedia = query => ({
     matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
   });
   // jsdom doesn't implement scrollIntoView — VariableExplorer's own
   // selected-row-scroll effect calls it unconditionally, so every test
   // needs a stub, not just the ones asserting on ModelTab's own call.
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(cleanup);
 

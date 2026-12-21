@@ -12,11 +12,6 @@ vi.mock('@xyflow/react', async importOriginal => {
 });
 import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 import ModelHealthPanel from '../../src/ui/visual-designer/panels/ModelHealthPanel.jsx';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-});
 beforeEach(() => {
   localStorage.setItem('sd.viewPrefs.ghost-policy', JSON.stringify({
     visibleTypes: ['stock', 'flow', 'auxiliary', 'constant', 'tableFunction'], showCausalLinks: true,

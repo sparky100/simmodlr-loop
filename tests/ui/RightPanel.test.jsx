@@ -11,9 +11,7 @@ import { toggleViewOption, closeViewMenu } from './viewMenuHelpers.js';
 // against the new ModelTab.jsx composition).
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => {
   cleanup();

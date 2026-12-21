@@ -3,9 +3,6 @@ import { render, screen, fireEvent, cleanup, within } from '@testing-library/rea
 import VisualDesigner from '../../src/ui/visual-designer/VisualDesigner.jsx';
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
-  Element.prototype.scrollIntoView = () => {};
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 });
 afterEach(() => { cleanup(); localStorage.clear(); });

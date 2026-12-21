@@ -1,4 +1,5 @@
 import { test, expect, beforeAll, afterEach, vi } from 'vitest';
+import { makeModel, makeStock, makeSubModel } from '../helpers/builders.js';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import VisualDesigner, { applySubModelFoldChanges, buildGraphFromModel, refitSubModelContainers } from '../../src/ui/visual-designer/VisualDesigner.jsx';
 import { containerRects, containerConflicts, containerOverlap, SUBMODEL_CLEARANCE } from '../../src/ui/visual-designer/subModelCollisions.js';
@@ -6,19 +7,14 @@ import { applySatelliteDocking, classifySatelliteConstants } from '../../src/ui/
 import { useModelHistory } from '../../src/ui/shared/useModelHistory.js';
 import { ensureImportedModelLayout } from '../../src/ui/visual-designer/layoutPipeline.js';
 import { selectDiagram } from './viewMenuHelpers.js';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 function model(count = 3) {
-  const subModels = Array.from({ length: count }, (_, i) => ({ id: `g${i}`, name: `Group ${i}` }));
-  const stocks = subModels.flatMap(sm => [0, 1].map(j => ({ id: `${sm.id}s${j}`, name: `${sm.name} stock ${j}`, initialEquation: '0', subModelId: sm.id })));
+  const subModels = Array.from({ length: count }, (_, i) => makeSubModel({ id: `g${i}`, name: `Group ${i}` }));
+  const stocks = subModels.flatMap(sm => [0, 1].map(j => makeStock({ id: `${sm.id}s${j}`, name: `${sm.name} stock ${j}`, subModelId: sm.id })));
   const nodes = Object.fromEntries(stocks.map((s, i) => [s.id, { x: (i < 4 ? Math.floor(i / 2) * 200 : Math.floor(i / 2) * 700) + (i % 2) * 400, y: 0 }]));
-  return { id: 'collision-test', stocks, subModels, flows: [], auxiliaries: [], constants: [], tableFunctions: [], causalLinks: [],
-    graph: { nodes, subModelLayout: Object.fromEntries(subModels.map(sm => [sm.id, { collapsed: true }])) }, experimentDefaults: {} };
+  return makeModel({ id: 'collision-test', stocks, subModels,
+    graph: { nodes, subModelLayout: Object.fromEntries(subModels.map(sm => [sm.id, { collapsed: true }])) } });
 }
 
 function rects(m, { structureView = false, measuredSizeByNodeId } = {}) {

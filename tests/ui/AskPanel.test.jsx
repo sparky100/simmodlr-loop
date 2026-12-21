@@ -12,7 +12,6 @@ vi.mock('../../src/llm/apiClient.js', () => ({
 }));
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   localStorage.clear();
 });
 afterEach(() => { cleanup(); callLLM.mockClear(); localStorage.clear(); });

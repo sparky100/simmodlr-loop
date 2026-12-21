@@ -3,10 +3,6 @@ import { render, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import VisualDesigner, { MIN_ZOOM, LOW_DETAIL_ZOOM, MID_DETAIL_ZOOM } from '../../src/ui/visual-designer/VisualDesigner.jsx';
 import SubModelNode from '../../src/ui/visual-designer/nodes/SubModelNode.jsx';
 import { ReactFlowProvider } from '@xyflow/react';
-
-beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-});
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 const model = {

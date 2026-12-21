@@ -5,8 +5,6 @@ import { detectLoops } from '../../src/engine/loops.js';
 import { openViewMenu } from './viewMenuHelpers.js';
 
 beforeAll(() => {
-  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-  window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   Element.prototype.scrollIntoView = () => {}; // jsdom — selecting a row scrolls it into view
 });
 afterEach(() => { cleanup(); localStorage.clear(); });
