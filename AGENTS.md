@@ -5,7 +5,7 @@ Take care when proposing and implementing. Before changing how an existing
 feature behaves, where it overlaps another feature, or what a user sees, post a
 short proposal and wait for approval before changing code.
 - **The proposal** is short: the problem, the options, a recommendation, and
-  the effect on the UI, the MCP tools and the capability register (docs/capability-register.md).
+  the effect on the UI, the MCP tools and the capability register.
 - **No proposal needed** for a small bug fix, a test, or a docs fix that was
   clearly asked for.
 - **Not approved is not started:** a proposal that has had no answer stays a
@@ -2590,14 +2590,14 @@ ignored. So `RAMP(0.5, 2026, 2028)` adds 15 years by 2050 instead of 2 —
 which is what drove the pension age to 81 in my first attempt."
 
 The catalog advertised `RAMP(slope, start, end)` and XMILE import passes
-Stella/Vensim `RAMP` straight through, but both evaluators —
+`RAMP` straight through, but both evaluators -
 `evalNode`'s switch and the compiled `builtin` switch — computed
 `TIME >= start ? slope * (TIME - start) : 0`. The third argument was
 evaluated and then dropped. The sub-model harness emitted a three-argument
 RAMP for its ramp drivers, so standalone sub-model tests were affected too.
 
 ### What shipped
-- **The standard convention** (Vensim, Stella, XMILE): 0 before `start`,
+- **The standard convention** (XMILE): 0 before `start`,
   rising at `slope` from `start`, and holding at `slope * (end - start)`
   from `end` on. Omitting `end` keeps the old unbounded rise, so existing
   two-argument models are unchanged.
@@ -2804,7 +2804,7 @@ change). MCP **0.8.69** repacked, `check` current, e2e 25/25.
 
 ---
 
-## Stochastic parity with Stella/Vensim: per-run noise, pink noise, sampler tests
+## Stochastic parity: per-run noise, pink noise, sampler tests
 **Date:** November 2026 | **Status:** In review
 
 ### Problem
@@ -2815,7 +2815,7 @@ tests.
 
 ### What shipped (ADR-049)
 - `buildMonteCarloRuns(..., { noise: 'per-run' })`: run i uses `runNoiseSeed(batchSeed, i)`; reproducible, parameter draws unchanged. Sensitivity → Monte Carlo shows **Random noise** (default *Varies between runs*) when stochastic terms are on; MCP `loop_monte_carlo` takes `noise` (MCP 0.8.68).
-- `PINK_NOISE(mean, sd, correlationTime)`: exact first-order (OU) step, sd and lag correlation independent of DT, one step per outer step via the draw cache. Vensim `RANDOM PINK NOISE` imports to it; XMILE export flags it. Model format 5.
+- `PINK_NOISE(mean, sd, correlationTime)`: exact first-order (OU) step, sd and lag correlation independent of DT, one step per outer step via the draw cache. The XMILE `RANDOM PINK NOISE` spelling imports to it; XMILE export flags it. Model format 5.
 - `tests/engine/samplerStatistics.test.js`: moments and Kolmogorov-Smirnov tests for TRIANGULAR, EXPONENTIAL, POISSON, LOGNORMAL (and NORMAL's shape).
 
 ### Verification
@@ -2823,25 +2823,25 @@ tests.
 
 ---
 
-## XMILE: Stella names, XMILE functions, modules, macros, 2-D arrays, import report
+## XMILE: name rules, functions, modules, macros, 2-D arrays, import report
 **Date:** November 2026 | **Status:** In review
 
 ### Problem
-Real Stella and Vensim XMILE files failed silently: names were matched exactly
+Real-world XMILE files failed silently: names were matched exactly
 (so `birth_rate` did not find `Birth Rate` and flows came in disconnected),
 functions travelled under Loop's names (`SMOOTH`, not `SMTH1`), XMILE's PULSE
-meant something else, Stella graphical functions came in empty, and the
+meant something else, graphical functions came in empty, and the
 Library opened the new model straight away, losing the warnings. 7 of the 123
 SDXorg XMILE test files reproduced their reference output.
 
 ### What shipped (ADR-048)
-- XMILE name rules on import (`xmileNames.js`); Stella-style identifiers on export.
+- XMILE name rules on import (`xmileNames.js`); compatible identifiers on export.
 - Function mapping both ways, with vendor-aware INT/MOD and an exact PULSE conversion; ARCSIN, ARCCOS, ARCTAN and FLOOR added to the engine (model format 4, MCP 0.8.65).
-- Modules flattened into sub-models; groups <-> sub-models; expression macros expanded; arrays of any dimension with per-element equations both ways; Stella graphical functions; Euler as the XMILE default; pre-1.0 Stella files.
+- Modules flattened into sub-models; groups <-> sub-models; expression macros expanded; arrays of any dimension with per-element equations both ways; graphical functions; Euler as the XMILE default; pre-1.0 XMILE files.
 - An import report (changed / not imported / needs review) shown before the model is created; export notes after download; the AI route suggested for models Loop can't take.
 
 ### Verification
-`tests/engine/xmileConformance.test.js` runs 22 SDXorg files against their reference output, directly and after a round trip; `tests/engine/xmileInterchange.test.js` covers each mapping; `tests/ui/ModelLibrary.xmileImportReport.test.jsx` the report. Across the whole SDXorg suite 90 of 123 files now match (the rest are broken conversions, missing macro bodies, or Stella's non-negative semantics). Engine 1941 tests, UI 3201 + 2 tests, build, and the MCP check and e2e tests pass.
+`tests/engine/xmileConformance.test.js` runs 22 SDXorg files against their reference output, directly and after a round trip; `tests/engine/xmileInterchange.test.js` covers each mapping; `tests/ui/ModelLibrary.xmileImportReport.test.jsx` the report. Across the whole SDXorg suite 90 of 123 files now match (the rest are broken conversions, missing macro bodies, or non-negative stock semantics). Engine 1941 tests, UI 3201 + 2 tests, build, and the MCP check and e2e tests pass.
 
 ---
 
@@ -3222,7 +3222,7 @@ were left behind:
   is correct are worse than no tests; they read as coverage.
 
 ### Fix
-- **`docs/capability-register.md`** — the row is now `◐ Partial`, and says what
+- **The capability register** - the row is now `◐ Partial`, and says what
   is actually true: both analyses exist and are tested, neither is displayed,
   `leveragePoints.js`'s tiers still reach the AI as grounding, `archetypes.js`
   has no surface.
@@ -3250,9 +3250,9 @@ its test** rather than leave them as apparent coverage.
 ### Not changed
 - `leveragePoints.js` — still consumed by `analysisGrounding.js`.
 - `archetypes.js` and `tests/engine/archetypes.test.js` — kept for the caption.
-- `docs/reviews/2026-08/*` and `Claude.md`'s sprint notes — dated records of
-  what was decided at the time. The register, the ADR and the user guide are
-  the living documents; the archive is left intact.
+- `Claude.md`'s sprint notes - dated records of what was decided at the time.
+  The register, the ADR and the user guide are the living documents; the
+  archive is left intact.
 
 ### Verification
 `tests/engine/archetypes.test.js` and `tests/engine/leveragePoints.test.js` pass
@@ -3365,7 +3365,7 @@ existed.
 
 ### Not changed
 - Nothing is split and no name is suggested.
-- `docs/capability-register.md` — the Validation row now says 25 warning codes,
+- The capability register - the Validation row now says 25 warning codes,
   and a new **Formula shape and descriptions** row records that the prompt,
   the measurement and the warnings exist while the automatic fix does not
   (§ "◐ Partial").
@@ -5083,8 +5083,8 @@ Each fix below adds one that fails without it.
   old symbolic check had warned); case-folding made `MW` equal `mW` and
   read `Mt` (megatonnes) as one tonne. Each counted noun is now its own
   dimension; `mW`, `Mt`/`MT`, `Gt`/`GT`, `kt` are read case-sensitively;
-  lowercase `mt` is unregistered. ADR-038 amended. No reference model or
-  fixture changes its warnings.
+  lowercase `mt` is unregistered. No reference model or fixture changes its
+  warnings.
 - **Model tests:** a NaN/Infinity (or a stored null) where a test looks
   now FAILS — it was "not evaluated", hiding the worst regression; an
   'at' time outside the run is not evaluated rather than snapped; the
@@ -5133,20 +5133,16 @@ parameters below" on a phone.
 
 ---
 
-## Phase 1 of the October 2026 competitive review: the published simulator
+## Published simulator
 **Date:** October 2026 | **Status:** Complete (PR #186)
 
-The last item of Phase 1, and the largest **commercial** gap in the
-October 2026 assessment (CA-14): a consultant could build a model in Loop
-and had no way to hand it to a client.
+A consultant could build a model in Loop and had no way to hand it to a
+client.
 
 ### Problem
-The field's answer is a *published simulator* — a hosted, interactive page
-at a stable URL. Vensim DSS publishes a model to the web with data and
-dashboards; Stella Architect publishes through isee Exchange (the strongest
-publishing layer in the field) and ships a free isee Player; Insight Maker
-shares by link and embeds in a page; AnyLogic Cloud runs and shares models
-online.
+There was no *published simulator*: a hosted, interactive page at a stable
+URL that someone without an account could open to move parameters and see
+results.
 
 Loop had the pieces and no path. `is_public` made a model browseable in
 the library by any signed-in user, and the October cycle added a
@@ -5185,9 +5181,8 @@ exposed, and watches the results.
    storage, no API to protect — and a visitor's parameter changes cannot
    touch the owner's model. The consequence, which the owner is told
    *before* publishing: **publishing makes the model's equations readable
-   by anyone with the link.** That is the point (it is what Vensim's
-   Model Reader and isee's Player do), but it is not something to do by
-   accident.
+   by anyone with the link.** That is the point, but it is not something to
+   do by accident.
 3. **The owner chooses what is exposed.** A model with thirty constants
    does not hand all thirty to a client. The first publish exposes every
    constant and every stock — a simulator with nothing to play with is not
@@ -5206,8 +5201,8 @@ exposed, and watches the results.
 
 ### Not changed
 - **No per-viewer run history, dashboards, accounts, password, expiry or
-  live data.** Those are the next tier (isee Exchange's dashboards, AnyLogic
-  Cloud's). This is the tier that makes the model reachable at all.
+  live data.** Those are a later tier. This is the tier that makes the model
+  reachable at all.
 - The simulator is a **separate surface from the editor**. It shows the
   model, its parameters and its results. It is not a read-only version of
   the whole app, and it does not become one.
@@ -5349,11 +5344,11 @@ passing; UI suite 176 files / 2122 passing; production build succeeds.
 
 ---
 
-## Phase 1 of the October 2026 competitive review: published cases
+## Published cases
 **Date:** October 2026 | **Status:** Complete (PR #190)
 
-The first slice of the extension the plan records as Phase 1's "published
-cases", and the request that came out of *using* the simulator.
+The first slice of published cases, and the request that came out of *using*
+the simulator.
 
 ### The reasoning
 **The sliders are the toy; the scenarios are the deliverable.** A client
@@ -5430,9 +5425,8 @@ the existing capability over a public surface, not a new domain concept
 Supabase project. Until it is, the published simulator has no cases.
 
 ### Tier 2 — the published case comparison (PR #192)
-The tier the plan recorded as "the isee Exchange / AnyLogic Cloud
-dashboard" — where the simulator stops being a page you poke and becomes
-something you can read.
+The public comparison view - where the simulator stops being a page you poke
+and becomes something you can read.
 
 **The two views.** The published page has **Compare the cases** (the
 default, when there are cases) and **Try it** (the interactive model,
@@ -5486,23 +5480,18 @@ production build succeeds.
 
 ---
 
-## Phase 4 of the October 2026 competitive review: the model's own test suite
+## Model test suite
 **Date:** October 2026 | **Status:** Complete (PR #193)
-
-Phase 4's moat: **no competitor has this.**
 
 ### The problem
 A goal says what must be true ("emissions stay below 5 by 2050"). A
 **test** says what the model *did* ("capacity came out at 100 GW"). The
-second is a regression test for the model itself — record the value once,
+second is a regression test for the model itself - record the value once,
 and every later run is checked against it. If a change moves the number,
 the test goes red and the modeller knows why.
 
-Nothing in the field does this. Vensim's Reality Check is a **structural
-gate** on the model (is it well formed, are the equations sound), not a
-record of what the model produced, and no tool checks a model's *output*
-against a stored expectation. It is the same idea as a unit test in
-software, applied to a simulation.
+It records what the model produced, not just whether the model is well
+formed: the same idea as a unit test in software, applied to a simulation.
 
 ### The fix
 - **`src/engine/modelTests.js`** (new, pure) — `testValue`,
@@ -5539,11 +5528,10 @@ with it, and export with it.
 
 ### Not changed
 - **A saved run does not yet carry the verdict.** A run recorded before
-  a test broke does not itself say so. The plan's "an assertion kind
-  that fails the run" is the remaining half of this row.
-- The other five Phase 4 rows (causal tracing, the policy optimiser,
-  subscripted loop dominance, delay hunting, the quality linter) are
-  not started.
+  a test broke does not itself say so. An assertion kind that fails the
+  run is the remaining half of this feature.
+- Related planned work (causal tracing, the policy optimiser, subscripted
+  loop dominance, delay hunting, the quality linter) is not started.
 
 ### Verification
 - `tests/engine/modelTests.test.js` (new, 23): each metric read
@@ -5676,12 +5664,11 @@ project 70 files / 1376 passing; production build succeeds.
 
 ---
 
-## Phase 2, slice 3 of the October 2026 competitive review: "Ask about this model"
+## Ask about this model
 **Date:** October 2026 | **Status:** Complete (PR #185)
 
-The conversational half of Phase 2. Slices 1, 2 and 4 are in
-"Phase 2 of the October 2026 competitive review: make the model
-comprehensible" (#183, #184); this is the one where you *ask*.
+The conversational half of the model-comprehension work; the explanation
+engine and panel are in #183 and #184, and this is the part where you *ask*.
 
 ### Problem
 The Run tab's AI Insights answers questions about a **run** ("why did
@@ -5769,14 +5756,10 @@ this node" to a plain-language answer is one click.
 
 ---
 
-## Phase 2 of the October 2026 competitive review: make the model comprehensible
+## Make the model comprehensible
 **Date:** October 2026 | **Status:** Slices 1-2 complete (PRs #183, #184)
 
-The plan's Phase 2 (docs/reviews/2026-10/README.md). It was added to the plan
-after the product owner identified a gap the October assessment had **missed**:
-*you cannot understand your own model*. Not "a feature every competitor has" -
-no competitor solves it either - but the question was never asked, because
-the assessment worked by comparing features against competitors.
+The product owner identified a gap: *you cannot understand your own model*.
 
 ### Problem
 The two questions a modeller actually asks about their own model are "how does
@@ -5817,8 +5800,8 @@ Fractional net growth rate  (auxiliary, 1/year)
               + inflow -> Net Growth  (flow, people/year)
 ```
 
-Every leaf annotated with its kind, units and value. No tool in the field shows
-this: Vensim shows you the equation, not the derivation.
+Every leaf annotated with its kind, units and value: the derivation tree,
+not just the equation.
 
 **Slice 2 - the Explain panel**
 (`src/ui/visual-designer/panels/ExplainPanel.jsx`, new). A "How this works"
@@ -5830,8 +5813,8 @@ the same gesture. No AI, no tokens, no hallucination risk.
 
 ### Decisions
 1. **The answer is derived, never generated.** Same rule as the AI analysis
-   prompts (ADV-12), applied to structure instead of results - and the reason
-   most of this feature needs no AI at all.
+   prompts, applied to structure instead of results - and the reason most of
+   this feature needs no AI at all.
 2. **The cycle guard is not optional.** In SD, Capacity -> Utilisation ->
    Emissions -> Capacity is a *loop*, and naive recursion never terminates. A
    node already on the expansion path is marked as a feedback loop.
@@ -5881,28 +5864,16 @@ the same gesture. No AI, no tokens, no hallucination risk.
 
 ---
 
-## Phase 0 (units) of the October 2026 competitive review: a unit registry
+## Units: a unit registry
 **Date:** October 2026 | **Status:** Complete (PR #182)
 
-> **Numbering note.** The October 2026 plan (`docs/reviews/2026-10/README.md`)
-> has Phases 0–6. This is **item 1 of Phase 0** ("Units: conversion +
-> dimensional algebra + registry"), shipped as its own pull request because it
-> is a self-contained engine change with its own ADR. The plan's **Phase 4
-> ("Deepen the analysis") is not started** — do not read this entry as that.
->
-> The other two Phase 0/1 entries are "Phase 0 of the October 2026
-> competitive review: the trust layer" (#180) and "Phase 1 ... the
-> deliverable" (#181).
-
 ### Problem
-ADR-005 (July 2026) scoped units checking to **symbolic equality only** —
-"no unit conversion", "no notion that `month` and `year` are related" —
+ADR-005 (July 2026) scoped units checking to **symbolic equality only** -
+"no unit conversion", "no notion that `month` and `year` are related" -
 because a units *ontology* was "a materially larger feature". That was
-the right call then. The October 2026 competitive assessment found it to
-be one of the four gaps costing Loop credibility with trained modellers
-(CA-03): every established SD tool does units checking, and the 2026 field
-comparison weighted it explicitly ("a reviewer is more likely to reject a
-model on a units error than on an unpolished chart").
+the right call then. In practice the symbolic-only check was one of the
+gaps costing Loop credibility with trained modellers: units checking is
+expected, and a units error is taken seriously.
 
 The symbolic-only model produced **false positives and false confidence at
 once**:
@@ -5915,7 +5886,7 @@ once**:
   the modeller was never told how far off their numbers were.
 
 ### Fix
-**`src/engine/units.js`** gains a curated unit registry (ADR-038): each
+**`src/engine/units.js`** gains a curated unit registry: each
 known symbol has a **dimension** (a vector over base dimensions — length,
 mass, time, count) and a **scale** (how many base units one of it is).
 Derived dimensions fall out naturally: `litre` is m³, `W` is kg·m²·s⁻³.
@@ -5991,13 +5962,10 @@ report the factor the same way.
 
 ---
 
-## Phase 1 of the October 2026 competitive review: the deliverable
+## Deliverable outputs: report, PDF, diagram export and model documentation
 **Date:** October 2026 | **Status:** Complete (PR #181)
 
-Phase 0 fixed the places where the product claimed something it did not
-do. This phase fixes the other kind: the product could do the work, but
-could not hand anyone the result. Follows the assessment in
-`docs/reviews/2026-10/` (CA-15, CA-14, FN-22).
+The product could do the work, but could not hand anyone the result.
 
 ### Problem
 - **The HTML report generator existed and was unreachable.**
@@ -6058,7 +6026,7 @@ could not hand anyone the result. Follows the assessment in
   file placed there would have silently never run.
 
 ### Not changed
-- **No published simulator yet** (CA-14). There is still no public URL
+- **No published simulator yet.** There is still no public URL
   for a running model — that is a product surface, not an export, and it
   should be built with the embed mode rather than bolted on.
 - The report's own content is unchanged. It is now reachable, not
@@ -6080,22 +6048,19 @@ could not hand anyone the result. Follows the assessment in
 
 ---
 
-## Phase 0 of the October 2026 competitive review: the trust layer
+## Trust layer: reproducible runs, run history and CI
 **Date:** October 2026 | **Status:** Complete (PR #180)
 
-Follows the competitive assessment in `docs/reviews/2026-10/` (findings
-CA-01…CA-20, advantages ADV-01…ADV-12). This is Phase 0 — the small,
-high-leverage items that close the places where the product *claims*
-something it does not do. Phase 1 (the deliverable: report, PDF, diagram
-export, model documentation) and Phase 3 (units with conversion) follow.
+Small, high-leverage items that close places where the product *claims*
+something it does not do.
 
 ### Problem
 Four gaps, all in the same category — documentation and affordances that
 had drifted from the code:
 - **"Reproduce Run" was promised and absent.** `docs/readiness-gate-S7.md`
   and the Sprint S2 notes both describe it; `grep -ri "Reproduce" src`
-  returned nothing. The determinism guarantees were real (ADV-09) but the
-  affordance to use them was not.
+  returned nothing. The determinism guarantees were real, but the affordance
+  to use them was not.
 - **`sd_runs.notes` and `sd_runs.archived` were dead columns.** They had
   been in the schema since `001_sd_studio_tables.sql`, `updateRun` already
   whitelisted both, and no UI ever wrote them — so every run's note was
@@ -6148,7 +6113,7 @@ had drifted from the code:
   and the production build on every push and pull request. The existing
   `mcp-bundle.yml` moved from Node 20 to Node 22, which is what `.nvmrc`
   pins and what the build requires.
-- **`docs/capability-register.md`**: rewritten from the code, with a
+- **The capability register**: rewritten from the code, with a
   "what changed in this refresh" section and a single honest list of what
   is still not supported.
 
@@ -6166,11 +6131,10 @@ reports the number. See `docs/performance-envelope.md`.
 
 ### Not changed
 - No live co-editing, no publishable simulator, no unit conversion, no
-  external data source, no Python export, no model assertion suite —
-  those are Phases 1–5 in `docs/reviews/2026-10/README.md`.
-- The engine's architecture is untouched. CA-01 (compile the AST to
-  closures, a 10-50x speedup) remains the one rewrite in the plan, and
-  it is what caps the size of an explorable model.
+  external data source, no Python export, no model assertion suite.
+- The engine's architecture is untouched. Compiling the AST to closures (a
+  10-50x speedup) remains the one larger rewrite, and it is what caps the
+  size of an explorable model.
 
 ### Verification
 - `tests/engine/reproduce.test.js` (22 new): config reconstruction
@@ -6909,8 +6873,8 @@ user could not see (or hand back to the LLM) what was wrong. The underlying
 error, a circular dependency, also listed all 35 variables Kahn's algorithm
 couldn't order (the loop plus everything downstream of it) rather than the one
 7-variable loop. The prompt pack never told the LLM that SMOOTH/DELAY do not
-break a loop in this engine (they do in Vensim), and `PROMPT_PACK.md` had
-drifted behind `prompts.js`.
+break a loop in this engine, and `PROMPT_PACK.md` had drifted behind
+`prompts.js`.
 
 ### Fix
 - `topologicalSort` now throws with the actual loop(s) as a data-flow path
@@ -6927,8 +6891,8 @@ drifted behind `prompts.js`.
   drifts from `buildPromptPackText()`.
 
 ### Not changed (decision pending)
-Letting SMOOTH/DELAY break algebraic loops as Vensim does would change the
-integrator's evaluation order and needs its own ADR.
+Letting SMOOTH/DELAY break algebraic loops would change the integrator's
+evaluation order and needs its own ADR.
 
 ### Verification
 - `npm run test:ui` — 149 files, 1833 tests passing.
@@ -7324,7 +7288,7 @@ HTML report instead of .docx — docx library has Vite import analysis issues th
 ### Deliverables
 - [x] src/data/referenceModels.js — 5 canonical reference models, all validate with 0 errors
 - [x] Reference models: SIR, Bass (matches BM-7), Predator-Prey (matches BM-6), Inventory, Workforce (later expanded to 8 with Thermostat, Order Fulfillment, and Population Collapse)
-- [x] docs/capability-register.md — updated with accurate statuses
+- [x] The capability register - updated with accurate statuses
 - [x] docs/performance-envelope.md — updated with measured benchmark results
 - [x] docs/readiness-gate-S7.md — R1–R5 assessment, all PASS
 
@@ -7342,8 +7306,7 @@ R5 Modelling Scope Honesty: PASS (capability register accurate)
 ## Sprint S8 — Sensitivity, Scenarios, Results Export, XMILE Interchange
 **Date:** July 2026 | **Status:** ✅ Complete
 
-Follow-up to a functional gap analysis against established SD tools
-(Vensim, Stella, AnyLogic, Insight Maker, PowerSim). Closes the P0 gaps
+Follow-up to a functional gap analysis. Closes the P0 gaps
 (sensitivity analysis and scenario comparison were unreachable dead code;
 results were chart-only) and the first P1 item (model interchange).
 
@@ -7357,14 +7320,14 @@ results were chart-only) and the first P1 item (model interchange).
 - [x] src/engine/xmile.js — XMILE import/export (scalar models only), ADR-003
 - [x] New dependency: fast-xml-parser
 - [x] Import/Export XMILE wired into ModelLibrary.jsx and ModelDetail.jsx
-- [x] docs/capability-register.md updated
+- [x] The capability register updated
 
 ### Decisions
 1. Sensitivity and scenario runs share one batch-run engine/worker path
    rather than duplicating worker-lifecycle code — see applyOverrides.js/batchRun.js.
-2. XMILE constants have no dedicated element (matching how every other SD
-   tool represents them); import classifies a bare-numeric-literal `<aux>`
-   as a Constant, anything else as an Auxiliary. See ADR-003.
+2. XMILE constants have no dedicated element; import classifies a
+   bare-numeric-literal `<aux>` as a Constant, anything else as an Auxiliary.
+   See ADR-003.
 3. XMILE import fails loudly (specific error, no partial import) on
    arrays/subscripts, macros, conveyors, and multi-module files rather than
    silently dropping what it can't represent.
