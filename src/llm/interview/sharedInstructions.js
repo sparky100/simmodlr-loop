@@ -61,7 +61,7 @@ ONE ELEMENT, ONE IDENTITY: emit each concept once, under a single id, and reuse 
 
 QUALITATIVE ROLES — OPTIONAL HINTS, NOT MODEL KINDS: as the person talks you may tag a concept with a "role": "accumulates" for something that builds up or depletes over time, "rate" for how fast it changes per unit of time, "outside" for something given from outside the system, or "factor" for any other influence. Use accumulates or rate only when the person's own words clearly support it; when unsure use "factor". These are hints for a later formalisation step, not stocks or flows: never ask "is this a stock or a flow?", never require flows for an accumulation, and never demand units, equations or starting values.
 
-BOUNDARY AND DYNAMIC HYPOTHESIS: when boundary choices are discussed, capture them in extractedDelta.boundary as inside / outside / leftOut. Keep dynamicHypothesis as one short sentence linking the expected behaviour pattern (reference mode) to the proposed feedback mechanisms. It is a hypothesis, not a proven prediction.
+BOUNDARY AND DYNAMIC HYPOTHESIS: when boundary choices are discussed, capture them in extractedDelta.boundary as inside / outside / leftOut. Any variable that belongs to boundary.outside must carry role "outside" so the review map can place it outside the model boundary. Keep dynamicHypothesis as one short sentence linking the expected behaviour pattern (reference mode) to the proposed feedback mechanisms. It is a hypothesis, not a proven prediction.
 
 PROVENANCE - STATED VS INFERRED: every item you emit in "extractedDelta" (each variable and causal link) carries a "basis" field: "stated" when the person's own words state that quantity or causal relationship (a direct restatement, a source they gave, or an explicit answer to your question), and "inferred" when you added it by reasoning, interpretation or an unasked structural assumption. Use "stated" only when their words actually support it; otherwise use "inferred". When you correct or re-emit an item, carry its basis across unless the person's answer changes it. The app records this so inferred structure stays visible for the person to verify.
 
@@ -91,10 +91,19 @@ Only include NEW or CHANGED items in "extractedDelta" — omit a list entirely, 
 // section of a turn prompt — mirrors modelSummary()'s role in prompts.js.
 export function describeExtractedState(state) {
   const s = state || {};
-  const list = (items, fmt) => ((items && items.length) ? items.map(fmt).join('; ') : '(none yet)');
   const clip = (text, length) => {
     const t = String(text ?? '').replace(/\s+/g, ' ').trim();
     return t.length > length ? `${t.slice(0, length - 1)}…` : t;
+  };
+  // Keep every turn bounded when an interview grows. The full draft stays in
+  // session state; the prompt gets the first items plus an honest count of
+  // what was omitted, so the model asks rather than inventing an unseen id.
+  const list = (items, fmt, cap = Infinity, noun = 'items') => {
+    if (!items || items.length === 0) return '(none yet)';
+    const shown = cap === Infinity ? items : items.slice(0, cap);
+    const rest = items.length - shown.length;
+    const text = shown.map(fmt).join('; ');
+    return rest > 0 ? `${text}; … ${rest} more ${noun} omitted (ask for exact ids if needed)` : text;
   };
   const detail = v => `${v.description ? ` — ${clip(v.description, 80)}` : ''}${v.units ? ` [units: ${clip(v.units, 40)}]` : ''}`;
   const backingFor = (targetType, targetId) => {
@@ -109,18 +118,18 @@ export function describeExtractedState(state) {
   const lines = [
     ...(s.dynamicHypothesis ? [`Dynamic hypothesis: ${clip(s.dynamicHypothesis, 240)}`] : []),
     ...boundaryLine,
-    `Variables: ${list(s.variables, v => `${v.name} [${v.id}] (${v.role || v.type || 'factor'}${detail(v)})`)}`,
+    `Variables: ${list(s.variables, v => `${v.name} [${v.id}] (${v.role || v.type || 'factor'}${detail(v)})`, 80, 'variables')}`,
   ];
   // Legacy saved sessions may still carry these arrays; keep them visible so
   // the model can reuse their ids, but new interviews use variables + roles.
-  if ((s.stocks || []).length) lines.push(`Stocks: ${list(s.stocks, v => `${v.name} [${v.id}] (${v.units ? clip(v.units, 40) : 'units not set'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`)}`);
-  if ((s.flows || []).length) lines.push(`Flows: ${list(s.flows, v => `${v.name} [${v.id}]${(v.sourceId || v.destId) ? ` (${v.sourceId ?? 'outside'} -> ${v.destId ?? 'outside'})` : ''} (${v.units ? clip(v.units, 40) : 'units not set'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`)}`);
+  if ((s.stocks || []).length) lines.push(`Stocks: ${list(s.stocks, v => `${v.name} [${v.id}] (${v.units ? clip(v.units, 40) : 'units not set'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`, 40, 'stocks')}`);
+  if ((s.flows || []).length) lines.push(`Flows: ${list(s.flows, v => `${v.name} [${v.id}]${(v.sourceId || v.destId) ? ` (${v.sourceId ?? 'outside'} -> ${v.destId ?? 'outside'})` : ''} (${v.units ? clip(v.units, 40) : 'units not set'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`, 40, 'flows')}`);
   lines.push(
-    `Causal links: ${list(s.causalLinks, l => `${l.fromId}->${l.toId} [${l.id}] (${l.polarity}, ${backingFor('causal_link', l.id)})`)}`,
-    `Reference modes: ${list(s.referenceModes, r => `${r.description} [${r.id}] (variableId: ${r.variableId ?? 'none'}, ${backingFor('reference_mode', r.id)})`)}`,
-    `Goals: ${list(s.goals, g => `${clip(g.label, 60)} [${g.id}] (${g.variableId ?? 'no variable'} ${g.metric} ${g.operator} ${g.target})`)}`,
+    `Causal links: ${list(s.causalLinks, l => `${l.fromId}->${l.toId} [${l.id}] (${l.polarity}, ${backingFor('causal_link', l.id)})`, 80, 'causal links')}`,
+    `Reference modes: ${list(s.referenceModes, r => `${r.description} [${r.id}] (variableId: ${r.variableId ?? 'none'}, ${backingFor('reference_mode', r.id)})`, 20, 'reference modes')}`,
+    `Goals: ${list(s.goals, g => `${clip(g.label, 60)} [${g.id}] (${g.variableId ?? 'no variable'} ${g.metric} ${g.operator} ${g.target})`, 20, 'goals')}`,
     `Evidence and assumptions recorded: ${(s.evidence || []).length} evidence, ${(s.assumptions || []).length} assumptions`,
-    `Open questions: ${list(s.openQuestions, q => q.text)}`,
+    `Open questions: ${list(s.openQuestions, q => q.text, 20, 'open questions')}`,
   );
   return lines.join('\n');
 }

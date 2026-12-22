@@ -7,6 +7,7 @@ import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
 import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt } from './interviewHelpers.js';
 import DraftMapPreview from './DraftMapPreview.jsx';
+import { canShowFullDraft, defaultReviewFocus, focusedDraftState, isLargeDraft } from './draftMapLayout.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
@@ -24,6 +25,35 @@ const polaritySign = value => (value === '+' || value === '-' ? value : '?');
 function basisTag(item, d) {
   if (item?.basis !== 'stated' && item?.basis !== 'inferred') return null;
   return <span style={{ color: item.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${item.basis}`}</span>;
+}
+
+function collectDeltaIds(delta) {
+  return ['variables', 'stocks', 'flows', 'causalLinks', 'referenceModes', 'goals', 'openQuestions']
+    .flatMap(key => delta?.[key] || [])
+    .map(item => item?.id)
+    .filter(Boolean);
+}
+
+function BoundedList({ title, items, limit = 8, renderItem }) {
+  const { C: d } = useTheme();
+  const [visible, setVisible] = useState(limit);
+  if (!items || items.length === 0) return null;
+  const shown = items.slice(0, visible);
+  const remaining = items.length - shown.length;
+  return (
+    <div style={{ marginBottom: t.space.md }}>
+      <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>{`${title} (${items.length})`}</strong>
+      <ul style={{ margin: '4px 0', paddingLeft: '20px', fontSize: t.fontSize.sm, color: d.text }}>
+        {shown.map((item, i) => <li key={item?.id || i} style={{ marginBottom: 4 }}>{renderItem(item, i)}</li>)}
+      </ul>
+      {remaining > 0 && (
+        <button type="button" onClick={() => setVisible(v => v + limit)}
+          style={{ background: 'none', border: 'none', padding: 0, color: d.accent, cursor: 'pointer', fontSize: t.fontSize.xs, textDecoration: 'underline' }}>
+          {`Show ${Math.min(limit, remaining)} more`}
+        </button>
+      )}
+    </div>
+  );
 }
 
 // Interview tab: a guided, qualitative elicitation (ADR-017). The AI asks one
@@ -50,6 +80,9 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [switchSuggestion, setSwitchSuggestion] = useState(null);
   const [completeDismissed, setCompleteDismissed] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewFocus, setReviewFocus] = useState({ mode: 'all', elementId: null, loopId: null });
+  const [elementSearch, setElementSearch] = useState('');
+  const [lastTurnIds, setLastTurnIds] = useState([]);
   // Mobile-only bottom sheet: the conversation gets the full panel height
   // and the draft opens on demand from the compact header.
   const [mobileDraftOpen, setMobileDraftOpen] = useState(false);
@@ -115,9 +148,11 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       const { state: newExtractedState, deltaSize } = mergeExtractedStateDelta(extractedState, parsed.extractedDelta || {});
       const newRecentDeltaSizes = userMsg ? [...recentDeltaSizes, deltaSize].slice(-10) : recentDeltaSizes;
       const finalTranscript = [...newTranscript, assistantTurnMessage(parsed)];
+      const addedIds = collectDeltaIds(parsed.extractedDelta || {});
       setTranscript(finalTranscript);
       setExtractedState(newExtractedState);
       setRecentDeltaSizes(newRecentDeltaSizes);
+      if (addedIds.length) setLastTurnIds(addedIds);
 
       await updateInterviewSession(currentSessionId, {
         transcript: finalTranscript,
@@ -177,7 +212,16 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     setSwitchSuggestion(null);
     setCompleteDismissed(false);
     setReviewOpen(false);
+    setReviewFocus({ mode: 'all', elementId: null, loopId: null });
+    setElementSearch('');
+    setLastTurnIds([]);
     setMobileDraftOpen(false);
+  }
+
+  function openReview() {
+    setReviewFocus(defaultReviewFocus(extractedState, lastTurnIds));
+    setElementSearch('');
+    setReviewOpen(true);
   }
 
   function formaliseFromReview() {
@@ -216,25 +260,18 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const smallBtn = { padding: '4px 10px', fontSize: t.fontSize.sm, borderRadius: t.radius.sm, border: `1px solid ${d.border}`, background: 'none', color: d.textMuted, cursor: 'pointer' };
   const linkBtn = { background: 'none', border: 'none', padding: 0, color: d.accent, cursor: 'pointer', fontSize: 'inherit', textDecoration: 'underline' };
 
-  const section = (title, items, fmt, withDescription = false) => items.length > 0 && (
-    <div style={{ marginBottom: t.space.md }}>
-      <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>{`${title} (${items.length})`}</strong>
-      <ul style={{ margin: '4px 0', paddingLeft: '20px', fontSize: t.fontSize.sm, color: d.text }}>
-        {items.map((item, i) => {
-          const description = typeof item?.description === 'string' ? item.description.trim() : '';
-          return (
-            <li key={item?.id || i}>
-              {fmt(item)}
-              {basisTag(item, d)}
-              {withDescription && description && (
-                <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2 }}>{description}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+  const largeDraft = isLargeDraft(extractedState);
+  const fullDraftAllowed = canShowFullDraft(extractedState);
+  const focusResult = useMemo(
+    () => focusedDraftState(extractedState, { ...reviewFocus, recentIds: lastTurnIds }),
+    [extractedState, reviewFocus, lastTurnIds]
   );
+  const previewState = focusResult.state;
+  const recentElementIds = lastTurnIds.filter(id => elements.some(element => element.id === id));
+  const normalizedSearch = elementSearch.trim().toLowerCase();
+  const focusableElements = normalizedSearch
+    ? elements.filter(element => element.name.toLowerCase().includes(normalizedSearch))
+    : elements;
 
   // Keep the newest turn in view on phones (new message, Thinking, or a
   // completion/suggestion card). Desktop keeps its existing scrolling.
@@ -266,21 +303,52 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [reviewOpen]);
 
-  const loopsBlock = loops.length > 0 && (
-    <div style={{ marginBottom: t.space.md }}>
-      <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>{`Loops (${loops.length})`}</strong>
-      <ul style={{ margin: '4px 0', paddingLeft: '20px', fontSize: t.fontSize.sm, color: d.text }}>
-        {loops.map(loop => (
-          <li key={loop.id} style={{ marginBottom: 4 }}>
-            <strong>{loop.id}</strong> — {loop.chain}
-            <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>
-              {` · ${loop.kindLabel}${loop.inferredCount ? ` · ${loop.inferredCount} inferred link${loop.inferredCount === 1 ? '' : 's'}` : ''}${loop.unknownSign ? ' · sign unresolved' : ''}`}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+  const renderLoopItem = (loop, interactive = false) => (
+    <span>
+      <strong>{loop.id}</strong> — {loop.chain}
+      <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>
+        {` · ${loop.kindLabel}${loop.inferredCount ? ` · ${loop.inferredCount} inferred link${loop.inferredCount === 1 ? '' : 's'}` : ''}${loop.unknownSign ? ' · sign unresolved' : ''}`}
+      </span>
+      {interactive && (
+        <button type="button" onClick={() => setReviewFocus({ mode: 'loop', elementId: null, loopId: loop.id })}
+          style={{ ...linkBtn, fontSize: t.fontSize.xs, marginLeft: 8 }}>Focus</button>
+      )}
+    </span>
   );
+
+  const loopsSection = ({ interactive = false, limit = 8 } = {}) => (
+    <BoundedList title="Loops" items={loops} limit={limit} renderItem={loop => renderLoopItem(loop, interactive)} />
+  );
+
+  const renderElement = (el, interactive = false) => (
+    <>
+      <strong>{el.name}</strong>
+      <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.roleLabel}`}</span>
+      {el.basis && <span style={{ color: el.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.basis}`}</span>}
+      {interactive && (
+        <>
+          {' '}
+          <button type="button" onClick={() => setReviewFocus({ mode: 'element', elementId: el.id, loopId: null })}
+            style={{ ...linkBtn, fontSize: t.fontSize.xs }}>Focus</button>
+        </>
+      )}
+      {el.description && <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2 }}>{el.description}</div>}
+    </>
+  );
+
+  const renderLink = link => (
+    <>
+      {`${nameOf(link.fromId)} → ${nameOf(link.toId)} (${polaritySign(link.polarity)})`}
+      {basisTag(link, d)}
+      {link.delay && link.delay !== 'none' && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${link.delay} delay`}</span>}
+      {linkBacking(link, extractedState.backingLinks) !== 'unbacked' && (
+        <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${linkBacking(link, extractedState.backingLinks)}`}</span>
+      )}
+    </>
+  );
+
+  const renderReferenceMode = r => `${r.description || r.trendSketch || r.id}${r.variableId ? ` (${nameOf(r.variableId)})` : ''}`;
+  const renderAssumption = a => a.name || assumptionNameFromText(a.text, 'Assumption');
 
   const draftPanel = (
     <>
@@ -300,50 +368,20 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           <div style={{ color: d.textMuted, fontSize: t.fontSize.sm, marginTop: 2, lineHeight: 1.5 }}>{dynamicHypothesis}</div>
         </div>
       )}
-      {elements.length > 0 && (
-        <div style={{ marginBottom: t.space.md }}>
-          <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>{`What we've captured (${elements.length})`}</strong>
-          <ul style={{ margin: '4px 0', paddingLeft: '20px', fontSize: t.fontSize.sm, color: d.text }}>
-            {elements.map(el => (
-              <li key={el.id} style={{ marginBottom: 4 }}>
-                <strong>{el.name}</strong>
-                <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.roleLabel}`}</span>
-                {el.basis && <span style={{ color: el.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.basis}`}</span>}
-                {el.description && <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2 }}>{el.description}</div>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {causalLinks.length > 0 && (
-        <div style={{ marginBottom: t.space.md }}>
-          <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>{`Causal links (${causalLinks.length})`}</strong>
-          <ul style={{ margin: '4px 0', paddingLeft: '20px', fontSize: t.fontSize.sm, color: d.text }}>
-            {causalLinks.map(link => (
-              <li key={link.id} style={{ marginBottom: 2 }}>
-                {`${nameOf(link.fromId)} → ${nameOf(link.toId)} (${polaritySign(link.polarity)})`}
-                {basisTag(link, d)}
-                {link.delay && link.delay !== 'none' && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${link.delay} delay`}</span>}
-                {linkBacking(link, extractedState.backingLinks) !== 'unbacked' && (
-                  <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${linkBacking(link, extractedState.backingLinks)}`}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {loopsBlock}
-      {referenceModes.length > 0 && section('Reference modes', referenceModes, r => `${r.description || r.trendSketch || r.id}${r.variableId ? ` (${nameOf(r.variableId)})` : ''}`)}
-      {goals.length > 0 && section('Goals', goals, g => g.label)}
-      {assumptions.length > 0 && section('Assumptions', assumptions, a => a.name || assumptionNameFromText(a.text, 'Assumption'))}
-      {evidence.length > 0 && section('Evidence', evidence, e => e.name || e.description || e.id)}
-      {openQuestions.length > 0 && section('Open questions', openQuestions, q => q.text)}
+      <BoundedList title="What we've captured" items={elements} limit={8} renderItem={el => renderElement(el)} />
+      <BoundedList title="Causal links" items={causalLinks} limit={8} renderItem={renderLink} />
+      {loopsSection({ limit: 8 })}
+      <BoundedList title="Reference modes" items={referenceModes} limit={6} renderItem={renderReferenceMode} />
+      <BoundedList title="Goals" items={goals} limit={6} renderItem={g => g.label} />
+      <BoundedList title="Assumptions" items={assumptions} limit={6} renderItem={renderAssumption} />
+      <BoundedList title="Evidence" items={evidence} limit={6} renderItem={e => e.name || e.description || e.id} />
+      <BoundedList title="Open questions" items={openQuestions} limit={6} renderItem={q => q.text} />
       {draftItemCount === 0 && (
         <p style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>The picture you describe will build up here as the interview goes.</p>
       )}
 
       <div style={{ marginTop: t.space.lg, display: 'flex', flexDirection: 'column', gap: t.space.xs, alignItems: 'flex-start' }}>
-        <button type="button" onClick={() => setReviewOpen(true)} disabled={turnLoading || draftItemCount === 0}
+        <button type="button" onClick={openReview} disabled={turnLoading || draftItemCount === 0}
           style={{ padding: '8px 16px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: draftItemCount === 0 ? 'default' : 'pointer', fontWeight: t.fontWeight.semibold, opacity: draftItemCount === 0 ? 0.6 : 1 }}>
           Review structure &amp; formalise →
         </button>
@@ -363,16 +401,38 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         background: d.overlay || 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: isMobile ? 8 : 20,
       }}
     >
-      <div style={{ background: d.surface, borderRadius: t.radius.lg || t.radius.md, border: `1px solid ${d.border}`, width: 'min(980px, 100%)', maxHeight: '94vh', overflowY: 'auto', padding: isMobile ? 14 : 20, boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: t.space.sm, marginBottom: t.space.md }}>
+      <div style={{
+        background: d.surface, borderRadius: t.radius.lg || t.radius.md, border: `1px solid ${d.border}`,
+        width: 'min(1400px, 100%)', height: isMobile ? undefined : 'min(90vh, 880px)', maxHeight: '94vh',
+        display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: isMobile ? 14 : 20, boxSizing: 'border-box',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: t.space.sm, marginBottom: t.space.md, flexShrink: 0 }}>
           <strong style={{ fontSize: t.fontSize.base, color: d.text }}>Review the structure</strong>
           <button type="button" onClick={() => setReviewOpen(false)} style={{ ...smallBtn, marginLeft: 'auto' }}>Back to interview</button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1.4fr) minmax(220px, 1fr)', gap: t.space.lg, alignItems: 'start' }}>
-          <div>
-            <DraftMapPreview state={extractedState} height={isMobile ? 250 : 360} />
+        <div style={{
+          flex: 1, minHeight: 0, display: isMobile ? 'block' : 'grid',
+          gridTemplateColumns: isMobile ? undefined : 'minmax(0, 1fr) 360px', gap: t.space.lg,
+          overflowY: isMobile ? 'auto' : 'hidden',
+        }}>
+          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: isMobile ? undefined : 0 }}>
+            {largeDraft && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.xs, marginBottom: t.space.xs, flexShrink: 0 }}>
+                <span style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>{`Viewing: ${focusResult.label}`}</span>
+                {recentElementIds.length > 0 && (
+                  <button type="button" onClick={() => setReviewFocus({ mode: 'recent', elementId: null, loopId: null })} style={smallBtn}>Last added</button>
+                )}
+                {fullDraftAllowed && (
+                  <button type="button" onClick={() => setReviewFocus({ mode: 'all', elementId: null, loopId: null })} style={smallBtn}>Whole draft</button>
+                )}
+                {!fullDraftAllowed && <span style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>{`${elements.length} elements — too large for one readable map`}</span>}
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', flex: isMobile ? undefined : 1, minWidth: 0, minHeight: isMobile ? 280 : 0, height: isMobile ? 280 : undefined }}>
+              <DraftMapPreview state={previewState} height={isMobile ? 280 : '100%'} />
+            </div>
           </div>
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, overflowY: isMobile ? 'visible' : 'auto', paddingRight: isMobile ? 0 : 4, paddingTop: isMobile ? t.space.md : 0 }}>
             {hasBoundary && (
               <div style={{ marginBottom: t.space.sm, fontSize: t.fontSize.sm, color: d.text }}>
                 <strong>Boundary</strong>
@@ -397,13 +457,30 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                 Inferred, for you to verify: {inferredElements.length} element{inferredElements.length === 1 ? '' : 's'} and {inferredLinks.length} link{inferredLinks.length === 1 ? '' : 's'}.
               </div>
             )}
-            {loopsBlock}
-            {referenceModes.length > 0 && section('Reference modes', referenceModes, r => `${r.description || r.trendSketch || r.id}${r.variableId ? ` (${nameOf(r.variableId)})` : ''}`)}
-            {assumptions.length > 0 && section('Assumptions', assumptions, a => a.name || assumptionNameFromText(a.text, 'Assumption'))}
-            {openQuestions.length > 0 && section('Open questions', openQuestions, q => q.text)}
+            {largeDraft && (
+              <div style={{ marginBottom: t.space.md }}>
+                <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>Focus on an element</strong>
+                <input
+                  type="search" aria-label="Find an element" placeholder="Find an element…"
+                  value={elementSearch} onChange={e => setElementSearch(e.target.value)}
+                  style={{ width: '100%', margin: '6px 0', padding: '5px 8px', background: d.inputBg, color: d.text, border: `1px solid ${d.border}`, borderRadius: t.radius.sm, fontSize: t.fontSize.sm, boxSizing: 'border-box' }}
+                />
+                <BoundedList title="Elements" items={focusableElements} limit={6} renderItem={el => (
+                  <button type="button" onClick={() => setReviewFocus({ mode: 'element', elementId: el.id, loopId: null })}
+                    style={{ ...linkBtn, textAlign: 'left' }}>
+                    {el.name}
+                    <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{el.role === 'outside' ? ' · Outside input' : ` · ${el.roleLabel}`}</span>
+                  </button>
+                )} />
+              </div>
+            )}
+            {loopsSection({ interactive: true, limit: 8 })}
+            <BoundedList title="Reference modes" items={referenceModes} limit={6} renderItem={renderReferenceMode} />
+            <BoundedList title="Assumptions" items={assumptions} limit={6} renderItem={renderAssumption} />
+            <BoundedList title="Open questions" items={openQuestions} limit={6} renderItem={q => q.text} />
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: t.space.sm, marginTop: t.space.md, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: t.space.sm, marginTop: t.space.md, flexWrap: 'wrap', flexShrink: 0 }}>
           <button type="button" onClick={() => setReviewOpen(false)} style={smallBtn}>Back</button>
           <button type="button" onClick={formaliseFromReview} disabled={!onHandoffToDescribe || draftItemCount === 0}
             style={{ padding: '8px 16px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: !onHandoffToDescribe ? 'default' : 'pointer', fontWeight: t.fontWeight.semibold, opacity: !onHandoffToDescribe ? 0.6 : 1 }}>
@@ -523,7 +600,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             <div data-testid="looks-complete" style={{ marginTop: t.space.sm, padding: t.space.sm, borderRadius: t.radius.md, border: `1px solid ${d.success}`, background: d.success + '12', fontSize: t.fontSize.sm, color: d.text }}>
               Looks complete - the last few answers didn&apos;t add anything new. Review the structure and formalise it into a model?
               <div style={{ display: 'flex', gap: t.space.sm, marginTop: t.space.xs }}>
-                <button type="button" onClick={() => setReviewOpen(true)} style={{ ...smallBtn, borderColor: d.success, color: d.success }}>Review structure</button>
+                <button type="button" onClick={openReview} style={{ ...smallBtn, borderColor: d.success, color: d.success }}>Review structure</button>
                 <button type="button" onClick={() => setCompleteDismissed(true)} style={smallBtn}>Keep going</button>
               </div>
             </div>

@@ -205,6 +205,83 @@ describe('InterviewDesigner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Describe' }));
     expect(onSwitchMode).toHaveBeenCalledWith('ai');
   });
+
+  test('the review map draws the model boundary and places outside inputs outside it', async () => {
+    callLLM.mockResolvedValueOnce(turn()).mockResolvedValueOnce(turn({
+      question: 'Anything else?',
+      extractedDelta: {
+        boundary: {
+          inside: 'The training plan and performance.',
+          outside: 'Race date and natural fitness are given from outside.',
+          leftOut: 'Diet, sleep and weather are left out.',
+        },
+        variables: [
+          { id: 'ins', name: 'Training plan', role: 'factor', description: 'Planned workload.', basis: 'stated' },
+          { id: 'out', name: 'Race date', role: 'outside', description: 'The calendar date of the race.', basis: 'stated' },
+        ],
+        causalLinks: [{ id: 'l1', fromId: 'out', toId: 'ins', polarity: '+', basis: 'stated' }],
+      },
+    }));
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'race date sets the training plan' } });
+    fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: /Review structure & formalise/ }));
+
+    expect(screen.getByTestId('draft-boundary')).toBeTruthy();
+    expect(screen.getByText('Inside the model')).toBeTruthy();
+    expect(screen.getByText('Outside inputs')).toBeTruthy();
+    expect(screen.getByTestId('draft-node-out').getAttribute('data-role')).toBe('outside');
+    expect(screen.getByTestId('draft-node-ins').getAttribute('data-role')).toBe('factor');
+    expect(screen.getByText('Left out (not modelled): Diet, sleep and weather are left out.')).toBeTruthy();
+  });
+
+  test('a large draft caps the pane and opens review in a focus view with searchable elements', async () => {
+    const elements = Array.from({ length: 17 }, (_, i) => ({
+      id: `v${i}`, name: `Element ${i}`, role: 'factor', description: `Description ${i}`,
+    }));
+    callLLM
+      .mockResolvedValueOnce(turn())
+      .mockResolvedValueOnce(turn({ question: 'And more?', extractedDelta: { variables: elements, boundary: { outside: 'External pressure' } } }))
+      .mockResolvedValueOnce(turn({
+        question: 'Anything else?',
+        extractedDelta: {
+          variables: [{ id: 'v_new', name: 'New element', role: 'factor', description: 'Just added.' }],
+          causalLinks: [{ id: 'l_new', fromId: 'v_new', toId: 'v0', polarity: '+', basis: 'inferred' }],
+        },
+      }));
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    for (const answer of ['first batch', 'new element']) {
+      fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: answer } });
+      fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+      await waitFor(() => expect(screen.getByLabelText('Your answer').disabled).toBe(false));
+    }
+
+    expect(await screen.findByText("What we've captured (18)")).toBeTruthy();
+    expect(screen.getByText('Description 0')).toBeTruthy();
+    expect(screen.queryByText('Description 8')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 8 more' }));
+    expect(screen.getByText('Description 8')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Review structure & formalise/ }));
+    expect(screen.getByText('Viewing: Last added')).toBeTruthy();
+    expect(screen.getByTestId('draft-node-v_new')).toBeTruthy();
+    expect(screen.queryByTestId('draft-node-v1')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Whole draft' })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Find an element'), { target: { value: 'Element 12' } });
+    fireEvent.click(screen.getByRole('button', { name: /Element 12/ }));
+    expect(screen.getByText('Viewing: Focused on Element 12')).toBeTruthy();
+    expect(screen.getByTestId('draft-node-v12')).toBeTruthy();
+    expect(screen.queryByTestId('draft-node-v0')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Whole draft' }));
+    expect(screen.getByText('Viewing: Whole draft')).toBeTruthy();
+    expect(screen.getByTestId('draft-node-v1')).toBeTruthy();
+  });
 });
 
 describe('InterviewDesigner - mobile layout', () => {

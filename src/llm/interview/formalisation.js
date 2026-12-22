@@ -89,7 +89,8 @@ export function draftLoops(state, { limit = 12 } = {}) {
   const loops = [];
   const seen = new Set();
   const counters = { reinforcing: 0, balancing: 0, unknown: 0 };
-  const make = (nodeIds, edges) => {
+  const make = (pathNodeIds, edges) => {
+    const nodeIds = [...pathNodeIds];
     const key = `${nodeIds.join('>')}|${edges.map(e => e.link?.id || `${e.link?.fromId}->${e.link?.toId}`).join(',')}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -149,18 +150,30 @@ export function draftLoops(state, { limit = 12 } = {}) {
 // Shape sent to Describe for formalisation. Keeps ids, names, descriptions,
 // role hints, causal links, boundary/hypothesis and provenance so Describe can
 // build the formal model without inventing or losing the interview's picture.
-export function draftSnapshot(state) {
-  const elements = draftElementList(state).map(e => ({
+export function draftSnapshot(state, {
+  maxElements = 150,
+  maxLinks = 300,
+  maxLoops = 20,
+  maxRecords = 40,
+  descriptionLimit = 240,
+} = {}) {
+  const clip = (value, length) => {
+    const s = String(value ?? '').replace(/\s+/g, ' ').trim();
+    return s.length > length ? `${s.slice(0, length - 1)}…` : s;
+  };
+  const allElements = draftElementList(state);
+  const elements = allElements.slice(0, maxElements).map(e => ({
     id: e.id,
     name: e.name,
-    description: e.description,
+    description: clip(e.description, descriptionLimit),
     role: e.role,
     ...(e.units ? { units: e.units } : {}),
     ...(e.value !== undefined && e.value !== null && e.value !== '' ? { value: e.value } : {}),
     ...(e.basis ? { basis: e.basis } : {}),
   }));
-  const names = new Map(elements.map(e => [e.id, e.name]));
-  const causalLinks = (state?.causalLinks || []).filter(l => l?.id).map(l => ({
+  const names = new Map(allElements.map(e => [e.id, e.name]));
+  const allLinks = (state?.causalLinks || []).filter(l => l?.id);
+  const causalLinks = allLinks.slice(0, maxLinks).map(l => ({
     id: l.id,
     fromId: l.fromId,
     toId: l.toId,
@@ -171,12 +184,39 @@ export function draftSnapshot(state) {
     ...(typeof l.confidence === 'number' ? { confidence: l.confidence } : {}),
     ...(l.basis ? { basis: l.basis } : {}),
   }));
-  const loops = draftLoops(state).map(l => ({
+  const allLoops = draftLoops(state);
+  const loops = allLoops.slice(0, maxLoops).map(l => ({
     id: l.id,
     kind: l.kind,
     chain: l.chain,
     inferredLinks: l.inferredCount,
   }));
+  const slice = (items, cap) => (Array.isArray(items) ? items.slice(0, cap) : []);
+  const referenceModes = slice(state?.referenceModes, maxRecords).map(r => ({
+    ...r,
+    description: clip(r.description, descriptionLimit),
+    trendSketch: clip(r.trendSketch, 160),
+  }));
+  const goals = slice(state?.goals, maxRecords);
+  const evidence = slice(state?.evidence, maxRecords).map(e => ({
+    ...e,
+    description: clip(e.description, descriptionLimit),
+    source: clip(e.source, 160),
+  }));
+  const assumptions = slice(state?.assumptions, maxRecords).map(a => ({ ...a, text: clip(a.text, descriptionLimit) }));
+  const backingLinks = slice(state?.backingLinks, maxRecords * 3);
+  const openQuestions = slice(state?.openQuestions, maxRecords).map(q => ({ ...q, text: clip(q.text, descriptionLimit) }));
+  const omitted = {};
+  const note = (key, all, kept) => { if (all.length > kept.length) omitted[key] = all.length - kept.length; };
+  note('elements', allElements, elements);
+  note('causalLinks', allLinks, causalLinks);
+  note('loops', allLoops, loops);
+  note('referenceModes', state?.referenceModes || [], referenceModes);
+  note('goals', state?.goals || [], goals);
+  note('evidence', state?.evidence || [], evidence);
+  note('assumptions', state?.assumptions || [], assumptions);
+  note('backingLinks', state?.backingLinks || [], backingLinks);
+  note('openQuestions', state?.openQuestions || [], openQuestions);
   return {
     boundary: {
       inside: state?.boundary?.inside || '',
@@ -187,12 +227,13 @@ export function draftSnapshot(state) {
     elements,
     causalLinks,
     loops,
-    referenceModes: state?.referenceModes || [],
-    goals: state?.goals || [],
-    evidence: state?.evidence || [],
-    assumptions: state?.assumptions || [],
-    backingLinks: state?.backingLinks || [],
-    openQuestions: state?.openQuestions || [],
+    referenceModes,
+    goals,
+    evidence,
+    assumptions,
+    backingLinks,
+    openQuestions,
+    ...(Object.keys(omitted).length ? { omitted } : {}),
   };
 }
 
