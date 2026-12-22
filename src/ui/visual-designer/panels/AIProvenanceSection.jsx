@@ -48,23 +48,25 @@ export default function AIProvenanceSection({ model, onExplore, onOpenCausalLink
             {`${reviewItems.length} to review`}
           </div>
           {reviewItems.slice(0, SHOW_LIMIT).map(item => (
-            <div key={`${item.collection}:${item.id}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '4px 0', borderTop: `1px solid ${d.border}` }}>
-              <button type="button" style={rowName} onClick={() => onExplore?.(item.id, item.elementKind)}>
-                {item.name}
-              </button>
-              <span style={{ ...muted, fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                {item.kind === 'causalLink' ? 'causal link' : item.elementKind}
-              </span>
-              <ProvenanceChip entry={item.entry} review />
+            <div key={`${item.collection}:${item.id}`} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '4px 0', borderTop: `1px solid ${d.border}` }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                <button type="button" style={rowName} onClick={() => onExplore?.(item.id, item.elementKind)}>
+                  {item.name}
+                </button>
+                <span style={{ ...muted, fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  {item.kind === 'causalLink' ? 'causal link' : item.elementKind}
+                </span>
+                <ProvenanceChip entry={item.entry} review />
+              </div>
               {onMarkReviewed && (
                 <button
                   type="button"
                   aria-label={`Mark ${item.name} reviewed`}
                   onClick={() => onMarkReviewed(item)}
                   style={{
-                    marginLeft: 'auto', padding: '3px 8px', border: `1px solid ${d.border}`,
+                    flexShrink: 0, padding: '3px 8px', border: `1px solid ${d.border}`,
                     borderRadius: t.radius.sm, background: 'none', color: d.accent,
-                    cursor: 'pointer', fontSize: t.fontSize.xs,
+                    cursor: 'pointer', fontSize: t.fontSize.xs, whiteSpace: 'nowrap',
                   }}
                 >Mark reviewed</button>
               )}
