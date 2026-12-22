@@ -271,6 +271,13 @@ describe('FormsEditor evidence and assumption cards', () => {
 });
 
 describe('FormsEditor evidence and assumption text', () => {
+  test('an older unnamed assumption falls back to a readable name from its text, not its id', () => {
+    render(<Live initial={{ ...baseModel(), assumptions: [{ id: 'as_legacy_1', name: '', text: 'Population of 100,000 assumed', contested: false, confidence: 0.5 }] }} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Assumptions' }));
+    expect(screen.getByText('Population of 100,000')).toBeTruthy();
+    expect(screen.queryByText('as_legacy_1')).toBeNull();
+  });
+
   test('is a multi-line box, like a description', () => {
     render(<Live initial={{ ...baseModel(), evidence: [{ id: 'e1', name: 'A study name', type: 'literature', description: 'A study' }], assumptions: [{ id: 'as1', name: 'Linear assumption', text: 'Linear' }] }} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));

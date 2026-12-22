@@ -1,5 +1,5 @@
 {
-  "version": "0.8.107",
-  "notes": "Loop path naming resolves a flow pipe and drawn causal link between the same pair to the drawn link instead of calling the step ambiguous. AI provenance review is simpler: mark items reviewed in place in the Model panel and Causal Links, filter by Needs review, and open a review queue from the header without leaving the current page.",
-  "serverSha256": "09c590e276712d9f4c2f935cf89de9e828106eff44e04e9601d325bc5ab3833b"
+  "version": "0.8.108",
+  "notes": "Assumption and evidence records now carry readable names: Describe derives assumption names from parameter guesses, Interview and the prompt pack ask for short readable names, and MCP add_assumption/add_evidence derive a fallback name from text when none is supplied.",
+  "serverSha256": "4ca9269bc05a3a828acf846d677380916a7964cf4a07efd9c055ae3290f9b3f7"
 }

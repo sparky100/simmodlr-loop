@@ -93,7 +93,7 @@ export function buildEquationPatchPrompt(model, { transcriptLines = [], errors =
     {"name": "<constant>", "value": 0, "units": "...", "min": 0, "max": 0}
   ],
   "newConstants": [{"name": "snake_case_name", "value": 0, "units": "...", "description": "one short sentence saying what it IS", "min": 0, "max": 0}],
-  "parameterGuesses": ["short sentence for each value, unit or equation form you had to choose yourself"],
+  "parameterGuesses": ["short readable phrase for each value, unit or equation form you had to choose yourself; this is also its assumption name"],
   "structureProblems": ["short sentence, or leave empty"]
 }
 Entries in "equations" must name an element from TO FILL IN. Put only what you took from the person's words, an assumption or the notes outside "parameterGuesses".`,

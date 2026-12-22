@@ -225,11 +225,28 @@ describe('Phase 4.4: all Interview strategies to Describe, validate and run', ()
 });
 
 describe('guessesToAssumptions', () => {
-  test('turns each non-empty guess into an uncontested assumption with its own id', () => {
-    const out = guessesToAssumptions(['birth rate 10%', ' ', 'units are people']);
-    expect(out.map(a => a.text)).toEqual(['birth rate 10%', 'units are people']);
-    expect(new Set(out.map(a => a.id)).size).toBe(2);
-    expect(out[0]).toMatchObject({ contested: false, confidence: 0.5 });
+  test('turns each non-empty guess into an uncontested assumption with its own id and meaningful name', () => {
+    const out = guessesToAssumptions([
+      'birth rate 10%',
+      ' ',
+      'units are people',
+      'Population of 100,000 assumed',
+      'Contact rate: 0.5 per day assumed',
+    ]);
+    expect(out.map(a => a.text)).toEqual([
+      'birth rate 10%', 'units are people', 'Population of 100,000 assumed', 'Contact rate: 0.5 per day assumed',
+    ]);
+    expect(new Set(out.map(a => a.id)).size).toBe(4);
+    expect(out[0]).toMatchObject({ name: 'Birth rate 10%', contested: false, confidence: 0.5 });
+    expect(out[1].name).toBe('Units are people');
+    expect(out[2].name).toBe('Population of 100,000');
+    expect(out[3].name).toBe('Contact rate');
+    expect(out.every(a => a.name && !a.name.startsWith('as_'))).toBe(true);
+  });
+
+  test('keeps duplicate guess names distinguishable', () => {
+    const out = guessesToAssumptions(['Contact rate 0.5', 'Contact rate 0.5']);
+    expect(out.map(a => a.name)).toEqual(['Contact rate 0.5', 'Contact rate 0.5 (2)']);
   });
 });
 

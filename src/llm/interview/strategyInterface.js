@@ -15,8 +15,10 @@
 // element (stock/flow/variable/causal_link/reference_mode/feedback_loop),
 // rather than embedding evidenceIds/assumptionIds on each target type. One
 // record can back multiple targets via multiple backing-link rows. (Named
-// "backingLinks" rather than "annotations" — that name is already taken by
+// "backingLinks" rather than "annotations" - that name is already taken by
 // the unrelated sticky-note canvas feature, model.annotations.)
+
+import { assumptionNameFromText } from '../../engine/recordName.js';
 
 /**
  * @typedef {Object} ExtractedState
@@ -28,8 +30,8 @@
  * @property {Array<{id: string, fromId: string, toId: string, polarity: '+'|'-'|'unknown', delay?: 'none'|'short'|'long', confidence?: number}>} causalLinks
  * @property {Array<{id: string, variableId: ?string, description: string, trendSketch: string}>} referenceModes
  * @property {Array<{id: string, label: string, variableId: ?string, metric: string, operator: string, target: number}>} goals
- * @property {Array<{id: string, type: 'data'|'literature'|'expert_judgment'|'anecdote', description: string, source: string, strength: number, dateCaptured: string, lastVerified?: string}>} evidence
- * @property {Array<{id: string, text: string, contested: boolean, confidence: number}>} assumptions
+ * @property {Array<{id: string, name?: string, type: 'data'|'literature'|'expert_judgment'|'anecdote', description: string, source: string, strength: number, dateCaptured: string, lastVerified?: string}>} evidence
+ * @property {Array<{id: string, name?: string, text: string, contested: boolean, confidence: number}>} assumptions
  * @property {Array<{id: string, recordType: 'evidence'|'assumption', recordId: string, targetType: string, targetId: string}>} backingLinks
  * @property {Array<{id: string, text: string}>} openQuestions
  */
@@ -295,13 +297,18 @@ export function defaultExtractModel(sessionState) {
     .filter(v => v.type === 'exogenous')
     .map(v => withBasis({ id: v.id, name: v.name, units: v.units || '', value: v.value ?? 0, description: text(v.description), ...(v.value === undefined || v.value === null || v.value === '' ? { placeholder: true } : {}) }, v));
 
+  const assumptions = (s.assumptions || []).map(a => ({
+    ...a,
+    name: (typeof a.name === 'string' && a.name.trim()) || assumptionNameFromText(a.text, 'Assumption'),
+  }));
+
   return {
     stocks, flows, auxiliaries, constants,
     causalLinks: s.causalLinks || [],
     referenceModes: s.referenceModes || [],
     goals: s.goals || [],
     evidence: s.evidence || [],
-    assumptions: s.assumptions || [],
+    assumptions,
     backingLinks: s.backingLinks || [],
     openQuestions: s.openQuestions || [],
   };

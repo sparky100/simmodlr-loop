@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "loop-mcp",
   "display_name": "Loop (simmodlr)",
-  "version": "0.8.107",
+  "version": "0.8.108",
   "description": "Build, check, run and fit Loop system dynamics models with your AI assistant, on your own computer.",
   "long_description": "Lets your assistant read Loop's model format, validate models with Loop's own validator, run them with Loop's simulation engine, explain which feedback loop drives the behaviour and when, try other parameter values, compare scenarios (including ones saved in Loop) and test sensitivity, compare a model with its data and calibrate uncertain constants to it, and save models as files you open in Loop with Model Library → + New Model → Import JSON. Everything runs on your computer; models are plain JSON files in one folder.",
   "author": {

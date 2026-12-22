@@ -135,6 +135,17 @@ describe('buildPromptPackText (external LLM round-trip)', () => {
     expect(p).toContain('rather than repeating an element description');
   });
 
+  test('assumptions are required to have meaningful names in both Describe and the prompt pack', () => {
+    const describe = buildAIDesignerPrompt('Model a bathtub', {}, []);
+    const pack = buildPromptPackText();
+    for (const p of [describe, pack]) {
+      expect(p).toContain('Each guess is saved as a named assumption');
+      expect(p).toContain('short, readable phrase that works as its name');
+    }
+    expect(pack).toContain('Give every evidence and assumption record a short, readable name');
+    expect(pack).toContain('Never leave "name" blank');
+  });
+
   test('Overview notes and scenario collections are explicitly optional', () => {
     const p = buildPromptPackText();
     expect(p).toContain('notes?: string (Markdown for Overview)');

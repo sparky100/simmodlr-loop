@@ -4,6 +4,7 @@
 // preservedFields.js).
 
 import { consumeLoopNameChanges, rebaseLoopNames } from '../../engine/loopPaths.js';
+import { assumptionNameFromText } from '../../engine/recordName.js';
 import { buildModel } from '../../engine/index.js';
 import { NODE_LABELS } from '../../shared/nodeLabels.js';
 import { fixEquationNames } from './equationNames.js';
@@ -185,9 +186,16 @@ function freshId(prefix) {
 // model assumption records, so they show up in Evidence & Assumptions
 // instead of only living in the chat.
 export function guessesToAssumptions(guesses) {
+  const used = new Map();
   return (Array.isArray(guesses) ? guesses : [])
     .filter(g => typeof g === 'string' && g.trim())
-    .map(text => ({ id: freshId('as'), text: text.trim(), contested: false, confidence: 0.5 }));
+    .map((text, i) => {
+      const base = assumptionNameFromText(text, `Assumption ${i + 1}`);
+      const count = (used.get(base) || 0) + 1;
+      used.set(base, count);
+      const name = count === 1 ? base : `${base} (${count})`;
+      return { id: freshId('as'), name, text: text.trim(), contested: false, confidence: 0.5 };
+    });
 }
 
 // ── Quick test run ──────────────────────────────────────────────────────────

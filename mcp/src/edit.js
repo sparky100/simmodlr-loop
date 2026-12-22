@@ -24,6 +24,7 @@ import { backfillDataBackingLinks } from '../../src/engine/dataBacking.js';
 import { withOutputGroups } from '../../src/engine/outputGroups.js';
 import { applyLoopNameChanges, LoopNameError } from '../../src/engine/loopPaths.js';
 import { PROVENANCE_BASES, changedTargetKeys } from '../../src/engine/provenance.js';
+import { assumptionNameFromText, recordNameFromText } from '../../src/engine/recordName.js';
 
 export class EditError extends Error {}
 
@@ -349,7 +350,7 @@ const OPS = {
     if (!types.includes(type)) throw new EditError(`Evidence type must be one of ${types.join(', ')}.`);
     const record = {
       id: newId(m, op.id || description.slice(0, 30), op.id ? '' : 'ev_'),
-      name: op.name === undefined ? '' : String(op.name),
+      name: String(op.name ?? '').trim() || recordNameFromText(description, 'Evidence'),
       type,
       description,
       source: String(op.source ?? ''),
@@ -370,7 +371,7 @@ const OPS = {
     if (!text) throw new EditError('"add_assumption" needs `text`.');
     const record = {
       id: newId(m, op.id || text.slice(0, 30), op.id ? '' : 'as_'),
-      name: op.name === undefined ? '' : String(op.name),
+      name: String(op.name ?? '').trim() || assumptionNameFromText(text),
       text,
       contested: !!op.contested,
       confidence: op.confidence === undefined ? 0.5 : requireNumber(op.confidence, 'confidence'),

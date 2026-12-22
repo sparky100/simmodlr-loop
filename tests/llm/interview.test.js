@@ -330,6 +330,26 @@ describe('defaultExtractModel', () => {
     expect(model.constants[0].value).toBe(10000);
   });
 
+  test('Interview schema asks for readable assumption and evidence names', async () => {
+    const { STRATEGY_LIST } = await import('../../src/llm/interview/controller.js');
+    for (const s of STRATEGY_LIST) {
+      const p = s.buildTurnPrompt({ extractedState: {}, transcript: [] }, 'hello');
+      expect(p).toContain('"assumptions": [{"id": "...", "name": "...", "text": "...", "contested": false, "confidence": 0}]');
+      expect(p).toContain('"evidence": [{"id": "...", "name": "...", "type":');
+      expect(p).toContain('Give every evidence and assumption record a short, readable "name"');
+    }
+  });
+
+  test('defaultExtractModel gives an unnamed assumption a readable fallback name', () => {
+    const model = defaultExtractModel({
+      extractedState: {
+        stocks: [{ id: 's1', name: 'Population' }],
+        assumptions: [{ id: 'as1', text: 'Population of 100,000 assumed', contested: false, confidence: 0.5 }],
+      },
+    });
+    expect(model.assumptions[0].name).toBe('Population of 100,000');
+  });
+
   test('carries stocks, flows, causalLinks, referenceModes, evidence, assumptions, backingLinks, openQuestions through', () => {
     const sessionState = {
       extractedState: {
@@ -350,7 +370,7 @@ describe('defaultExtractModel', () => {
     expect(model.causalLinks).toEqual(sessionState.extractedState.causalLinks);
     expect(model.referenceModes).toEqual(sessionState.extractedState.referenceModes);
     expect(model.evidence).toEqual(sessionState.extractedState.evidence);
-    expect(model.assumptions).toEqual(sessionState.extractedState.assumptions);
+    expect(model.assumptions).toEqual(sessionState.extractedState.assumptions.map(a => ({ ...a, name: 'Demand is steady' })));
     expect(model.backingLinks).toEqual(sessionState.extractedState.backingLinks);
     expect(model.openQuestions).toEqual(sessionState.extractedState.openQuestions);
   });

@@ -84,11 +84,11 @@ export function applyUnitsPatch(source, rawPatch, { only = null } = {}) {
   // assumption rather than one per element.
   const added = result.applied.filter(a => a.fields.includes('units'))
     .map(a => `${a.name}: ${unitOf(result.model, a.name)}`);
-  const guesses = added.length ? [`Units added by the AI, to confirm — ${added.join('; ')}`] : [];
+  const guesses = added.length ? [`Units added by the AI: ${added.join('; ')}`] : [];
   // Flow units written "per time" are only checkable once the model has a
   // real time unit, and this pass cannot set one.
   if (added.length && !realTimeUnit(source) && result.applied.some(a => a.kind === 'flow' && a.fields.includes('units'))) {
-    guesses.push('The model has no real time unit, so flow units say "per time". Set one in Run settings and the per-time units checks will run.');
+    guesses.push('Time unit not set: The model has no real time unit, so flow units say "per time". Set one in Run settings and the per-time units checks will run.');
   }
   return { ...result, guesses };
 }
