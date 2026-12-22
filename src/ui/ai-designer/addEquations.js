@@ -169,7 +169,7 @@ export function buildAddEquationsPrompt(model, { intro = '', transcriptLines = [
   if (given.length) {
     parts.push(`ALREADY GIVEN — LEAVE UNCHANGED (${given.length}): ${listNames(given)}. These equations, starting amounts and values came from the person or were set earlier. Do not alter them; build the missing equations around them. If one of them looks wrong or impossible, say so in "parameterGuesses" instead of changing it.`);
   }
-  parts.push(`GUESSES: every value, unit or equation form you had to choose yourself (not stated by the person, in an assumption, or in the notes) must appear in "parameterGuesses" as one short sentence naming the element and the value, e.g. "birth_rate 0.03 per year". Anything you took from the person's words is not a guess; leave it out of that list.`);
+  parts.push(`GUESSES: every value, unit or equation form you had to choose yourself (not stated by the person, in an assumption, or in the notes) must appear in "parameterGuesses" as one short sentence naming the element and the value, e.g. "birth_rate 0.03 per year". Each guess is saved as a named assumption, so write a short, readable phrase that works as its name. Anything you took from the person's words is not a guess; leave it out of that list.`);
   const namesBlock = equationNamesBlock(model);
   if (namesBlock) parts.push(namesBlock);
   if (context) parts.push(context);

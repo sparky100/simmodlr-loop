@@ -13,6 +13,44 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Meaningful assumption names across Describe, Interview, MCP and the Prompt Pack
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+Assumptions created by Describe from its `parameterGuesses` list arrived with
+an empty `name`, so Evidence & Assumptions showed internal ids like
+`as_mxyuns81_1`. The MCP's `add_assumption` / `add_evidence` operations could
+store a name but did not ask for one or provide a fallback, and the Interview
+schema did not include `name` on evidence/assumption records.
+
+### What shipped
+- **`src/engine/recordName.js`** (new, pure): `recordNameFromText` and
+  `assumptionNameFromText` derive a readable name from record text (explicit
+  `Name: detail` prefixes, stripping trailing "assumed"/"to confirm", sentence
+  case, capping at 64 characters at a word boundary).
+- **Describe**: `guessesToAssumptions` now gives each accepted guess a readable
+  name and disambiguates duplicates with `(2)`, `(3)`; Describe, equation-patch,
+  add-equations and units prompts ask for name-friendly guess text.
+- **Interview**: evidence/assumption schemas and instructions request a short
+  readable `name`; `defaultExtractModel` fills a fallback name for older or
+  unnamed assumptions.
+- **MCP (0.8.108)**: `add_assumption` and `add_evidence` keep an explicit name
+  and otherwise derive one from the text/description; server tool
+  descriptions and the modelling skill ask for readable names.
+- **Prompt Pack / format docs**: prompt pack and model JSON guidance require a
+  short readable name for every evidence/assumption record.
+- **FormsEditor**: older unnamed assumptions display a readable derived name
+  instead of their internal id.
+
+### Verification
+New `tests/engine/recordName.test.js`; extended `describeHelpers`, `AIDesigner`,
+`FormsEditor.evidence`, `promptPack`, `interview` and `loopMcpEdit` tests.
+Engine 163 files / 2,872 passing (3 skipped by design); UI 305 files / 3,726
+passing; production build succeeds; MCP 0.8.108 repacked, `node mcp/check.mjs`
+current, MCP e2e 27/27.
+
+---
+
 ## Describe loop names fail gracefully; AI provenance review in place
 **Date:** December 2026 | **Status:** Complete
 

@@ -19,8 +19,9 @@ export function evidenceAssumptionInstructions() {
   return `EVIDENCE & ASSUMPTIONS — PROTOTYPE FIRST:
 - This is a modelling interview, not autonomous research. By default, help the person explore their ideas quickly. Do NOT search for sources, conduct research, demand proof, or interrupt each causal claim with "how do you know?". Never imply a fully evidenced model is required to continue.
 - Capture causal links, reference modes and plausible hypotheses even when they have no source. A missing backing link is allowed in exploratory models; do not create filler evidence or assumption records just to achieve coverage.
-- When the person spontaneously provides a verifiable source or explicitly asks for evidence capture, create an "evidence" record ({id, type: "data"|"literature"|"expert_judgment"|"anecdote", description, source, strength (0-1), dateCaptured: today's date if unstated}) and add a "backingLinks" entry: {id, recordType: "evidence", recordId: <the evidence id>, targetType: "causal_link"|"reference_mode", targetId: <the element's id>}. Never invent sources or claim to have checked an unverified citation.
-- When the person explicitly identifies a hypothesis or assumption worth tracking, you MAY record an "assumption" ({id, text, contested: false, confidence (0-1)}) and link it using recordType: "assumption". Do not catalogue every provisional idea by default.
+- When the person spontaneously provides a verifiable source or explicitly asks for evidence capture, create an "evidence" record ({id, name, type: "data"|"literature"|"expert_judgment"|"anecdote", description, source, strength (0-1), dateCaptured: today's date if unstated}) and add a "backingLinks" entry: {id, recordType: "evidence", recordId: <the evidence id>, targetType: "causal_link"|"reference_mode", targetId: <the element's id>}. Never invent sources or claim to have checked an unverified citation.
+- When the person explicitly identifies a hypothesis or assumption worth tracking, you MAY record an "assumption" ({id, name, text, contested: false, confidence (0-1)}) and link it using recordType: "assumption". Do not catalogue every provisional idea by default.
+- Give every evidence and assumption record a short, readable "name" (e.g. "Demand growth consensus", "WHO prevalence data") so health warnings and reports can refer to it by name rather than by its internal id. Never leave "name" blank.
 - If the person explicitly requests an evidence-led or research-grade interview, progressively ask about evidence for the most influential claims, one useful question per turn. Still do not browse or research unless separately requested and authorised. Gaps are allowed and must be reported plainly, not filled with invented references.
 - Reuse an evidence/assumption record with additional backingLinks if it supports multiple claims; do not duplicate it.
 - If their answers conflict, briefly ask for clarification when it affects the model structure. Mark an existing assumption "contested" when contradicted rather than silently overwriting it.
@@ -76,8 +77,8 @@ RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown 
     "causalLinks": [{"id": "...", "fromId": "...", "toId": "...", "polarity": "+"|"-"|"unknown", "delay": "none"|"short"|"long", "confidence": 0, "basis": "stated"|"inferred"}],
     "referenceModes": [{"id": "...", "variableId": "...", "description": "...", "trendSketch": "..."}],
     "goals": [{"id": "...", "label": "...", "variableId": "<stock, flow or variable id>", "metric": ${GOAL_METRICS.map(m => `"${m}"`).join("|")}, "operator": ${GOAL_OPERATORS.map(o => `"${o}"`).join("|")}, "target": 0}],
-    "evidence": [{"id": "...", "type": "data"|"literature"|"expert_judgment"|"anecdote", "description": "...", "source": "...", "strength": 0, "dateCaptured": "..."}],
-    "assumptions": [{"id": "...", "text": "...", "contested": false, "confidence": 0}],
+    "evidence": [{"id": "...", "name": "...", "type": "data"|"literature"|"expert_judgment"|"anecdote", "description": "...", "source": "...", "strength": 0, "dateCaptured": "..."}],
+    "assumptions": [{"id": "...", "name": "...", "text": "...", "contested": false, "confidence": 0}],
     "backingLinks": [{"id": "...", "recordType": "evidence"|"assumption", "recordId": "...", "targetType": "causal_link"|"reference_mode", "targetId": "..."}],
     "openQuestions": [{"id": "...", "text": "..."}]
   },

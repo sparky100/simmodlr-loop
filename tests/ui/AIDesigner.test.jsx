@@ -39,6 +39,7 @@ describe('AIDesigner (Describe)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Accept$/ }));
     const accepted = onChange.mock.calls[0][0];
     expect(accepted.assumptions.map(a => a.text)).toEqual(['birth rate of 10% a year']);
+    expect(accepted.assumptions[0].name).toBe('Birth rate of 10% a year');
     expect(accepted).not.toHaveProperty('parameterGuesses');
   });
 

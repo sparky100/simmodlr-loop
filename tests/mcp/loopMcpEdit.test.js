@@ -339,6 +339,19 @@ describe('evidence and assumption names', () => {
     expect(log[0]).toMatch(/"Stable churn"/);
   });
 
+  test('add_assumption without a name derives a readable one from the text', () => {
+    const { model, log } = applyEdits(m(), [{ op: 'add_assumption', text: 'Population of 100,000 assumed' }]);
+    expect(model.assumptions[0].name).toBe('Population of 100,000');
+    expect(model.assumptions[0].name).not.toMatch(/^as_/);
+    expect(log[0]).toMatch(/"Population of 100,000"/);
+  });
+
+  test('add_evidence without a name derives a readable one from the description', () => {
+    const { model, log } = applyEdits(m(), [{ op: 'add_evidence', description: 'Census migration counts' }]);
+    expect(model.evidence[0].name).toBe('Census migration counts');
+    expect(log[0]).toMatch(/"Census migration counts"/);
+  });
+
   test('attach reports the record name in the log', () => {
     const first = applyEdits(m(), [{ op: 'add_evidence', name: 'Annual survey', description: 'Survey data' }]);
     const recordId = first.model.evidence[0].id;

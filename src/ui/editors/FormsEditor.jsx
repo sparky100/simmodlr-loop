@@ -27,6 +27,7 @@ import { useMediaQuery } from '../shared/useMediaQuery.js';
 import { NODE_LABELS } from '../../shared/nodeLabels.js';
 import { IconClipboard, IconFile, IconKindStock, IconKindFlow, IconKindAux, IconKindConstant, IconTrendingUp, IconTrash, IconSearch, IconLink, IconAlertTriangle } from '../shared/Icon.jsx';
 import { getSubscripts, hasSubscripts, elementsOfSubscripts } from '../../engine/subscriptUtils.js';
+import { assumptionNameFromText } from '../../engine/recordName.js';
 import CommentsSection, { CommentBadge } from '../shared/CommentsSection.jsx';
 
 let idCounter = 0;
@@ -1170,7 +1171,7 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
         const isExpanded = effectiveExpanded.has(record.id);
         const cardStyle = { background: d.surface, border: `1px solid ${!isEvidence && record.contested ? d.warning : d.border}`, borderLeft: `3px solid ${color}`, borderRadius: t.radius.md, padding: t.space.md, display: 'flex', flexDirection: 'column', gap: t.space.sm };
         if (!isExpanded) {
-          const displayName = record.name || record.id;
+          const displayName = record.name || (isEvidence ? record.id : assumptionNameFromText(record.text || record.description, record.id));
           return React.createElement('div', { key: record.id, ref: el => cardRefs.current[record.id] = el, style: { ...cardStyle, padding: `${t.space.sm} ${t.space.md}` } },
             React.createElement('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
               React.createElement('button', {
@@ -1314,7 +1315,7 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
           // Contested itself; whoever can edit the model gets a one-click prompt.
           React.createElement(CommentsSection, {
             anchorType: isEvidence ? 'evidence' : 'assumption', anchorId: record.id,
-            anchorLabel: record.name || record.id,
+            anchorLabel: record.name || (isEvidence ? record.id : assumptionNameFromText(record.text || record.description, record.id)),
             contestedAction: !isEvidence && !record.contested
               ? { label: 'Mark contested', onClick: () => updateRecord(activeTab, record.id, { contested: true }) }
               : null,
