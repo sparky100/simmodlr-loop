@@ -39,6 +39,7 @@ import SelectionToolbar from './panels/SelectionToolbar.jsx';
 import AlignmentGuidesOverlay from './panels/AlignmentGuidesOverlay.jsx';
 import { computeAlignmentGuides } from './alignmentGuides.js';
 import { detectLoops } from '../../engine/loops.js';
+import { removeProvenance } from '../../engine/provenance.js';
 import { causalLinkIdsOnLoops, keepEdgeForLoopFilter, selectedLoopEdgeMatcher } from './loopEdgeFilter.js';
 import { namedMechanisms } from '../shared/loopBrowser.js';
 import FocusedDependencyView from './FocusedDependencyView.jsx';
@@ -918,7 +919,7 @@ function saveRightPanelPrefs(modelId, patch) {
 // Shared empty history, so a node with no run data keeps an equal `data`.
 const NO_HISTORY = [];
 
-export default function VisualDesigner({ model, onChange, validation = null, onAskAboutModel = null, simulationResult = null, scrubIndex = null, showSparklines = false, onSwitchToForms, readOnly = false, historyRestoreToken = null, focusVariableId = null, onClearFocusVariable, replayTimeBadge = null, replayPlaying = false, replayLoop = null, onCanvasNodeSelect = null, onCanvasPaneClear = null, onNavigateToTab = null, focusHealth = 0, highlightLoopId = null, highlightLoopNodeIds = null, loopRun = null, onRunForLoops = null, runningForLoops = false, openOnStocksAndFlows = false, minHeight = '500px' }) {
+export default function VisualDesigner({ model, onChange, validation = null, onAskAboutModel = null, simulationResult = null, scrubIndex = null, showSparklines = false, onSwitchToForms, readOnly = false, historyRestoreToken = null, focusVariableId = null, onClearFocusVariable, replayTimeBadge = null, replayPlaying = false, replayLoop = null, onCanvasNodeSelect = null, onCanvasPaneClear = null, onNavigateToTab = null, focusHealth = 0, focusProvenance = 0, highlightLoopId = null, highlightLoopNodeIds = null, loopRun = null, onRunForLoops = null, runningForLoops = false, openOnStocksAndFlows = false, minHeight = '500px' }) {
   const { C: d } = useTheme();
   const items = paletteItems(d);
   const isMobile = useMediaQuery(`(max-width: ${t.breakpoints.mobile}px)`);
@@ -1498,6 +1499,17 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     setRightPanelScope('model');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusHealth]);
+
+  // The header's "AI-generated · N to review" chip bumps `focusProvenance`
+  // after switching to Draw/visual: expand the panel into Model scope, then
+  // ModelTab opens and scrolls to its AI provenance section.
+  useEffect(() => {
+    if (focusProvenance === 0 || readOnly) return;
+    if (isMobile) setMobileInspectorOpen(true);
+    setInspectorOpen(true);
+    setRightPanelScope('model');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusProvenance]);
 
   // Every path that selects something also switches the right panel to
   // Variable scope — clicking a canvas node/edge, a loop, a reference-mode
@@ -2609,7 +2621,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   }
 
   function deleteCausalLink(linkId) {
-    onChange({ ...model, causalLinks: (model.causalLinks || []).filter(l => l.id !== linkId) });
+    onChange(removeProvenance({ ...model, causalLinks: (model.causalLinks || []).filter(l => l.id !== linkId) }, 'causalLinks', linkId));
   }
 
   // Completes (or cancels) an "Add causal link…" pick started from the node
@@ -3914,6 +3926,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
       nameOf={nameOf}
       onDeleteLink={deleteCausalLink}
       focusHealth={focusHealth}
+      focusProvenance={focusProvenance}
       selectedId={selectedId} selectedType={selectedType}
       onClose={isMobile ? closeMobileInspector : selectedId ? deselect : null}
       onDuplicate={(id, kind) => duplicateNode(id, kind)}

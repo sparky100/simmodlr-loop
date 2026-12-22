@@ -22,7 +22,7 @@
 // "headlineOutputs" (the chosen At-a-glance figures) is the same kind of
 // display curation: separate from the Outputs list, and never the LLM's to
 // rewrite.
-export const PRESERVED_FIELDS = ['referenceModes', 'evidence', 'assumptions', 'backingLinks', 'loopNames', 'tests', 'outputGroups', 'headlineOutputs', 'openQuestions'];
+export const PRESERVED_FIELDS = ['referenceModes', 'evidence', 'assumptions', 'backingLinks', 'loopNames', 'tests', 'outputGroups', 'headlineOutputs', 'openQuestions', 'provenance'];
 
 export function restorePreservedFields(candidateModel, sourceModel) {
   let restored = { ...candidateModel };

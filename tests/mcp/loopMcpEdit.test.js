@@ -99,6 +99,22 @@ describe('applyEdits', () => {
   test('an unknown op lists the ones there are', () => {
     expect(() => applyEdits(withExtras(), [{ op: 'explode' }])).toThrow(new RegExp(EDIT_OPERATIONS.join(', ')));
   });
+
+  test('provenance hints: basis on an op is validated and returned per changed item', () => {
+    const before = withExtras();
+    const { model, provenance } = applyEdits(before, [
+      { op: 'add_constant', name: 'churn_rate', value: 0.01, basis: 'stated' },
+      { op: 'add_link', from: 'customers', to: 'market_size', polarity: '+', basis: 'inferred' },
+      { op: 'update', name: 'advertising_effect', value: 0.02 },
+    ]);
+    const churn = model.constants.find(c => c.name === 'churn_rate');
+    const link = model.causalLinks.find(l => l.fromId === findId('customers') && l.toId === findId('market_size'));
+    expect(provenance.elements[churn.id]).toBe('stated');
+    expect(provenance.elements[findId('advertising_effect')]).toBe('unknown');
+    expect(provenance.causalLinks[link.id]).toBe('inferred');
+    expect(() => applyEdits(before, [{ op: 'add_constant', name: 'bad_basis', value: 1, basis: 'guessed' }])).toThrow(/basis must be one of/);
+    expect(before.constants.some(c => c.name === 'bad_basis')).toBe(false);
+  });
 });
 
 describe('whatWouldBeLost', () => {
@@ -164,6 +180,33 @@ describe('editModel and save, on files', () => {
     const { evidence: _e, backingLinks: _b, ...stripped } = withExtras();
     const out = await save({ name: walk.name, model: stripped }, folder);
     expect(out).toMatch(/compared with the existing "walk\.json", this copy is missing .*evidence records/);
+  });
+
+  test('a file edit stamps only the added/changed items as unreviewed MCP provenance', async () => {
+    await writeFile(path.join(folder, 'walk.json'), JSON.stringify(withExtras()));
+    await editModel({ file: 'walk', operations: [
+      { op: 'add_constant', name: 'churn_rate', value: 0.01, basis: 'stated' },
+      { op: 'update', name: 'advertising_effect', value: 0.03 },
+    ] }, folder);
+    const after = JSON.parse(await readFile(path.join(folder, 'walk.json'), 'utf8'));
+    const churn = after.constants.find(c => c.name === 'churn_rate');
+    expect(after.provenance.elements[churn.id]).toEqual({ feature: 'mcp', basis: 'stated', review: 'unreviewed' });
+    expect(after.provenance.elements[findId('advertising_effect')]).toEqual({ feature: 'mcp', basis: 'unknown', review: 'unreviewed' });
+    // Untouched elements stay untagged.
+    expect(after.provenance.elements[findId('customers')]).toBeUndefined();
+  });
+
+  test('save stamps a new AI-written model as unreviewed MCP provenance and lifts inline basis', async () => {
+    const model = clone(walk);
+    const firstStock = model.stocks[0];
+    model.stocks = [{ ...firstStock, basis: 'stated' }, ...model.stocks.slice(1)];
+    const out = await save({ name: 'Bass AI', model }, folder);
+    expect(out).toMatch(/^Saved/);
+    const saved = JSON.parse(await readFile(path.join(folder, 'Bass AI.json'), 'utf8'));
+    expect(saved.stocks[0]).not.toHaveProperty('basis');
+    expect(saved.provenance.elements[firstStock.id]).toEqual({ feature: 'mcp', basis: 'stated', review: 'unreviewed' });
+    expect(Object.values(saved.provenance.elements).every(e => e.feature === 'mcp' && e.review === 'unreviewed')).toBe(true);
+    expect(Object.keys(saved.provenance.elements).length).toBeGreaterThan(0);
   });
 });
 

@@ -26,6 +26,8 @@ import SubModelTestsPanel from './panels/SubModelTestsPanel.jsx';
 import { describeGhostsOf } from './ghosts.js';
 import { LoopShareLine } from './panels/LoopRankingNotice.jsx';
 import CommentsSection from '../shared/CommentsSection.jsx';
+import { provenanceFor, markProvenanceReviewed, removeProvenance } from '../../engine/provenance.js';
+import { ProvenanceOrigin } from '../shared/ProvenanceChip.jsx';
 
 // Generic evidence/assumption editing UI, reused for every backable target
 // type (stock/flow/variable/causal_link/reference_mode/feedback_loop) — see
@@ -303,9 +305,10 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
     }
     function deleteLink() {
       if (onRequestDeleteLink) { onRequestDeleteLink(link.id); return; }
-      onChange({ ...model, causalLinks: (model.causalLinks || []).filter(l => l.id !== selectedId) });
+      onChange(removeProvenance({ ...model, causalLinks: (model.causalLinks || []).filter(l => l.id !== selectedId) }, 'causalLinks', selectedId));
       if (onClose) onClose();
     }
+    const linkProvenance = provenanceFor(model, 'causalLinks', selectedId);
 
     // 4B (FN-16/ADR-034): show the equation's own inferred polarity next to
     // the stored one — same conservative inference the sync step and the
@@ -349,6 +352,14 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
           {Field({ label: '' }, <div style={{ fontSize: t.fontSize.sm, color: d.text, marginBottom: t.space.sm }}>{nameOf(link.fromId)} → {nameOf(link.toId)}</div>)}
           {Field({ label: 'Basis' }, <CausalLinkBasis model={model} link={link} onOpenFormula={onSwitchToForms} />)}
         </>}
+
+        {linkProvenance && Field({ label: 'Origin' },
+          <ProvenanceOrigin
+            entry={linkProvenance}
+            isMobile={isMobile}
+            onMarkReviewed={onChange ? () => onChange(markProvenanceReviewed(model, 'causalLinks', selectedId)) : undefined}
+          />,
+        )}
 
         {link.description && Field({ label: 'Description' }, <p>{link.description}</p>)}
 
@@ -570,6 +581,7 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
 
   const typeLabel = NODE_LABELS[selectedType]?.badge || selectedType.toUpperCase();
   const typeColor = { stock: d.sdStock.border, flow: d.sdFlow.border, auxiliary: d.sdAux.border, constant: d.sdConstant.border, tableFunction: d.sdTable.border }[selectedType] || d.accent;
+  const elementProvenance = provenanceFor(model, 'elements', selectedId);
 
   return (
     <div style={{ padding: t.space.md }}>
@@ -617,6 +629,17 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
           )}
         </div>
       </div>
+
+      {elementProvenance && (
+        <div style={{ marginBottom: t.space.md }} data-testid="element-provenance">
+          <div style={{ fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold, color: d.textMuted, marginBottom: 4 }}>Origin</div>
+          <ProvenanceOrigin
+            entry={elementProvenance}
+            isMobile={isMobile}
+            onMarkReviewed={onChange ? () => onChange(markProvenanceReviewed(model, 'elements', selectedId)) : undefined}
+          />
+        </div>
+      )}
 
       {Field({ label: 'Name' },
         <input type="text" value={item.name || ''} onChange={e => updateItem({ name: e.target.value })} style={inStyle} />,

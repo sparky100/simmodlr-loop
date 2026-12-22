@@ -58,6 +58,8 @@ UNITS — EVERY QUANTITY, AS IT IS DISCUSSED: every stock, flow and variable you
 
 ONE ELEMENT, ONE KIND: as the interview formalises a candidate variable into a stock or a flow, it BECOMES that stock or flow — do not also keep it in "variables". Emit it once, under its new kind, carrying its description across; the same concept must never appear twice (an auxiliary "Population" beside a stock "Population" is the same mistake). If a variable you captured earlier has since been formalised, say so in the restatement and re-emit it under the new kind.
 
+PROVENANCE - STATED VS INFERRED: every item you emit in "extractedDelta" (each stock, flow, variable and causal link) carries a "basis" field: "stated" when the person's own words state that quantity or causal relationship (a direct restatement, a source they gave, or an explicit answer to your question), and "inferred" when you added it by reasoning, formalisation or an unasked structural assumption. Use "stated" only when their words actually support it; otherwise use "inferred". When you correct or re-emit an item, carry its basis across unless the person's answer changes it. The app records this so inferred structure stays visible for the person to verify.
+
 STOCKS ACCUMULATE, FLOWS DO THE ACCUMULATING — DECIDE THE KIND BY HOW THE QUANTITY IS MEASURED:
 - A STOCK is an amount measured at one moment: "the number of people living in the region today", inventory on hand, cash in an account, installed capacity. It accumulates over time. Emit it in "stocks" with its starting amount in "initialEquation".
 - A FLOW is an amount per unit of time: births per year, deaths per year, sales per month, hiring per week. Only a flow can change a stock: emit it in "flows" with sourceId/destId naming the stock it drains or fills (give only the end that exists in the model; omit the key or use null for a source or sink outside the model — never an id such as "outside"). A flow with both ends absent changes nothing. A stock with no flows never changes: if the person describes how a stock behaves over time, capture its inflow and outflow too.
@@ -68,10 +70,10 @@ When a stock and the flows that fill or drain it first appear in the same turn, 
 RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown fences:
 {
   "extractedDelta": {
-    "variables": [{"id": "...", "name": "...", "type": "exogenous"|"auxiliary", "description": "...", "units": "...", "value": 0}],
-    "stocks": [{"id": "...", "name": "...", "description": "...", "units": "...", "initialEquation": "..."}],
-    "flows": [{"id": "...", "name": "...", "description": "...", "units": "...", "sourceId": "<stock id or null>", "destId": "<stock id or null>"}],
-    "causalLinks": [{"id": "...", "fromId": "...", "toId": "...", "polarity": "+"|"-"|"unknown", "delay": "none"|"short"|"long", "confidence": 0}],
+    "variables": [{"id": "...", "name": "...", "type": "exogenous"|"auxiliary", "description": "...", "units": "...", "value": 0, "basis": "stated"|"inferred"}],
+    "stocks": [{"id": "...", "name": "...", "description": "...", "units": "...", "initialEquation": "...", "basis": "stated"|"inferred"}],
+    "flows": [{"id": "...", "name": "...", "description": "...", "units": "...", "sourceId": "<stock id or null>", "destId": "<stock id or null>", "basis": "stated"|"inferred"}],
+    "causalLinks": [{"id": "...", "fromId": "...", "toId": "...", "polarity": "+"|"-"|"unknown", "delay": "none"|"short"|"long", "confidence": 0, "basis": "stated"|"inferred"}],
     "referenceModes": [{"id": "...", "variableId": "...", "description": "...", "trendSketch": "..."}],
     "goals": [{"id": "...", "label": "...", "variableId": "<stock, flow or variable id>", "metric": ${GOAL_METRICS.map(m => `"${m}"`).join("|")}, "operator": ${GOAL_OPERATORS.map(o => `"${o}"`).join("|")}, "target": 0}],
     "evidence": [{"id": "...", "type": "data"|"literature"|"expert_judgment"|"anecdote", "description": "...", "source": "...", "strength": 0, "dateCaptured": "..."}],

@@ -56,6 +56,33 @@ describe('AIDesigner (Describe)', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  test('basis fields become per-item provenance; inferred links stay flagged after acceptance', async () => {
+    const withBasis = {
+      ...good,
+      stocks: [{ ...good.stocks[0], basis: 'stated' }],
+      flows: [{ ...good.flows[0], basis: 'inferred' }],
+      auxiliaries: [{ ...good.auxiliaries[0], basis: 'inferred' }],
+      constants: [{ ...good.constants[0], basis: 'inferred' }],
+      parameterGuesses: [],
+    };
+    callModelBuilder.mockResolvedValueOnce(JSON.stringify(withBasis));
+    const onChange = vi.fn();
+    render(<AIDesigner model={empty} onChange={onChange} />);
+    send('a growing population');
+    const summary = await screen.findByTestId('provenance-summary');
+    expect(summary.textContent).toMatch(/1 stated/);
+    fireEvent.click(screen.getByRole('button', { name: /^Accept$/ }));
+    const accepted = onChange.mock.calls[0][0];
+    expect(accepted.stocks[0]).not.toHaveProperty('basis');
+    expect(accepted.flows[0]).not.toHaveProperty('basis');
+    expect(accepted.provenance.elements.s1).toEqual({ feature: 'describe', basis: 'stated', review: 'accepted' });
+    expect(accepted.provenance.elements.f1).toEqual({ feature: 'describe', basis: 'inferred', review: 'accepted' });
+    const links = Object.values(accepted.provenance.causalLinks);
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.every(entry => entry.basis === 'inferred' && entry.review === 'accepted')).toBe(true);
+    expect(await screen.findByText(/marked for review in the Model panel/)).toBeTruthy();
+  });
+
   test('a short Interview handoff uses full formulation instead of the targeted-edit planner', async () => {
     const source = { ...good, id: 'interview', parameterGuesses: [] };
     callModelBuilder.mockResolvedValueOnce(JSON.stringify({ ...good, parameterGuesses: [] }));

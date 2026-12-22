@@ -275,24 +275,25 @@ export function defaultExtractModel(sessionState) {
   const s = collapseFormalisedVariables(sessionState?.extractedState || emptyExtractedState());
   const text = value => (typeof value === 'string' ? value.trim() : '');
 
-  const stocks = (s.stocks || []).map(v => ({
+  const withBasis = (item, source) => (source?.basis === 'stated' || source?.basis === 'inferred' ? { ...item, basis: source.basis } : item);
+  const stocks = (s.stocks || []).map(v => withBasis({
     id: v.id, name: v.name, units: v.units || '',
     initialEquation: v.initialEquation || '0', nonNegative: false,
     description: text(v.description),
     ...(v.initialEquation ? {} : { placeholder: true }),
-  }));
-  const flows = (s.flows || []).map(v => ({
+  }, v));
+  const flows = (s.flows || []).map(v => withBasis({
     id: v.id, name: v.name, units: v.units || '', equation: v.equation || '0',
     sourceStockId: v.sourceId || null, destStockId: v.destId || null, biflow: false,
     description: text(v.description),
     ...(v.equation ? {} : { placeholder: true }),
-  }));
+  }, v));
   const auxiliaries = (s.variables || [])
     .filter(v => v.type === 'auxiliary')
-    .map(v => ({ id: v.id, name: v.name, units: v.units || '', equation: v.equation || '0', description: text(v.description), ...(v.equation ? {} : { placeholder: true }) }));
+    .map(v => withBasis({ id: v.id, name: v.name, units: v.units || '', equation: v.equation || '0', description: text(v.description), ...(v.equation ? {} : { placeholder: true }) }, v));
   const constants = (s.variables || [])
     .filter(v => v.type === 'exogenous')
-    .map(v => ({ id: v.id, name: v.name, units: v.units || '', value: v.value ?? 0, description: text(v.description), ...(v.value === undefined || v.value === null || v.value === '' ? { placeholder: true } : {}) }));
+    .map(v => withBasis({ id: v.id, name: v.name, units: v.units || '', value: v.value ?? 0, description: text(v.description), ...(v.value === undefined || v.value === null || v.value === '' ? { placeholder: true } : {}) }, v));
 
   return {
     stocks, flows, auxiliaries, constants,

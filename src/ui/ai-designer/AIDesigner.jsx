@@ -14,6 +14,7 @@ import { buildEquationPatchPrompt, applyEquationPatch } from './equationPatch.js
 import { findMissingUnits, buildUnitsPatchPrompt, applyUnitsPatch } from './unitsPass.js';
 import { findPlaceholders, buildAddEquationsPrompt, protectGivenValues, checkReferenceModes } from './addEquations.js';
 import { formatValidationReport, copyText } from '../../reports/validationReport.js';
+import { extractBasisFields, withChangeProvenance, aiProvenanceSummary, aiProvenanceItems } from '../../engine/provenance.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { IconSparkles, IconCheck, IconCircleX, IconClipboard } from '../shared/Icon.jsx';
@@ -292,6 +293,14 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
             : `\n\nThe AI left some units out, so I asked it for ${gaps.length} separately. They are listed as guesses to confirm.`;
         }
       }
+      // Lift the transient per-item `basis` fields into the top-level
+      // provenance map: new/changed items are accepted AI structure,
+      // unchanged items keep the source model's provenance.
+      const { model: cleanEffective, basis: proposalBasis } = extractBasisFields(effective);
+      effective = withChangeProvenance({
+        source: sourceAtRequest, model: cleanEffective,
+        feature: 'describe', review: 'accepted', defaultBasis: 'inferred', basis: proposalBasis,
+      });
       errors = validateModel(effective).errors;
       setCandidate({ ...effective, parameterGuesses: proposalGuesses });
       setCandidateSource(sourceAtRequest);
@@ -372,6 +381,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     }
     const { parameterGuesses, ...reviewedModel } = candidate;
     const newAssumptions = saveGuesses ? guessesToAssumptions(parameterGuesses) : [];
+    const acceptedSummary = aiProvenanceSummary(candidate);
     // Apply exactly the reviewed snapshot, except for assumptions that the
     // modeller explicitly opts into at acceptance.
     onChange(newAssumptions.length
@@ -385,7 +395,10 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     setFillInfo(null);
     setPatchInfo(null);
     setBehaviour([]);
-    say(`Model accepted and applied.${newAssumptions.length ? ` ${newAssumptions.length} guess${newAssumptions.length === 1 ? ' was' : 'es were'} saved as assumptions (see Evidence & Assumptions).` : ''}${hadErrors ? ' It still has validation errors — they’re listed in the editor.' : ''}`);
+    const reviewNote = acceptedSummary.needsReview
+      ? ` ${acceptedSummary.needsReview} inferred item${acceptedSummary.needsReview === 1 ? '' : 's'} marked for review in the Model panel.`
+      : '';
+    say(`Model accepted and applied.${newAssumptions.length ? ` ${newAssumptions.length} guess${newAssumptions.length === 1 ? ' was' : 'es were'} saved as assumptions (see Evidence & Assumptions).` : ''}${reviewNote}${hadErrors ? ' It still has validation errors — they’re listed in the editor.' : ''}`);
   }
 
   function reject() {
@@ -422,6 +435,16 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     return candidate;
   }, [candidate, previewTab]);
   const guesses = Array.isArray(candidate?.parameterGuesses) ? candidate.parameterGuesses : [];
+  const provenanceSummary = useMemo(() => aiProvenanceSummary(candidate || {}), [candidate]);
+  const inferredLabels = useMemo(() => {
+    const labels = new Set();
+    for (const item of aiProvenanceItems(candidate || {})) {
+      if (item.entry.basis !== 'inferred') continue;
+      labels.add(item.id);
+      labels.add(item.name);
+    }
+    return labels;
+  }, [candidate]);
 
   const pill = { padding: '4px 10px', fontSize: t.fontSize.sm, borderRadius: t.radius.pill || '999px', border: `1px solid ${d.border}`, background: d.surfaceAlt, color: d.text, cursor: 'pointer' };
   const linkBtn = { background: 'none', border: 'none', padding: 0, color: d.accent, cursor: 'pointer', fontSize: 'inherit', textDecoration: 'underline' };
@@ -520,6 +543,11 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
                 ? `${diff.totals.added} added · ${diff.totals.changed} changed · ${diff.totals.removed} removed`
                 : `New model: ${diff.totals.added} elements`}
             </p>
+            {provenanceSummary.total > 0 && (
+              <p data-testid="provenance-summary" style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: '-6px 0 12px' }}>
+                {`Basis: ${provenanceSummary.inferred} inferred · ${provenanceSummary.stated} stated${provenanceSummary.unknown ? ` · ${provenanceSummary.unknown} unknown` : ''}. Accepted items keep an AI-inferred flag for later review.`}
+              </p>
+            )}
 
             {staleProposal && <p role="alert" style={{ color: d.danger }}>The model changed after this proposal was generated. Generate a new proposal before accepting.</p>}
             {candidateErrors.length > 0 && (
@@ -604,8 +632,8 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
               <div key={k.key} style={{ marginBottom: t.space.md }}>
                 <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>{k.label}</strong>
                 <ul style={{ margin: '4px 0', paddingLeft: '20px', fontSize: t.fontSize.sm, listStyle: 'none' }}>
-                  {k.added.map(n => <li key={`a-${n}`} style={{ color: d.success }}>+ {n}</li>)}
-                  {k.changed.map(c => <li key={`c-${c.name}`} style={{ color: d.warning }}>~ {c.name} <span style={{ color: d.textMuted }}>({c.what.join(', ')})</span></li>)}
+                  {k.added.map(n => <li key={`a-${n}`} style={{ color: d.success }}>+ {n}{inferredLabels.has(n) && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginLeft: 6 }}>inferred</span>}</li>)}
+                  {k.changed.map(c => <li key={`c-${c.name}`} style={{ color: d.warning }}>~ {c.name} <span style={{ color: d.textMuted }}>({c.what.join(', ')})</span>{inferredLabels.has(c.name) && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginLeft: 6 }}>inferred</span>}</li>)}
                   {k.removed.map(n => <li key={`r-${n}`} style={{ color: d.danger }}>− {n}</li>)}
                   {k.unchanged > 0 && hasExistingModel && <li style={{ color: d.textMuted }}>{k.unchanged} unchanged</li>}
                 </ul>

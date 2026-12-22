@@ -4,8 +4,10 @@ import { validateModel } from '../../../engine/validator.js';
 import ModelHealthPanel, { summariseHealth } from './ModelHealthPanel.jsx';
 import EvidenceCoveragePanel, { hasCoverageItems, unbackedCount } from './EvidenceCoveragePanel.jsx';
 import ReadabilitySection from './ReadabilitySection.jsx';
+import AIProvenanceSection from './AIProvenanceSection.jsx';
 import LayoutHubsSection from './LayoutHubsSection.jsx';
 import { readabilityFindings } from '../../../engine/formulaShape.js';
+import { aiProvenanceSummary } from '../../../engine/provenance.js';
 import CollapsibleSection from './CollapsibleSection.jsx';
 import LinksSection from './LinksSection.jsx';
 import LoopsSection from './LoopsSection.jsx';
@@ -42,6 +44,7 @@ export default function ModelTab({
   showCausalLinks, allLoops = [], causalLinks = [], variables = [],
   onHoverLoop, onSelectLoop, selectedLoopId, nameOf, onDeleteLink,
   focusHealth,
+  focusProvenance = 0,
   onAskAboutModel,
   validation,
   fixedConflicts = [],
@@ -111,6 +114,19 @@ export default function ModelTab({
   // Computed once here and handed to the section: a selection re-render must
   // not re-parse every formula in the model.
   const readability = useMemo(() => readabilityFindings(model), [model]);
+  const provenanceSummary = useMemo(() => aiProvenanceSummary(model), [model]);
+  // Uncontrolled when the panel is opened normally; the header chip's
+  // one-shot token forces this section open and scrolls it into view.
+  const [provenanceOpen, setProvenanceOpen] = useState(() => aiProvenanceSummary(model).unreviewed > 0);
+  const provenanceRef = useRef(null);
+  useEffect(() => {
+    if (!focusProvenance) return;
+    setProvenanceOpen(true);
+    const frame = requestAnimationFrame(() => {
+      provenanceRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusProvenance]);
   const subModels = model.subModels || [];
   const subModelMembers = useMemo(() => {
     const members = new Map();
@@ -168,6 +184,25 @@ export default function ModelTab({
           ? <EvidenceCoveragePanel model={model} includeLoops={false} onSelect={(id, kind) => explore(id, kind, 'Coverage')} onLocate={onReveal} />
           : <div style={emptyStyle}>Nothing to back yet — add stocks, flows, or causal links first.</div>}
       </CollapsibleSection>
+
+      {provenanceSummary.total > 0 && (
+        <CollapsibleSection
+          title="AI provenance"
+          sectionRef={provenanceRef}
+          open={provenanceOpen}
+          onOpenChange={setProvenanceOpen}
+          badge={{
+            text: String(provenanceSummary.needsReview),
+            tone: provenanceSummary.needsReview > 0 ? 'warning' : 'muted',
+          }}
+        >
+          <AIProvenanceSection
+            model={model}
+            onExplore={(id, kind) => explore(id, kind, 'AI provenance')}
+            onOpenCausalLinks={onSwitchToForms ? id => onSwitchToForms(id) : undefined}
+          />
+        </CollapsibleSection>
+      )}
 
       <CollapsibleSection
         title="Readability"

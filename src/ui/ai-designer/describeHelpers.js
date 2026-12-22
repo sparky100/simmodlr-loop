@@ -64,6 +64,7 @@ const FIELD_LABELS = {
 };
 function changedFields(before, after) {
   return [...new Set([...Object.keys(before || {}), ...Object.keys(after || {})])]
+    .filter(key => key !== 'basis' && key !== 'provenance')
     .filter(key => json(before?.[key]) !== json(after?.[key]))
     .map(key => FIELD_LABELS[key] || key);
 }
@@ -160,7 +161,7 @@ export function diffModels(current, candidate) {
     return { key, label, added, changed, removed, unchanged };
   });
   const collectionKeys = new Set(DIFF_KINDS.map(x => x[0]));
-  const root = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !collectionKeys.has(k) && k !== 'parameterGuesses'));
+  const root = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => !collectionKeys.has(k) && k !== 'parameterGuesses' && k !== 'provenance'));
   const modelChanges = changedFields(root(current), root(candidate));
   const totals = kinds.reduce((t, k) => ({
     added: t.added + k.added.length, changed: t.changed + k.changed.length,

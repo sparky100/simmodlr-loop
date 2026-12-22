@@ -1,5 +1,5 @@
 {
-  "version": "0.8.105",
-  "notes": "loop_assess_model: Sound now lists the unit, structure and simulation warnings its headline counts (under Worth a look), and the Readable headline names the formulas that nest too deep and the variables that only restate another instead of a bare count.",
-  "serverSha256": "c1dac4ed0c6cf8eecb0fd57f34da4eacb8fa33003291ea2e17b8941b16d58743"
+  "version": "0.8.106",
+  "notes": "AI provenance: Describe, Interview, MCP saves and MCP edits record which elements and causal links were AI-generated, whether they were stated or inferred, and whether a person has reviewed them. Loop's Model panel and Inspectors show the tags and provide Mark reviewed; published simulators stay free of this working metadata.",
+  "serverSha256": "f36236158974af6fd2af7ab77aaf04bb2d9f96f823a410bcf3637c0bb2b6a427"
 }

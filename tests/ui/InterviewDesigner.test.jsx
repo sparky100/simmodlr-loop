@@ -78,6 +78,36 @@ describe('InterviewDesigner', () => {
     expect(handoffPrompt).toContain('Keep every existing element\'s identity, name, sub-model and causal link');
   });
 
+  test('stated and inferred draft items are tagged, and promotion records accepted provenance', async () => {
+    callLLM.mockResolvedValueOnce(turn()).mockResolvedValueOnce(turn({
+      question: 'Anything else?',
+      extractedDelta: {
+        stocks: [{ id: 'd_pop', name: 'Population', basis: 'stated' }],
+        variables: [{ id: 'd_food', name: 'food supply', type: 'exogenous', basis: 'inferred' }],
+        causalLinks: [{ id: 'l1', fromId: 'd_food', toId: 'd_pop', polarity: '+', basis: 'inferred' }],
+      },
+    }));
+    const onChange = vi.fn();
+    await ready({ onChange });
+    fireEvent.click(screen.getByRole('button', { name: /Start with .*Causal mapping/ }));
+    await screen.findByTestId('interview-turn');
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'food feeds people' } });
+    fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+    expect(await screen.findByText(/food supply → Population/)).toBeTruthy();
+    expect(screen.getByText(/Basis: 0 of 1 causal link stated, 1 inferred\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '↑ Promote to model' }));
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    const promoted = onChange.mock.calls[0][0];
+    const link = promoted.causalLinks.find(l => l.toId === 'S_POP');
+    expect(link).not.toHaveProperty('basis');
+    expect(promoted.provenance.causalLinks[link.id]).toEqual({ feature: 'interview', basis: 'inferred', review: 'accepted' });
+    const food = promoted.constants.find(c => c.name === 'food supply');
+    expect(food).not.toHaveProperty('basis');
+    expect(promoted.provenance.elements[food.id]).toEqual({ feature: 'interview', basis: 'inferred', review: 'accepted' });
+    // The existing population stock is not re-tagged as AI-generated.
+    expect(promoted.provenance.elements.S_POP).toBeUndefined();
+  });
+
   test('the draft shows each element\'s description, counts coverage, and keeps one element when a variable is formalised as a stock', async () => {
     callLLM
       .mockResolvedValueOnce(turn())

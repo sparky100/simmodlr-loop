@@ -37,13 +37,16 @@ const response = (original, equation = 'pop * rate * 2', guesses = []) => ({
 // Calling prepareEffectiveProposal independently in an assertion necessarily
 // produces different IDs. Compare the substantive reviewed model while only
 // canonicalising *generated* IDs; stable Interview/source IDs stay exact.
-const comparableModel = value => ({
-  ...value,
-  causalLinks: (value.causalLinks || []).map(link => ({
-    ...link,
-    id: /^cl_\d+_\d+$/.test(link.id) ? '<generated causal link>' : link.id,
-  })),
-});
+const comparableModel = value => {
+  const { provenance: _provenance, ...rest } = value;
+  return {
+    ...rest,
+    causalLinks: (value.causalLinks || []).map(link => ({
+      ...link,
+      id: /^cl_\d+_\d+$/.test(link.id) ? '<generated causal link>' : link.id,
+    })),
+  };
+};
 
 const handoff = { id: 1, display: 'Fill in equations', prompt: 'Complete this Interview model' };
 const mount = (model, onChange) => render(<AIDesigner model={model} onChange={onChange} pendingPrompt={handoff} />);
@@ -68,6 +71,7 @@ describe('Phase 6 Batch 3: mocked-provider UI workflow', () => {
     const expected = prepareEffectiveProposal(proposed, model, { preserveInterviewLinks: true });
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(comparableModel(onChange.mock.calls[0][0])).toEqual(comparableModel(expected));
+    expect(onChange.mock.calls[0][0].provenance.elements.f1).toEqual({ feature: 'describe', basis: 'inferred', review: 'accepted' });
     expect(onChange.mock.calls[0][0].causalLinks.some(edge => edge.id === 'elicited' && edge.polarity === '-')).toBe(true);
     expect(onChange.mock.calls[0][0].backingLinks).toEqual(model.backingLinks);
     expect(screen.queryByTestId('diff-summary')).toBeNull();
