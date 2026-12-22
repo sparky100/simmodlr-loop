@@ -8,6 +8,7 @@ import AIDesigner from '../../src/ui/ai-designer/AIDesigner.jsx';
 import { callModelBuilder } from '../../src/llm/apiClient.js';
 import { defaultExtractModel } from '../../src/llm/interview/strategyInterface.js';
 import { fixEquationNames, equationNamesBlock, equationRef } from '../../src/ui/ai-designer/equationNames.js';
+import { buildAddEquationsPrompt } from '../../src/ui/ai-designer/addEquations.js';
 import { normalizeModelVars } from '../../src/ui/ai-designer/describeHelpers.js';
 import { validateModel } from '../../src/engine/validator.js';
 
@@ -78,6 +79,17 @@ describe('names in equations', () => {
     normalizeModelVars(m);
     expect(m.flows[0].equation).toBe('"Training load" * "Gain rate"');
     expect(validateModel({ ...m, auxiliaries: m.auxiliaries.map(a => ({ ...a, equation: '1' })) }).errors).toEqual([]);
+  });
+});
+
+describe('Add equations prompt naming', () => {
+  test('keeps existing names, names helper constants in the model style, and quotes spaced names', () => {
+    const p = buildAddEquationsPrompt(promoted());
+    expect(p).toContain('Element naming');
+    expect(p).toContain('one consistent convention for every stock');
+    expect(p).toContain('preserve every existing element\'s "name" and capitalisation verbatim');
+    expect(p).toContain('"Injury status"');
+    expect(p).toContain('Birth rate 0.03 per year');
   });
 });
 

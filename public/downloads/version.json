@@ -1,5 +1,5 @@
 {
-  "version": "0.8.108",
-  "notes": "Assumption and evidence records now carry readable names: Describe derives assumption names from parameter guesses, Interview and the prompt pack ask for short readable names, and MCP add_assumption/add_evidence derive a fallback name from text when none is supplied.",
-  "serverSha256": "4ca9269bc05a3a828acf846d677380916a7964cf4a07efd9c055ae3290f9b3f7"
+  "version": "0.8.109",
+  "notes": "Element naming is now one consistent convention across Describe, Add equations, Interview, the Prompt Pack and the MCP skill: human-readable sentence-case names with spaces for new elements (quoted in equations), existing names preserved, and new constants in equations-only patches may use spaced names.",
+  "serverSha256": "0045a8a4aa9d70d0ee31ea5c0bb2dfad2f3cdf60b753dc71bcaf2fac6f4fb9de"
 }

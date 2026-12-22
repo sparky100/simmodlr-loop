@@ -29,7 +29,7 @@ const STATIC_SUGGESTIONS = [
   'Simplify the model',
 ];
 
-const CORRECTION_REQUEST = (errors, model) => `The model above has these validation errors. Fix them by editing that model — keep everything that is already correct — and return the complete corrected JSON. Equations must use the EXACT variable names defined in stocks/flows/auxiliaries/constants (e.g. "contact_rate", not "const_contact_rate"; a name with spaces is written in double quotes with the spaces, "Training load", never Training_load). Do not ask a clarifying question here.${model ? `\n\n${equationNamesBlock(model)}` : ''}\n\nErrors:\n- ${errors.join('\n- ')}`;
+const CORRECTION_REQUEST = (errors, model) => `The model above has these validation errors. Fix them by editing that model — keep everything that is already correct — and return the complete corrected JSON. Equations must use the EXACT variable names defined in stocks/flows/auxiliaries/constants (e.g. "Injury status", not injury_status; a name with spaces is written in double quotes with the spaces, "Training load", never Training_load). Do not ask a clarifying question here.${model ? `\n\n${equationNamesBlock(model)}` : ''}\n\nErrors:\n- ${errors.join('\n- ')}`;
 
 // Describe tab: chat on the left, a preview of the proposed model on the
 // right. Every generated model goes through the same steps — parse (one

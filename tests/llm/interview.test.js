@@ -666,6 +666,17 @@ describe('strategy modules', () => {
     expect(model.auxiliaries[0].units).toBe('fraction');
   });
 
+  test('every strategy prompt asks for human-readable spaced element names and exact quoting', () => {
+    for (const s of strategies) {
+      const prompt = s.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'answer');
+      expect(prompt).toContain('Element naming — one consistent convention');
+      expect(prompt).toContain('short, human-readable names in sentence case with ordinary words separated by single spaces');
+      expect(prompt).toContain('Never use snake_case, camelCase, underscores, type prefixes');
+      expect(prompt).toContain('"Injury status"');
+      expect(prompt).toContain('A name with spaces is written in double quotes exactly as defined');
+    }
+  });
+
   test('buildTurnPrompt requires a description on every extracted element, and one kind per element', () => {
     for (const s of strategies) {
       const prompt = s.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'answer');

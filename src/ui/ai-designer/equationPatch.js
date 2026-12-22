@@ -14,6 +14,7 @@
 // beyond that is reported (blocked / structureProblems), not applied.
 
 import { equationGrammarRules } from '../../llm/prompts.js';
+import { elementNamingRules } from '../../llm/elementNaming.js';
 import { resolveName, equationRef, equationNamesBlock, fixEquationNames, modelNames } from './equationNames.js';
 import { findPlaceholders, findGivenValues, buildModelContext, isPlaceholder, realTimeUnit, transcriptBlock } from './addEquations.js';
 
@@ -31,7 +32,9 @@ const NEUTRAL_KEYS = new Set(['name', 'note']);
 const EQUATION_FIELDS = new Set(['initialEquation', 'equation', 'value']);
 const MAX_NEW_CONSTANTS = 40;
 const NEW_CONSTANT_FIELDS = ['value', 'units', 'description', 'min', 'max'];
-const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// A name is the visible element name and may contain spaces ("Base loss
+// fraction"); double quotes and line breaks cannot be written in an equation.
+const VALID_NEW_NAME = /^[^"\r\n]+$/;
 
 const blank = v => v === undefined || v === null || String(v).trim() === '';
 const clip = (text, length) => {
@@ -75,7 +78,8 @@ export function buildEquationPatchPrompt(model, { transcriptLines = [], errors =
     context,
     transcriptBlock(transcriptLines),
     `RULES:
-- Refer to variables by their exact name as listed under EQUATION NAMES, including capitals; a name with spaces is written in double quotes with its spaces ("Training load"), never with underscores. Only names listed above, TIME, or constants you add under "newConstants" may appear in an equation.
+${elementNamingRules()}
+- Refer to variables by their exact name as listed under EQUATION NAMES, including capitals; a name with spaces is written in double quotes with its spaces ("Training load"), never with underscores. Only names listed above, TIME, or constants you add under "newConstants" may appear in an equation. Name a new constant in the same style as the model (e.g. "Base loss fraction", not base_loss_fraction) and quote it with its spaces wherever it is used.
 - No hard-coded numbers in an equation except trivial 0 and 1 (and unit-free structure such as "x / 2" is still a number: name it). Every rate, fraction, time constant, target and threshold is a constant with units and a real-world meaning, in "newConstants" if it does not exist yet. Give "min" and "max" for any constant that is uncertain.
 - A flow that drains a stock is first-order (stock / time or stock * fraction), so the stock cannot be overdrawn. Use XIDZ or ZIDZ where a denominator can reach zero and MIN/MAX for physical limits. Decisions read perceived values, not true ones, when information arrives late. Avoid on/off switches on a rate whose condition depends on the stock it changes.
 - Give a nested sub-calculation (three or more operands, or an operation inside an operation inside an operation) its own named auxiliary instead of burying it in one formula; a long flat sum is fine. Add such a helper only under "newConstants" if it is a number; if it needs a new auxiliary, describe it under "structureProblems" rather than adding it.
@@ -92,7 +96,7 @@ export function buildEquationPatchPrompt(model, { transcriptLines = [], errors =
     {"name": "<flow or auxiliary>", "equation": "...", "units": "..."},
     {"name": "<constant>", "value": 0, "units": "...", "min": 0, "max": 0}
   ],
-  "newConstants": [{"name": "snake_case_name", "value": 0, "units": "...", "description": "one short sentence saying what it IS", "min": 0, "max": 0}],
+  "newConstants": [{"name": "Base loss fraction", "value": 0, "units": "...", "description": "one short sentence saying what it IS", "min": 0, "max": 0}],
   "parameterGuesses": ["short readable phrase for each value, unit or equation form you had to choose yourself; this is also its assumption name"],
   "structureProblems": ["short sentence, or leave empty"]
 }
@@ -174,12 +178,13 @@ export function applyEquationPatch(source, rawPatch) {
   const tableNames = new Set((source.tableFunctions || []).map(t => t?.name));
   let added = 0;
   for (const entry of Array.isArray(patch.newConstants) ? patch.newConstants : []) {
-    const name = entry?.name;
-    if (typeof name !== 'string' || !IDENT.test(name)) { blocked.push({ name: String(name ?? '(unnamed)'), reason: 'a new constant needs a plain name such as contact_rate' }); continue; }
+    const name = typeof entry?.name === 'string' ? entry.name.trim() : entry?.name;
+    if (typeof name !== 'string' || !VALID_NEW_NAME.test(name)) { blocked.push({ name: String(name ?? '(unnamed)'), reason: 'a new constant needs a readable name such as "Base loss fraction"' }); continue; }
     if (existingNames.has(name) || resolveName(name, [...existingNames]) || tableNames.has(name) || name === 'TIME') { blocked.push({ name, reason: 'already a name in the model' }); continue; }
     if (typeof entry.value !== 'number' || !Number.isFinite(entry.value)) { blocked.push({ name, reason: 'a new constant needs a numeric value' }); continue; }
     if (added >= MAX_NEW_CONSTANTS) { blocked.push({ name, reason: `at most ${MAX_NEW_CONSTANTS} new constants per patch` }); continue; }
-    const constant = { id: `const_${name}`.toLowerCase(), name };
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'constant';
+    const constant = { id: `const_${slug}`, name };
     for (const f of NEW_CONSTANT_FIELDS) if (entry[f] !== undefined && entry[f] !== null && entry[f] !== '') constant[f] = f === 'value' || f === 'min' || f === 'max' ? Number(entry[f]) : String(entry[f]);
     // An id that collides with an existing element gets a suffix; ids are stable once saved.
     const taken = new Set(['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions'].flatMap(k => (model[k] || []).map(v => v.id)));

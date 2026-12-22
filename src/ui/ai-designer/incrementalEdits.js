@@ -1,6 +1,7 @@
 // A narrow, operation-based editing path for Loop's in-app Describe.
 // Uses the same pure, atomic engine as the MCP instead of rewriting JSON.
 // Unsupported/ambiguous requests are deliberately routed to full generation.
+import { elementNamingRules } from '../../llm/elementNaming.js';
 import { applyEdits, EditError } from '../../../mcp/src/edit.js';
 
 export const DESCRIBE_EDIT_OPS = [
@@ -56,7 +57,9 @@ Shapes:
 {"op":"name_loop","path":["variable names in directed cycle order"],"name":"Meaningful mechanism name"} (or verified stableId instead of path; name:null removes one name)
 Name only requested meaningful mechanisms, never every structural cycle. Paths must close using dependencies or flow accumulation; constants and initialization are excluded. Never invent stable IDs or use R1/B2 labels. Preserve unmentioned names; structural names do not establish run dominance.
 Never change anything not requested; never invent extra operations. Never set force, subModel, or unrelated fields.
-Use exact existing variable names. Only choose operations if ALL parts of the request fit; otherwise full_model. Choose the operation matching the element's kind: use add_flow when adding a rate that fills or drains an existing stock (from/to must name existing stocks); add_stock only for a new quantity that accumulates over time; add_auxiliary only for a quantity calculated from others; add_constant only for a fixed parameter. Never add an auxiliary for a rate that changes a stock — if the required stock does not exist yet, return mode:"full_model".
+Use exact existing variable names. Only choose operations if ALL parts of the request fit; otherwise full_model. Choose the operation matching the element's kind: use add_flow when adding a rate that fills or drains an existing stock (from/to must name existing stocks); add_stock only for a new quantity that accumulates over time; add_auxiliary only for a quantity calculated from others; add_constant only for a fixed parameter. Never add an auxiliary for a rate that changes a stock - if the required stock does not exist yet, return mode:"full_model".
+${elementNamingRules()}
+Note for equations in update/add_*: a new element name with spaces is written in double quotes exactly as defined ("Base loss fraction"), never with underscores.
 Maximum 12 operations. If unsure, full_model.
 Current model variables: ${JSON.stringify(variables)}
 Current loop names: ${JSON.stringify(model.loopNames || {})}

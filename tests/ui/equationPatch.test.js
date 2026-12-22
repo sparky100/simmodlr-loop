@@ -96,23 +96,38 @@ describe('applyEquationPatch', () => {
     for (const n of ['joining', 'conversion', 'new_flow', 'rename_me', 'stocks', 'auxiliaries', 'causalLinks', 'evidence']) expect(names).toContain(n);
   });
 
-  test('new constants: plain names, numeric values, no clashes, unique ids', () => {
+  test('new constants: readable names, numeric values, no clashes, unique ids', () => {
     const { model, applied, blocked } = applyEquationPatch(base(), {
       newConstants: [
-        { name: 'initial_prospects', value: 10000, units: 'people', description: 'People at the start.', min: 5000, max: 20000 },
-        { name: 'contact_rate', value: 1 }, // clash
-        { name: 'bad name', value: 1 },
+        { name: 'Initial prospects', value: 10000, units: 'people', description: 'People at the start.', min: 5000, max: 20000 },
+        { name: 'contact_rate', value: 1 }, // clash (near-miss of existing contact_rate)
+        { name: 'bad"name', value: 1 }, // cannot be written in an equation
         { name: 'no_value' },
         { name: 'TIME', value: 1 },
       ],
     });
-    expect(model.constants.map(c => c.name)).toEqual(['contact_rate', 'conversion', 'cap', 'initial_prospects']);
+    expect(model.constants.map(c => c.name)).toEqual(['contact_rate', 'conversion', 'cap', 'Initial prospects']);
     expect(model.constants.at(-1)).toMatchObject({ id: 'const_initial_prospects', value: 10000, units: 'people', min: 5000, max: 20000 });
     expect(applied).toHaveLength(1);
-    expect(blocked.map(b => b.name).sort()).toEqual(['TIME', 'bad name', 'contact_rate', 'no_value']);
+    expect(blocked.map(b => b.name).sort()).toEqual(['TIME', 'bad"name', 'contact_rate', 'no_value']);
     // No new stock, flow, auxiliary or link.
     expect(model.stocks).toHaveLength(2);
     expect(model.flows).toHaveLength(1);
+  });
+
+  test('a spaced constant name is quoted in equations and gets a slug-like id', () => {
+    const src = base();
+    src.auxiliaries[0] = { ...src.auxiliaries[0], equation: '0', placeholder: true };
+    const { model, applied, blocked } = applyEquationPatch(src, {
+      equations: [{ name: 'reach', equation: 'customers * "Base loss fraction" + base_loss_fraction' }],
+      newConstants: [{ name: 'Base loss fraction', value: 0.2, units: 'fraction', description: 'Share lost to injury.' }],
+    });
+    expect(blocked).toEqual([]);
+    expect(applied.map(a => a.name)).toEqual(['reach', 'Base loss fraction']);
+    const added = model.constants.find(c => c.name === 'Base loss fraction');
+    expect(added).toMatchObject({ id: 'const_base_loss_fraction', value: 0.2, units: 'fraction' });
+    // Both the quoted reference and the unquoted near-miss are the exact name.
+    expect(model.auxiliaries[0].equation).toBe('customers * "Base loss fraction" + "Base loss fraction"');
   });
 
   test('non-numeric values and duplicate element names are blocked; garbage input is safe', () => {
@@ -147,6 +162,9 @@ describe('buildEquationPatchPrompt', () => {
     expect(p).toContain('Person: about 500');
     expect(p).toContain('Equation grammar');
     expect(p).toContain('structureProblems');
+    expect(p).toContain('Base loss fraction');
+    expect(p).toContain('Never use snake_case, camelCase, underscores');
+    expect(p).not.toContain('snake_case_name');
     expect(p).not.toContain('Required schema');
     expect(p).not.toContain('"subModelId"');
   });

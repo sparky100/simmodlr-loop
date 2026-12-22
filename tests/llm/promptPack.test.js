@@ -79,7 +79,7 @@ describe('Boolean & percent-display constants', () => {
   test('grammar rules explain how a boolean switch behaves in equations', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
     expect(p).toContain('"isBoolean": true');
-    expect(p).toContain('IF_THEN_ELSE(enable_advertising = 1');
+    expect(p).toContain('IF_THEN_ELSE("Enable advertising" = 1');
     expect(p).toContain('"displayAsPercent": true');
   });
 
@@ -207,15 +207,16 @@ describe('Table functions', () => {
     expect(p).toContain("tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, basis: 'stated'|'inferred' (new or changed items only), xyData: [{x, y}], subscripts?, exceptTables?}]");
   });
 
-  test('grammar explains LOOKUP(tableName, x) references a table function by name, not id', () => {
+  test('grammar explains LOOKUP(tableName, x) references a table function by name, quoted when it has spaces', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
     expect(p).toContain('LOOKUP(tableName, x) looks up x in a table function');
-    expect(p).toContain('"name" field used as a bare identifier (not its "id")');
+    expect(p).toContain('"name" field written like any other name');
+    expect(p).toContain('never its "id"');
   });
 
   test('grammar documents the LOOKUP(tableName, TIME) time-varying-driver idiom', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
-    expect(p).toContain('LOOKUP(ambient_temp_table, TIME)');
+    expect(p).toContain('LOOKUP("Ambient temperature", TIME)');
     expect(p).toContain('"inputVariableId" null');
   });
 
@@ -229,7 +230,7 @@ describe('Table functions', () => {
   test('the exported prompt pack inherits the same table-function schema and rules', () => {
     const p = buildPromptPackText();
     expect(p).toContain("tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, basis: 'stated'|'inferred' (new or changed items only), xyData: [{x, y}], subscripts?, exceptTables?}]");
-    expect(p).toContain('LOOKUP(ambient_temp_table, TIME)');
+    expect(p).toContain('LOOKUP("Ambient temperature", TIME)');
   });
 });
 
@@ -357,7 +358,7 @@ describe('Formula shape and descriptions', () => {
 
   test('the rule illustrates the same named steps the handed-over example uses', () => {
     const p = buildAIDesignerPrompt('Model a tariff', {}, []);
-    for (const name of ['blended_kwh', 'energy_cost', 'grossed_up_volume', 'unit_rate']) {
+    for (const name of ['"Blended energy"', '"Energy cost"', '"Volume after losses"', '"Unit rate"']) {
       expect(p).toContain(name);
     }
   });
@@ -365,7 +366,7 @@ describe('Formula shape and descriptions', () => {
   test('in-app prompt requires a one-line identity description, not a restatement', () => {
     const p = buildAIDesignerPrompt('Model a tariff', {}, []);
     expect(p).toContain('saying what it IS');
-    expect(p).toContain('Not "Used in unit_rate"');
+    expect(p).toContain('Not "Used in unit rate"');
   });
 
   test('the exported prompt pack carries both rules', () => {
@@ -397,6 +398,36 @@ describe('Batch 3: output sections and model credibility', () => {
       expect(prompt).toContain('Prefer the simplest structure');
     }
     expect(buildPromptPackText()).toContain('For a NEW model, add outputGroups only');
+  });
+});
+
+describe('Element naming', () => {
+  test('both prompts state one human-readable naming convention for every element kind', () => {
+    for (const p of [buildAIDesignerPrompt('Model a population', {}, []), buildPromptPackText()]) {
+      expect(p).toContain('Element naming — one consistent convention for every stock, flow, auxiliary, constant, table function, subscript range and sub-model');
+      expect(p).toContain('short, human-readable names in sentence case with ordinary words separated by single spaces');
+      expect(p).toContain('Never use snake_case, camelCase, underscores, type prefixes');
+      expect(p).toContain('"Injury status"');
+      expect(p).toContain('"Base loss fraction"');
+      expect(p).toContain('preserve every existing element\'s "name" and capitalisation verbatim');
+      expect(p).toContain('match that model\'s prevailing naming style');
+    }
+  });
+
+  test('the old snake_case default and type-prefix advice is gone', () => {
+    for (const p of [buildAIDesignerPrompt('Model a population', {}, []), buildPromptPackText()]) {
+      expect(p).not.toContain('use simple descriptive names like "prey", "predator", "contact_rate"');
+      expect(p).not.toContain('Do NOT use prefixes like "stock_"');
+      expect(p).toContain('a name with spaces or other characters is written in double quotes exactly as defined');
+      expect(p).toContain('"Injury status"');
+    }
+  });
+
+  test('equation examples use quoted spaced names consistently', () => {
+    for (const p of [buildAIDesignerPrompt('Model a population', {}, []), buildPromptPackText()]) {
+      expect(p).toContain('Write "Population" * "Birth rate", not "Population" * 0.03');
+      expect(p).toContain('"Trainees" / "Training time" gives "-" from "Training time"');
+    }
   });
 });
 
