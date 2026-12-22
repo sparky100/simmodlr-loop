@@ -136,7 +136,7 @@ test('format: the schema and rules, with an example model', async () => {
   // assistant meets the rule in the rules block and again in a model whose
   // unit rate is those named steps.
   assert.match(res.text, /Depth is the test, not length/);
-  assert.match(res.text, /"name": "grossed_up_volume"/);
+  assert.match(res.text, /"name": "Volume after losses"/);
   assert.doesNotMatch(res.text, /RESPONSE FORMAT:/);
   assert.match((await call('loop_get_format', { example: 'with-data' })).text, /"dataPoints"/);
 });

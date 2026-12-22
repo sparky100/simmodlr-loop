@@ -1,4 +1,5 @@
 import { GOAL_METRICS, GOAL_OPERATORS } from '../../engine/goalsEvaluation.js';
+import { elementNamingRules } from '../elementNaming.js';
 
 // Prompt fragments shared by every interview strategy — evidence/assumption
 // capture and the per-turn response contract are explicitly "not strategy-
@@ -50,6 +51,9 @@ export function scopeAndHorizonInstructions() {
 // One LLM call per turn: the delta of what changed, plus the next question.
 export function responseFormatInstructions() {
   return `POLARITY: "+" means more of the cause means more of the effect; "-" means more of the cause means less of the effect; use "unknown" when the person is unsure or says it depends, and say so in your restatement. Never pick a sign just to fill the field.
+
+${elementNamingRules()}
+A name with spaces is written in double quotes exactly as defined whenever an equation or a script refers to it ("Injury status"); never replace spaces with underscores or change capitals. Use an existing element's exact name from "Extracted so far" or "EXISTING MODEL" when referring to it.
 
 FEEDBACK MECHANISMS: explore a few relevant closed causal paths rather than cataloguing every possible cycle. Use meaningful conversational names and preserve any author names supplied. A conceptual loop is a hypothesis; do not claim it dominates behaviour before simulation analysis. Constants and initialization dependencies are not feedback-loop members. If signs are unknown or conditional, keep that uncertainty explicit. This interview response schema does not persist loop names: do not invent loop IDs or add loopNames/loopNameChanges to extractedDelta; saved naming can be applied in Describe after the structure is verified.
 

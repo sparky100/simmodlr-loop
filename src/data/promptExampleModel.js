@@ -7,7 +7,7 @@
 // habits are:
 //
 //   - a formula that would nest is written as named steps instead
-//     (blended_kwh -> energy_cost -> grossed_up_volume -> unit_rate), which is
+//     ("Blended energy" -> "Energy cost" -> "Volume after losses" -> "Unit rate"), which is
 //     the shape the CRITICAL RULES section of buildAIDesignerPrompt describes;
 //   - every variable carries a one-line identity description;
 //   - outputs are grouped into named sections a reader can scan.
@@ -31,9 +31,9 @@ export const promptExampleModel = {
   stocks: [
     {
       id: 'st_customers',
-      name: 'customers',
+      name: 'Customers',
       units: 'accounts',
-      initialEquation: 'initial_customers',
+      initialEquation: '"Initial customers"',
       nonNegative: true,
       description: 'The accounts on the tariff, and the base the unit rate is spread over.',
       subModelId: 'sm_customers',
@@ -42,9 +42,9 @@ export const promptExampleModel = {
   flows: [
     {
       id: 'fl_acquisitions',
-      name: 'acquisitions',
+      name: 'Acquisitions',
       units: 'accounts/month',
-      equation: 'customers * acquisition_rate * price_attractiveness',
+      equation: 'Customers * "Acquisition rate" * "Price attractiveness"',
       sourceStockId: null,
       destStockId: 'st_customers',
       description: 'Accounts won each month — helped when the rate undercuts what customers would otherwise pay.',
@@ -52,9 +52,9 @@ export const promptExampleModel = {
     },
     {
       id: 'fl_churn',
-      name: 'churn',
+      name: 'Churn',
       units: 'accounts/month',
-      equation: 'customers * churn_rate',
+      equation: 'Customers * "Churn rate"',
       sourceStockId: 'st_customers',
       destStockId: null,
       description: 'Accounts lost each month to switching or moving house.',
@@ -64,89 +64,89 @@ export const promptExampleModel = {
   auxiliaries: [
     {
       id: 'aux_blended_kwh',
-      name: 'blended_kwh',
+      name: 'Blended energy',
       units: 'kWh/year',
-      equation: 'customers * customer_shape',
+      equation: 'Customers * "Customer shape"',
       description: 'The electricity the accounts use in a year, before network losses are added.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_fwd_curve_price',
-      name: 'fwd_curve_price',
+      name: 'Forward price',
       units: '£/kWh',
-      equation: 'LOOKUP(forward_curve, TIME)',
+      equation: 'LOOKUP("Forward curve", TIME)',
       description: 'The traded forward price for this month of delivery.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_load_shape_ratio',
-      name: 'load_shape_ratio',
+      name: 'Load shape ratio',
       units: 'fraction',
-      equation: 'XIDZ(customer_shape, base_shape, 1)',
+      equation: 'XIDZ("Customer shape", "Base shape", 1)',
       description: "How this customer's consumption compares with the base shape the published price assumes.",
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_energy_cost',
-      name: 'energy_cost',
+      name: 'Energy cost',
       units: '£/year',
-      equation: 'blended_kwh * fwd_curve_price * load_shape_ratio',
+      equation: '"Blended energy" * "Forward price" * "Load shape ratio"',
       description: 'What the energy itself costs for the year, before losses and capacity.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_grossed_up_volume',
-      name: 'grossed_up_volume',
+      name: 'Volume after losses',
       units: 'kWh/year',
-      equation: 'blended_kwh * (1 - loss_factor)',
+      equation: '"Blended energy" * (1 - "Loss factor")',
       description: 'The electricity that has to be bought to cover what the accounts use, once network losses are added.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_billable_volume',
-      name: 'billable_volume',
+      name: 'Billable volume',
       units: 'kWh/year',
-      equation: 'MAX(grossed_up_volume, volume_floor)',
+      equation: 'MAX("Volume after losses", "Volume floor")',
       description: 'The volume the rate is spread over, never below a token floor so the rate stays defined with no accounts.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_unit_rate',
-      name: 'unit_rate',
+      name: 'Unit rate',
       units: '£/kWh',
-      equation: '(energy_cost + capacity_cost) / billable_volume',
+      equation: '("Energy cost" + "Capacity cost") / "Billable volume"',
       description: 'The price charged per unit of energy: energy and capacity, spread over the volume bought.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_unit_margin',
-      name: 'unit_margin',
+      name: 'Unit margin',
       units: '£/kWh',
-      equation: 'unit_rate - unit_cost',
+      equation: '"Unit rate" - "Unit cost"',
       description: 'What the tariff keeps per unit after paying for the energy itself.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_annual_margin',
-      name: 'annual_margin',
+      name: 'Annual margin',
       units: '£/year',
-      equation: 'unit_margin * blended_kwh',
+      equation: '"Unit margin" * "Blended energy"',
       description: 'The margin the whole book earns in a year.',
       subModelId: 'sm_pricing',
     },
     {
       id: 'aux_compared_rate',
-      name: 'compared_rate',
+      name: 'Compared rate',
       units: '£/kWh',
-      equation: 'MAX(unit_rate, rate_floor)',
+      equation: 'MAX("Unit rate", "Rate floor")',
       description: 'The unit rate customers compare with the market, never below a small floor so the comparison cannot explode.',
       subModelId: 'sm_customers',
     },
     {
       id: 'aux_price_attractiveness',
-      name: 'price_attractiveness',
+      name: 'Price attractiveness',
       units: 'fraction',
-      equation: 'MIN(target_rate / compared_rate, max_price_attractiveness)',
+      equation: 'MIN("Target rate" / "Compared rate", "Max price attractiveness")',
       description: 'How the tariff looks against the market price: 1 is level with it, above 1 is cheaper for the customer.',
       subModelId: 'sm_customers',
     },
@@ -154,7 +154,7 @@ export const promptExampleModel = {
   constants: [
     {
       id: 'co_initial_customers',
-      name: 'initial_customers',
+      name: 'Initial customers',
       units: 'accounts',
       value: 40000,
       description: 'Accounts on the tariff when the simulation starts.',
@@ -162,7 +162,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_customer_shape',
-      name: 'customer_shape',
+      name: 'Customer shape',
       units: 'kWh/account/year',
       value: 3500,
       description: 'The average annual consumption of one account on this tariff.',
@@ -170,7 +170,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_base_shape',
-      name: 'base_shape',
+      name: 'Base shape',
       units: 'kWh/account/year',
       value: 3200,
       description: 'The consumption per account the published price is quoted against.',
@@ -178,7 +178,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_capacity_cost',
-      name: 'capacity_cost',
+      name: 'Capacity cost',
       units: '£/year',
       value: 4200000,
       min: 0,
@@ -188,7 +188,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_loss_factor',
-      name: 'loss_factor',
+      name: 'Loss factor',
       units: 'fraction',
       value: 0.06,
       min: 0,
@@ -198,7 +198,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_unit_cost',
-      name: 'unit_cost',
+      name: 'Unit cost',
       units: '£/kWh',
       value: 0.085,
       min: 0,
@@ -208,7 +208,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_volume_floor',
-      name: 'volume_floor',
+      name: 'Volume floor',
       units: 'kWh/year',
       value: 1,
       description: 'A token volume that keeps the unit rate defined when there are no accounts.',
@@ -216,7 +216,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_rate_floor',
-      name: 'rate_floor',
+      name: 'Rate floor',
       units: '£/kWh',
       value: 0.01,
       description: 'The lowest rate customers compare against, so a near-zero rate cannot make the comparison explode.',
@@ -224,7 +224,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_target_rate',
-      name: 'target_rate',
+      name: 'Target rate',
       units: '£/kWh',
       value: 0.24,
       min: 0.05,
@@ -234,7 +234,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_max_price_attractiveness',
-      name: 'max_price_attractiveness',
+      name: 'Max price attractiveness',
       units: 'fraction',
       value: 1.5,
       min: 1,
@@ -244,7 +244,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_acquisition_rate',
-      name: 'acquisition_rate',
+      name: 'Acquisition rate',
       units: 'fraction/month',
       value: 0.02,
       min: 0,
@@ -254,7 +254,7 @@ export const promptExampleModel = {
     },
     {
       id: 'co_churn_rate',
-      name: 'churn_rate',
+      name: 'Churn rate',
       units: 'fraction/month',
       value: 0.015,
       min: 0,
@@ -267,7 +267,7 @@ export const promptExampleModel = {
   tableFunctions: [
     {
       id: 'tf_forward_curve',
-      name: 'forward_curve',
+      name: 'Forward curve',
       inputVariableId: null,
       outputUnits: '£/kWh',
       interpolation: 'linear',

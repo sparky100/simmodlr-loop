@@ -13,6 +13,54 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## One consistent element-naming convention across every builder and editor prompt
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+Describe produced equations mixing names with spaces and new snake_case names
+(e.g. `Stamina * (base_loss_fraction + "Injury status" * injury_loss_fraction)`).
+The prompts taught contradictory conventions: the Describe example and formula
+rule used snake_case, the Interview produced spaced names, and the equations-only
+patch only accepted snake_case identifiers for new constants.
+
+### What shipped
+- **`src/llm/elementNaming.js`** (new, pure): one shared rule used by Describe,
+  Add equations, incremental edits, equations-only patches, Interview and the
+  Prompt Pack. New models use short sentence-case names with ordinary words
+  separated by single spaces (`Injury status`, `Base loss fraction`, `Stamina`);
+  no snake_case, camelCase, underscores or type prefixes. `id` stays internal
+  and may be slug-like. Equations quote names with spaces exactly as defined.
+  Existing models keep every existing name verbatim; new elements match the
+  model's prevailing style (spaced if it uses spaces, snake_case only if it
+  consistently uses snake_case; mixed models use readable spaced names).
+- **`src/llm/prompts.js`**: grammar, critical rules and every example now use
+  quoted spaced names (including table functions in `LOOKUP`); the old
+  "use simple descriptive names like contact_rate" rule and prefix example are
+  gone. `PROMPT_PACK.md` regenerated.
+- **`src/ui/ai-designer/equationPatch.js`**: new constants may have readable
+  spaced names (quoted in equations, slug-like generated id); response example
+  and rules updated from `snake_case_name` to `Base loss fraction`.
+- **`AIDesigner.jsx`, `addEquations.js`, `incrementalEdits.js`**: shared naming
+  rule added; guess/error examples use spaced names.
+- **Interview**: every strategy's response contract carries the shared naming
+  rule and the exact-quote rule for equations/scripts.
+- **`src/data/promptExampleModel.js`**: the served example ("Electricity
+  tariff") now uses spaced sentence-case names throughout, with quoted
+  references and `LOOKUP("Forward curve", TIME)`.
+- **MCP skill + format docs**: `mcp/skills/loop-modelling/SKILL.md` and
+  `docs/model-json-format.md` describe the same convention and examples.
+- **MCP 0.8.109** repacked with the updated prompt pack, skill and example.
+
+### Verification
+`tests/llm/promptPack.test.js` (naming rule, quoted grammar, example alignment),
+`tests/llm/interview.test.js` (all strategies), `tests/ui/equationPatch.test.js`
+(spaced new constant, near-miss repair, prompt), `tests/ui/addEquationsSpacedNames.test.jsx`,
+`tests/mcp/loopMcpTools.test.js`, round-trip and MCP e2e 27/27. Engine suite
+2,877 passing plus the known synthetic-stress wall-clock timeout under load;
+targeted UI suites passing; production build and MCP check pass.
+
+---
+
 ## Meaningful assumption names across Describe, Interview, MCP and the Prompt Pack
 **Date:** December 2026 | **Status:** Complete
 

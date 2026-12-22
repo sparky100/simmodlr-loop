@@ -81,6 +81,16 @@ preserves curated backing records and offers to save guesses as assumptions.
 The external prompt pack and MCP can author the native registers directly.
 They must not mistake missing sources for a reason to block a provisional model.
 
+Element names are the human-readable identifiers modellers see on the canvas,
+in the Inspector, in equations and in documentation. For a new model use short
+sentence-case names with ordinary words separated by single spaces (for example
+`Injury status`, `Base loss fraction`, `Population`, `Birth rate`), never
+snake_case, camelCase, underscores or type prefixes. A name with spaces is
+written in double quotes in equations exactly as defined (`"Base loss fraction"`).
+`id` is an internal key and may remain slug-like. Existing models keep their
+names verbatim; a new element added to an existing model matches that model's
+prevailing style so the model stays consistent.
+
 ## Validation
 
 `tests/mcp/modelInterchange.roundtrip.test.js` exercises app preparation and

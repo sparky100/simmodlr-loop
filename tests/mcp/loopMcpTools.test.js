@@ -115,7 +115,7 @@ describe('format and runs', () => {
 
     // The named steps the prompt's illustration uses are the ones in the model,
     // so the prose and the example cannot drift apart.
-    for (const name of ['blended_kwh', 'energy_cost', 'grossed_up_volume', 'unit_rate']) {
+    for (const name of ['Blended energy', 'Energy cost', 'Volume after losses', 'Unit rate']) {
       expect(names.has(name)).toBe(true);
     }
   });
