@@ -241,6 +241,26 @@ describe('ModelDetail — opening a model', () => {
   });
 });
 
+describe('ModelDetail - AI provenance review', () => {
+  test('the header chip opens a review dialog over the current page and closing returns to it', async () => {
+    mockModelJson = {
+      ...baseModelJson(),
+      provenance: { elements: { s1: { feature: 'mcp', basis: 'unknown', review: 'unreviewed' } }, causalLinks: {} },
+    };
+    renderAtAccessTab();
+    await screen.findByText('Export JSON');
+    const chip = await screen.findByTestId('review-ai-provenance');
+    expect(chip.textContent).toBe('AI-generated · 1 to review');
+    fireEvent.click(chip);
+    expect(screen.getByRole('dialog', { name: 'Review AI-generated items' })).toBeTruthy();
+    // Opening the review did not switch away from Access & Sharing.
+    expect(screen.getByText('Export JSON')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close review' }));
+    expect(screen.queryByRole('dialog', { name: 'Review AI-generated items' })).toBeNull();
+    expect(screen.getByText('Export JSON')).toBeTruthy();
+  });
+});
+
 // UX-35: undo/redo used to be gated on activeView === 'model', but every
 // tab except Run History wires edits into the same historyHook.
 describe('ModelDetail — undo/redo visible wherever onChange is live (UX-35)', () => {

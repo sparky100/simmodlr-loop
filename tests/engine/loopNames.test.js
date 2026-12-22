@@ -22,6 +22,20 @@ test('rejects invented IDs, constants, nonclosing paths, repeated members and am
   expect(()=>applyLoopNameChanges(m,[{path:['s','f'],name:''}])).toThrow();
   expect(m.loopNames).toEqual({stale:'Existing name'});
 });
+test('a flow pipe and a drawn causal link between the same pair resolve to the drawn link', () => {
+  const m = {
+    stocks: [{ id: 's', name: 'infected', initialEquation: '1' }],
+    flows: [{ id: 'f', name: 'infection', equation: 'rate * infected', sourceStockId: null, destStockId: 's' }],
+    auxiliaries: [{ id: 'rate', name: 'rate', equation: '0.1' }],
+    constants: [{ id: 'k', name: 'k', value: 0.1 }],
+    causalLinks: [{ id: 'cl_infection', fromId: 'f', toId: 's', polarity: '+' }],
+  };
+  const loop = resolveLoopPath(m, { path: ['infection', 'infected'] });
+  expect(loop.linkIds).toContain('cl_infection');
+  expect(loop.linkIds).not.toContain('__pipe__f__out');
+  expect(resolveLoopPath(m, { path: ['f', 's'] }).stableId).toBe(loop.stableId);
+});
+
 test('MCP operation and transient JSON proposals preserve unrelated metadata', () => {
   const m={...base(),notes:'Author notes',graph:{nodes:{}}};
   const {model}=applyEdits(m,[{op:'name_loop',path:['Inventory','Shipping'],name:'Depletion'}]);

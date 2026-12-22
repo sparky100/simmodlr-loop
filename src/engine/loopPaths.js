@@ -35,8 +35,16 @@ function browserGraph(model) {
     drawn.add(`${link.fromId}>${link.toId}`);
   }
   for (const flow of flows) {
-    if (byId.has(flow.destStockId)) { add(flow.id, flow.destStockId, `__pipe__${flow.id}__out`, '+'); drawn.add(`${flow.id}>${flow.destStockId}`); }
-    if (byId.has(flow.sourceStockId)) add(flow.id, flow.sourceStockId, `__pipe__${flow.id}__feedback`, '-');
+    const destKey = `${flow.id}>${flow.destStockId}`;
+    if (byId.has(flow.destStockId) && !drawn.has(destKey)) {
+      add(flow.id, flow.destStockId, `__pipe__${flow.id}__out`, '+');
+      drawn.add(destKey);
+    }
+    const sourceKey = `${flow.id}>${flow.sourceStockId}`;
+    if (byId.has(flow.sourceStockId) && !drawn.has(sourceKey)) {
+      add(flow.id, flow.sourceStockId, `__pipe__${flow.id}__feedback`, '-');
+      drawn.add(sourceKey);
+    }
   }
   for (const variable of [...flows, ...auxiliaries]) {
     const p = parsed.get(variable.id);

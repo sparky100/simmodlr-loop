@@ -180,6 +180,23 @@ test('Describe previews the proposed loop name and saves it on acceptance',async
  expect(onChange.mock.calls[0][0]).not.toHaveProperty('loopNameChanges');
 });
 
+test('an invalid optional loop-name suggestion is ignored instead of failing the Describe request', async () => {
+  callModelBuilder.mockResolvedValueOnce(JSON.stringify({
+    ...good,
+    loopNameChanges: [{ path: ['density', 'pop'], name: 'Not a loop' }],
+  }));
+  const onChange = vi.fn();
+  render(<AIDesigner model={empty} onChange={onChange} />);
+  send('a growing population with a loop name');
+  expect(await screen.findByTestId('diff-summary')).toBeTruthy();
+  expect(await screen.findByText(/ignored the suggested loop name/)).toBeTruthy();
+  expect(screen.queryByText(/Something went wrong talking to the AI/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Accept$/ }));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(Object.values(onChange.mock.calls[0][0].loopNames || {})).not.toContain('Not a loop');
+  expect(onChange.mock.calls[0][0]).not.toHaveProperty('loopNameChanges');
+});
+
 describe('AIDesigner — Add equations', () => {
   const shape = {
     id: 'm3', name: 'Adoption',

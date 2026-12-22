@@ -35,6 +35,7 @@ import { useTheme } from './shared/ThemeContext.jsx';
 import { IconLock, IconUndo, IconRedo, IconSave } from './shared/Icon.jsx';
 import DismissibleHint from './shared/DismissibleHint.jsx';
 import ConfirmDialog from './shared/ConfirmDialog.jsx';
+import AIProvenanceReviewDialog from './shared/AIProvenanceReviewDialog.jsx';
 import { CommentsProvider } from './shared/CommentsContext.jsx';
 
 // Recursively finds every non-finite number (NaN/Infinity) in a model,
@@ -206,7 +207,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // re-run). VisualDesigner.jsx reads it as a one-shot "focus" signal, same
   // shape as focusVariableId above, just without a per-target id to carry.
   const [focusHealthToken, setFocusHealthToken] = useState(0);
-  const [focusProvenanceToken, setFocusProvenanceToken] = useState(0);
+  const [reviewProvenanceOpen, setReviewProvenanceOpen] = useState(false);
   const [loading, setLoading]       = useState(true);
   // Someone else's model (public, or shared as a viewer) opens view-only:
   // they can explore and run it but nothing is saved, and "Make a copy"
@@ -473,13 +474,11 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     setFocusHealthToken(x => x + 1);
   }
 
-  // The header's "AI-generated · N to review" chip: same destination and
-  // one-shot token shape as handleReviewHealth, but opens the Model panel's
-  // AI provenance section instead of Health.
+  // The header's "AI-generated · N to review" chip opens the review queue
+  // over the current page, so reviewing links never navigates away from
+  // Define -> Causal Links (or any other surface).
   function handleReviewProvenance() {
-    setAuthoringMode('visual');
-    setActiveView('model');
-    setFocusProvenanceToken(x => x + 1);
+    setReviewProvenanceOpen(true);
   }
 
   // Jump to Define and tell FormsEditor which variable's card to switch to,
@@ -939,17 +938,17 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
         },
       }, model.is_public ? 'Public' : 'Private'),
 
-      provenanceSummary.unreviewed > 0 && React.createElement('button', {
+      provenanceSummary.needsReview > 0 && React.createElement('button', {
         type: 'button',
         onClick: handleReviewProvenance,
         'data-testid': 'review-ai-provenance',
-        title: 'This model contains AI-generated structure that has not been reviewed in Loop. Open the AI provenance section in the Model panel.',
+        title: 'This model contains AI-generated structure that still needs review. Open the review queue without leaving this page.',
         style: {
           fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold, letterSpacing: '0.04em',
           color: d.warning, border: `1px solid ${d.warning}`, borderRadius: t.radius.sm, padding: '2px 8px',
           background: 'none', cursor: 'pointer', flexShrink: 0, minHeight: 24,
         },
-      }, `AI-generated · ${provenanceSummary.unreviewed} to review`),
+      }, `AI-generated · ${provenanceSummary.needsReview} to review`),
 
       model.is_locked && React.createElement('span', {
         title: 'This model is locked — edits are disabled until it is unlocked from the library.',
@@ -1178,7 +1177,6 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
           // this one-shot token tells VisualDesigner to also expand the
           // panel, switch to Model scope, and open+scroll to Health.
           focusHealth: focusHealthToken,
-          focusProvenance: focusProvenanceToken,
         }),
       ),
       activeView === 'model' && authoringMode === 'ai'     && React.createElement(AIDesigner, { model, onChange: handleModelChange, userId, pendingPrompt: describeHandoff, onSwitchMode: setAuthoringMode }),
@@ -1210,6 +1208,13 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
         onRestore: restored => handleModelChange(rehydrateRestoredModel(restored, model)),
       }))),
     )),
+
+    reviewProvenanceOpen && React.createElement(AIProvenanceReviewDialog, {
+      model,
+      onChange: handleModelChange,
+      readOnly: viewOnly || model.is_locked,
+      onClose: () => setReviewProvenanceOpen(false),
+    }),
 
     // ADR-023: someone else saved this model since it was loaded.
     conflict && React.createElement(SaveConflictDialog, {

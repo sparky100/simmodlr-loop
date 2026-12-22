@@ -1,3 +1,3 @@
 {
-  "notes": "AI provenance: Describe, Interview, MCP saves and MCP edits record which elements and causal links were AI-generated, whether they were stated or inferred, and whether a person has reviewed them. Loop's Model panel and Inspectors show the tags and provide Mark reviewed; published simulators stay free of this working metadata."
+  "notes": "Loop path naming resolves a flow pipe and drawn causal link between the same pair to the drawn link instead of calling the step ambiguous. AI provenance review is simpler: mark items reviewed in place in the Model panel and Causal Links, filter by Needs review, and open a review queue from the header without leaving the current page."
 }

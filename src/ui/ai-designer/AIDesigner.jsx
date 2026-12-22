@@ -15,6 +15,7 @@ import { findMissingUnits, buildUnitsPatchPrompt, applyUnitsPatch } from './unit
 import { findPlaceholders, buildAddEquationsPrompt, protectGivenValues, checkReferenceModes } from './addEquations.js';
 import { formatValidationReport, copyText } from '../../reports/validationReport.js';
 import { extractBasisFields, withChangeProvenance, aiProvenanceSummary, aiProvenanceItems } from '../../engine/provenance.js';
+import { LoopNameError } from '../../engine/loopPaths.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { IconSparkles, IconCheck, IconCircleX, IconClipboard } from '../shared/Icon.jsx';
@@ -267,7 +268,19 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
         final = { ...protection.model, parameterGuesses: final.parameterGuesses };
         setFillInfo({ kept: protection.kept, restored: protection.restored });
       }
-      let effective = prepareEffectiveProposal(final, sourceAtRequest, { preserveInterviewLinks: forceFullModel });
+      let effective;
+      let ignoredLoopNames = '';
+      try {
+        effective = prepareEffectiveProposal(final, sourceAtRequest, { preserveInterviewLinks: forceFullModel });
+      } catch (err) {
+        // A bad optional loop-name suggestion must not discard an otherwise
+        // usable model proposal: drop the naming changes, keep the model, and
+        // say so in the review message.
+        if (!(err instanceof LoopNameError) || !Array.isArray(final.loopNameChanges)) throw err;
+        const count = final.loopNameChanges.length;
+        ignoredLoopNames = `\n\nI ignored ${count === 1 ? 'the suggested loop name' : `${count} suggested loop names`} (${err.message.replace(/^Loop /, '')}) and kept the existing loop names.`;
+        effective = prepareEffectiveProposal({ ...final, loopNameChanges: [] }, sourceAtRequest, { preserveInterviewLinks: forceFullModel });
+      }
       // A build must come with units. If the AI left some out on elements the
       // proposal adds or changes, ask once for just those; they are listed as
       // guesses to confirm, and any that are still missing are flagged below.
@@ -311,7 +324,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
       const guessNote = guesses.length ? `\n\nThings I had to guess:\n${guesses.map(g => `- ${g}`).join('\n')}` : '';
 
       if (errors.length > 0) {
-        say(`I generated a model, but it still has ${errors.length} validation error${errors.length === 1 ? '' : 's'} — they’re listed with the preview. You can copy them, ask me to fix something specific, or accept it anyway and fix it in the editor.${unitsNote}${guessNote}`);
+        say(`I generated a model, but it still has ${errors.length} validation error${errors.length === 1 ? '' : 's'} — they’re listed with the preview. You can copy them, ask me to fix something specific, or accept it anyway and fix it in the editor.${ignoredLoopNames}${unitsNote}${guessNote}`);
         return;
       }
 
@@ -329,9 +342,10 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
           : checks.some(c => c.verdict === 'matches') ? '\n\nThe run shows the behaviour you described.' : '')
         : '';
       const runNote = run.status === 'ok' ? '' : run.status === 'issues' ? '\n\nThe quick test run found possible problems — see the preview.' : `\n\n${run.message}`;
-      say(`I generated a model. Review the changes on the right and accept or reject it.${runNote}${behaviourNote}${patchNote}${keptNote}${unitsNote}${guessNote}`);
+      say(`I generated a model. Review the changes on the right and accept or reject it.${runNote}${behaviourNote}${patchNote}${keptNote}${ignoredLoopNames}${unitsNote}${guessNote}`);
     } catch (err) {
-      say(`Something went wrong talking to the AI: ${err.message}`);
+      const prefix = err instanceof LoopNameError ? 'Could not apply the proposed loop name: ' : 'Something went wrong talking to the AI: ';
+      say(`${prefix}${err.message}`);
     } finally {
       setPhase(null);
     }

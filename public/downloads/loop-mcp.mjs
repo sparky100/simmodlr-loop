@@ -31721,11 +31721,16 @@ function browserGraph(model) {
     drawn.add(`${link.fromId}>${link.toId}`);
   }
   for (const flow of flows) {
-    if (byId.has(flow.destStockId)) {
+    const destKey = `${flow.id}>${flow.destStockId}`;
+    if (byId.has(flow.destStockId) && !drawn.has(destKey)) {
       add(flow.id, flow.destStockId, `__pipe__${flow.id}__out`, "+");
-      drawn.add(`${flow.id}>${flow.destStockId}`);
+      drawn.add(destKey);
     }
-    if (byId.has(flow.sourceStockId)) add(flow.id, flow.sourceStockId, `__pipe__${flow.id}__feedback`, "-");
+    const sourceKey = `${flow.id}>${flow.sourceStockId}`;
+    if (byId.has(flow.sourceStockId) && !drawn.has(sourceKey)) {
+      add(flow.id, flow.sourceStockId, `__pipe__${flow.id}__feedback`, "-");
+      drawn.add(sourceKey);
+    }
   }
   for (const variable of [...flows, ...auxiliaries]) {
     const p = parsed.get(variable.id);
@@ -32096,11 +32101,17 @@ function findLoops(model, maxLoops, {
     if (!flow.id) continue;
     if (flow.destStockId && stockById[flow.destStockId]) {
       const key = `${flow.id}>${flow.destStockId}`;
-      push(flow.id, { to: flow.destStockId, negative: false, linkId: `__pipe__${flow.id}__out` });
-      drawn.set(key, drawn.get(key) || "pipe");
+      if (!drawn.has(key)) {
+        push(flow.id, { to: flow.destStockId, negative: false, linkId: `__pipe__${flow.id}__out` });
+        drawn.set(key, "pipe");
+      }
     }
     if (flow.sourceStockId && stockById[flow.sourceStockId]) {
-      push(flow.id, { to: flow.sourceStockId, negative: true, linkId: `__pipe__${flow.id}__feedback` });
+      const key = `${flow.id}>${flow.sourceStockId}`;
+      if (!drawn.has(key)) {
+        push(flow.id, { to: flow.sourceStockId, negative: true, linkId: `__pipe__${flow.id}__feedback` });
+        drawn.set(key, "pipe");
+      }
     }
   }
   const flowIds = new Set(flows.map((f) => f.id));
@@ -38526,8 +38537,8 @@ function pruneProvenance(model) {
   if (!changed) return model;
   return withMap(model, map);
 }
-function isNeedsReview(entry) {
-  return entry.review !== "verified" && (entry.basis === "inferred" || entry.basis === "unknown" || entry.review === "unreviewed");
+function entryNeedsReview(entry) {
+  return !!entry && entry.review !== "verified" && (entry.basis === "inferred" || entry.basis === "unknown" || entry.review === "unreviewed");
 }
 function aiProvenanceSummary(model) {
   const map = normaliseProvenance(model?.provenance);
@@ -38553,7 +38564,7 @@ function aiProvenanceSummary(model) {
       summary[entry.basis] += 1;
       summary[entry.review] += 1;
       summary.byFeature[entry.feature] += 1;
-      if (isNeedsReview(entry)) summary.needsReview += 1;
+      if (entryNeedsReview(entry)) summary.needsReview += 1;
     }
   }
   return summary;
@@ -38586,7 +38597,7 @@ function aiProvenanceItems(model) {
         id: item.id,
         name: item.name || item.id,
         entry,
-        needsReview: isNeedsReview(entry)
+        needsReview: entryNeedsReview(entry)
       });
     }
   }
@@ -38602,7 +38613,7 @@ function aiProvenanceItems(model) {
       id: link.id,
       name: `${from} \u2192 ${to}`,
       entry,
-      needsReview: isNeedsReview(entry)
+      needsReview: entryNeedsReview(entry)
     });
   }
   const order = (item) => item.needsReview ? 0 : 1;
@@ -45899,7 +45910,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.106";
+var VERSION = "0.8.107";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;

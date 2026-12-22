@@ -129,8 +129,8 @@ export function removeProvenance(model, collection, id) {
 
 // ── Summary and review list ─────────────────────────────────────────────────
 
-function isNeedsReview(entry) {
-  return entry.review !== 'verified'
+export function entryNeedsReview(entry) {
+  return !!entry && entry.review !== 'verified'
     && (entry.basis === 'inferred' || entry.basis === 'unknown' || entry.review === 'unreviewed');
 }
 
@@ -152,7 +152,7 @@ export function aiProvenanceSummary(model) {
       summary[entry.basis] += 1;
       summary[entry.review] += 1;
       summary.byFeature[entry.feature] += 1;
-      if (isNeedsReview(entry)) summary.needsReview += 1;
+      if (entryNeedsReview(entry)) summary.needsReview += 1;
     }
   }
   return summary;
@@ -184,7 +184,7 @@ export function aiProvenanceItems(model) {
       if (!entry || !ids.elements.has(item.id)) continue;
       items.push({
         kind: 'element', collection: 'elements', elementKind: ELEMENT_KIND_BY_KEY[key],
-        id: item.id, name: item.name || item.id, entry, needsReview: isNeedsReview(entry),
+        id: item.id, name: item.name || item.id, entry, needsReview: entryNeedsReview(entry),
       });
     }
   }
@@ -195,7 +195,7 @@ export function aiProvenanceItems(model) {
     const to = names.get(link.toId) || link.toId;
     items.push({
       kind: 'causalLink', collection: 'causalLinks', elementKind: 'causalLink',
-      id: link.id, name: `${from} → ${to}`, entry, needsReview: isNeedsReview(entry),
+      id: link.id, name: `${from} → ${to}`, entry, needsReview: entryNeedsReview(entry),
     });
   }
   const order = item => (item.needsReview ? 0 : 1);

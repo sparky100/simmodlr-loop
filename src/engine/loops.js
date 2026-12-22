@@ -248,11 +248,17 @@ function findLoops(model, maxLoops, {
     if (!flow.id) continue;
     if (flow.destStockId && stockById[flow.destStockId]) {
       const key = `${flow.id}>${flow.destStockId}`;
-      push(flow.id, { to: flow.destStockId, negative: false, linkId: `__pipe__${flow.id}__out` });
-      drawn.set(key, drawn.get(key) || 'pipe');
+      if (!drawn.has(key)) {
+        push(flow.id, { to: flow.destStockId, negative: false, linkId: `__pipe__${flow.id}__out` });
+        drawn.set(key, 'pipe');
+      }
     }
     if (flow.sourceStockId && stockById[flow.sourceStockId]) {
-      push(flow.id, { to: flow.sourceStockId, negative: true, linkId: `__pipe__${flow.id}__feedback` });
+      const key = `${flow.id}>${flow.sourceStockId}`;
+      if (!drawn.has(key)) {
+        push(flow.id, { to: flow.sourceStockId, negative: true, linkId: `__pipe__${flow.id}__feedback` });
+        drawn.set(key, 'pipe');
+      }
     }
   }
 
