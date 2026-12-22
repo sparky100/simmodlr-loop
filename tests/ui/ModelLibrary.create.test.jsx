@@ -53,11 +53,20 @@ describe('New Model dialog options auto-create', () => {
     expect(onOpenModel).toHaveBeenCalledWith('new1', 'visual', 'model');
   });
 
-  test('selecting Model assistant creates the model immediately and opens in ai mode', async () => {
+  test('selecting Interview creates the model immediately and opens in interview mode', async () => {
     const { onOpenModel } = setup();
     await openCreateModal();
     fireEvent.change(screen.getByPlaceholderText('e.g. SIR Epidemic Model'), { target: { value: 'My Model' } });
-    fireEvent.click(screen.getByText('Model assistant'));
+    fireEvent.click(screen.getByText('Interview'));
+    await waitFor(() => expect(createModel).toHaveBeenCalledTimes(1));
+    expect(onOpenModel).toHaveBeenCalledWith('new1', 'interview', 'model');
+  });
+
+  test('selecting Describe creates the model immediately and opens in ai mode', async () => {
+    const { onOpenModel } = setup();
+    await openCreateModal();
+    fireEvent.change(screen.getByPlaceholderText('e.g. SIR Epidemic Model'), { target: { value: 'My Model' } });
+    fireEvent.click(screen.getByText('Describe'));
     await waitFor(() => expect(createModel).toHaveBeenCalledTimes(1));
     expect(onOpenModel).toHaveBeenCalledWith('new1', 'ai', 'model');
   });
@@ -91,7 +100,7 @@ describe('New Model dialog options auto-create', () => {
 });
 
 describe('quick-start options guard against a double-click creating a duplicate model', () => {
-  // Regression: these immediate-create paths (Draw/Model assistant
+  // Regression: these immediate-create paths (Draw/Interview/Describe
   // quick-start buttons, template cards) called createFromJson directly
   // with no `disabled={creating}` guard — only the older paste-JSON
   // fallback form had one. A double-click/double-tap, or a second click
@@ -108,13 +117,13 @@ describe('quick-start options guard against a double-click creating a duplicate 
     expect(createModel).toHaveBeenCalledTimes(1);
   });
 
-  test('double-clicking Model assistant only creates one model', async () => {
+  test('double-clicking Interview only creates one model', async () => {
     setup();
     await openCreateModal();
     fireEvent.change(screen.getByPlaceholderText('e.g. SIR Epidemic Model'), { target: { value: 'My Model' } });
-    const aiBtn = screen.getByText('Model assistant').closest('button');
-    fireEvent.click(aiBtn);
-    fireEvent.click(aiBtn);
+    const interviewBtn = screen.getByText('Interview').closest('button');
+    fireEvent.click(interviewBtn);
+    fireEvent.click(interviewBtn);
     await waitFor(() => expect(createModel).toHaveBeenCalled());
     expect(createModel).toHaveBeenCalledTimes(1);
   });

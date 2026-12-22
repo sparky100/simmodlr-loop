@@ -187,7 +187,7 @@ describe('Phase 4.1: prototyping-first Interview prompts', () => {
       expect(prompt).toContain('A missing backing link is allowed');
       expect(prompt).toContain('not annotated');
       expect(prompt).toContain('ROUGH NUMBERS');
-      expect(prompt).toContain('do not require it to promote');
+      expect(prompt).toContain('do not ask for units, equations or starting values');
       expect(prompt).not.toContain('Never let an asserted causal link or reference-mode trend go unbacked');
       expect(prompt).not.toContain('follow up lightly with "how do you know?"');
     }
@@ -213,7 +213,7 @@ describe('Phase 4.1: prototyping-first Interview prompts', () => {
   test('causal mapping asks one question and can explore hypotheses', () => {
     const strategy = STRATEGY_LIST.find(s => s.id === 'causal_mapping');
     const prompt = makePrompt(strategy);
-    expect(prompt).toContain('investigate polarity and delay on later turns');
+    expect(prompt).toContain('Capture direction/polarity, mention of a delay');
     expect(prompt).toContain('exploratory hypotheses');
   });
 
@@ -311,10 +311,13 @@ describe('what the interview can see of its own captured state', () => {
   test('units, descriptions and goals are listed, with a missing unit called out', async () => {
     const { describeExtractedState } = await import('../../src/llm/interview/sharedInstructions.js');
     const text = describeExtractedState(state);
-    expect(text).toContain('Hiring rate [v1] (exogenous, people/month — New staff per month.)');
-    expect(text).toContain('Staff [s1] (people) — People employed today.');
-    expect(text).toContain('Leavers [f1] (s1 -> outside) (units missing)');
-    expect(text).toContain('Morale [v2] (auxiliary, units missing)');
+    expect(text).toContain('Hiring rate [v1] (exogenous');
+    expect(text).toContain('New staff per month.');
+    expect(text).toContain('people/month');
+    expect(text).toContain('Staff [s1] (people)');
+    expect(text).toContain('People employed today.');
+    expect(text).toContain('Leavers [f1] (s1 -> outside) (units not set)');
+    expect(text).toContain('Morale [v2] (auxiliary)');
     expect(text).toContain('Goals: Keep staff up [g1] (s1 stock final value >= 50)');
     expect(text).toContain('1 evidence, 2 assumptions');
   });

@@ -640,13 +640,15 @@ describe('strategy modules', () => {
     }
   });
 
-  test('buildTurnPrompt asks for units as each element is discussed, not in a later pass', () => {
+  test('buildTurnPrompt keeps the interview qualitative: no required units, stocks or flows', () => {
     for (const s of strategies) {
       const prompt = s.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'answer');
-      expect(prompt).toContain('UNITS — EVERY QUANTITY, AS IT IS DISCUSSED');
-      expect(prompt).toContain('fold it into the question you are already asking');
-      expect(prompt).toContain('"units" is required for every stock, flow and variable');
-      expect(prompt).toContain('Units are NOT part of this optional pass');
+      expect(prompt).toContain('QUALITATIVE ROLES');
+      expect(prompt).toContain('never ask "is this a stock or a flow?"');
+      expect(prompt).toContain('A unit or rough value is optional');
+      expect(prompt).not.toContain('UNITS - EVERY QUANTITY, AS IT IS DISCUSSED');
+      expect(prompt).not.toContain('"stocks": [');
+      expect(prompt).not.toContain('"flows": [');
     }
   });
 
@@ -666,6 +668,41 @@ describe('strategy modules', () => {
     expect(model.auxiliaries[0].units).toBe('fraction');
   });
 
+  test('qualitative role hints formalise to stocks, flows, constants and auxiliaries', () => {
+    const model = defaultExtractModel({ extractedState: {
+      ...emptyExtractedState(),
+      variables: [
+        { id: 'v_homes', name: 'Waiting homes', role: 'accumulates', description: 'Homes waiting.', basis: 'stated' },
+        { id: 'v_install', name: 'Installation rate', role: 'rate', description: 'Homes installed monthly.', basis: 'inferred' },
+        { id: 'v_grant', name: 'Grant funding', role: 'outside', description: 'Outside grant.' },
+        { id: 'v_pressure', name: 'Installer pressure', role: 'factor', description: 'Pressure to install.' },
+      ],
+    } });
+    expect(model.stocks[0]).toMatchObject({ id: 'v_homes', name: 'Waiting homes', initialEquation: '0', placeholder: true, basis: 'stated' });
+    expect(model.flows[0]).toMatchObject({ id: 'v_install', name: 'Installation rate', equation: '0', placeholder: true, basis: 'inferred' });
+    expect(model.constants[0]).toMatchObject({ id: 'v_grant', name: 'Grant funding', value: 0, placeholder: true });
+    expect(model.auxiliaries[0]).toMatchObject({ id: 'v_pressure', name: 'Installer pressure', equation: '0', placeholder: true });
+  });
+
+  test('boundary and dynamicHypothesis merge from deltas without repeating', () => {
+    const first = mergeExtractedStateDelta(emptyExtractedState(), {
+      boundary: { inside: 'waiting homes, installers', outside: 'grant funding' },
+      dynamicHypothesis: 'Waiting rises while installer capacity limits completions.',
+    });
+    expect(first.state.boundary).toMatchObject({ inside: 'waiting homes, installers', outside: 'grant funding', leftOut: '' });
+    expect(first.state.dynamicHypothesis).toContain('installer capacity');
+    expect(first.deltaSize).toBe(2);
+    const same = mergeExtractedStateDelta(first.state, {
+      boundary: { inside: 'waiting homes, installers' },
+      dynamicHypothesis: first.state.dynamicHypothesis,
+    });
+    expect(same.deltaSize).toBe(0);
+    const updated = mergeExtractedStateDelta(first.state, { boundary: { leftOut: 'contractor pricing' } });
+    expect(updated.state.boundary.leftOut).toBe('contractor pricing');
+    expect(updated.state.boundary.inside).toBe('waiting homes, installers');
+    expect(updated.deltaSize).toBe(1);
+  });
+
   test('every strategy prompt asks for human-readable spaced element names and exact quoting', () => {
     for (const s of strategies) {
       const prompt = s.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'answer');
@@ -677,44 +714,31 @@ describe('strategy modules', () => {
     }
   });
 
-  test('buildTurnPrompt requires a description on every extracted element, and one kind per element', () => {
+  test('buildTurnPrompt requires a description on every element, one identity, and qualitative roles', () => {
     for (const s of strategies) {
       const prompt = s.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'answer');
       expect(prompt).toContain('DESCRIPTIONS — EVERY ELEMENT, EVERY TIME');
-      expect(prompt).toContain('ONE ELEMENT, ONE KIND');
-      expect(prompt).toContain('STOCKS ACCUMULATE, FLOWS DO THE ACCUMULATING');
-      expect(prompt).toContain('DECIDE THE KIND BY HOW THE QUANTITY IS MEASURED');
-      expect(prompt).toContain('A STOCK is an amount measured at one moment');
-      expect(prompt).toContain('A FLOW is an amount per unit of time');
-      expect(prompt).toContain('An AUXILIARY ("variables" with type "auxiliary") is calculated from other quantities');
-      expect(prompt).toContain('An EXOGENOUS variable ("variables" with type "exogenous") is an input or starting condition');
-      expect(prompt).toContain('omit the key or use null for a source or sink outside the model');
-      expect(prompt).toContain('put them in the same extractedDelta with matching ids');
-      expect(prompt).toContain('"variables": [{"id": "...", "name": "...", "type": "exogenous"|"auxiliary", "description"');
-      expect(prompt).toContain('"stocks": [{"id": "...", "name": "...", "description"');
-      expect(prompt).toContain('"flows": [{"id": "...", "name": "...", "description": "...", "units"');
-      expect(prompt).toContain('"sourceId": "<stock id or null>", "destId": "<stock id or null>"');
+      expect(prompt).toContain('ONE ELEMENT, ONE IDENTITY');
+      expect(prompt).toContain('QUALITATIVE ROLES');
+      expect(prompt).toContain('"variables": [{"id": "...", "name": "...", "description": "...", "role": "accumulates"|"rate"|"outside"|"factor"');
+      expect(prompt).toContain('"boundary": {"inside": "...", "outside": "...", "leftOut": "..."}');
+      expect(prompt).toContain('"dynamicHypothesis": "..."');
+      expect(prompt).not.toContain('"stocks": [');
+      expect(prompt).not.toContain('"flows": [');
+      expect(prompt).not.toContain('STOCKS ACCUMULATE, FLOWS DO THE ACCUMULATING');
     }
   });
 
-  test('causal mapping formalises stocks and flows instead of parking every quantity as a variable', () => {
-    const prompt = causalMapping.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'Births add to the population and people die.');
-    expect(prompt).not.toContain('Do not force them into stock/flow roles yet');
-    expect(prompt).not.toContain('candidate stocks. Emit these as "stocks" entries; this formalization step comes last');
-    expect(prompt).toContain('record it in "stocks" as soon as its nature is clear');
-    expect(prompt).toContain('rates that add to or remove from it (births per year, sales per month) in "flows"');
-    expect(prompt).toContain('rates that fill or drain them — flows');
-    expect(prompt).toContain('Emit stocks in "stocks" and flows in "flows" with sourceId/destId');
-  });
-
-  test('reference mode first and structural iceberg say to emit stocks and flows under their kinds', () => {
-    const refPrompt = referenceModeFirst.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'answer');
-    expect(refPrompt).toContain('Emit it in "stocks" with its starting amount in "initialEquation"');
-    expect(refPrompt).toContain('Emit each rate in "flows" with sourceId/destId attached to that stock\'s id');
-    expect(refPrompt).toContain('do not keep the stock or its flows as candidate variables');
-    const icebergPrompt = structuralIceberg.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'answer');
-    expect(icebergPrompt).toContain('the rates per unit of time that fill or drain it are "flows" with sourceId/destId attached to that stock');
-    expect(icebergPrompt).toContain('Do not leave a quantity that clearly accumulates, or a rate that fills or drains a stock, as a candidate variable');
+  test('all strategies capture boundary and hypothesis without a formalisation pass', () => {
+    for (const s of strategies) {
+      const prompt = s.buildTurnPrompt({ transcript: [], extractedState: emptyExtractedState(), recentDeltaSizes: [] }, 'Births add to the population and people die.');
+      expect(prompt).toContain('formalisation into a runnable model happens later in Describe');
+      expect(prompt).toContain('boundary');
+      expect(prompt).toContain('dynamicHypothesis');
+      expect(prompt).not.toContain('Emit it in "stocks"');
+      expect(prompt).not.toContain('Emit each rate in "flows"');
+      expect(prompt).not.toContain('run a formalisation pass');
+    }
   });
 
   test('buildTurnPrompt includes prior conversation history when present', () => {

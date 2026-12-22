@@ -6,15 +6,13 @@ import { elementNamingRules } from '../elementNaming.js';
 // specific" per the design, so they live here once rather than being
 // duplicated (and drifting) across strategies/*.js.
 //
-// Scope: conversational "how do you know?" capture is limited to causal
-// links and reference modes — the two element types actually elicited
-// through dialogue. Stocks/flows/variables/feedback loops are annotatable
-// manually via the canvas Inspector once the model is live, never
-// proactively probed mid-interview. See
-// docs/decisions/ADR-017-interview-elicitation.md.
+// The interview is the conceptual / structure stage: it captures a problem
+// picture, boundary, expected behaviour hypothesis, causal links and loops.
+// Formal model kinds, units and equations are assigned later by the
+// Describe formalisation handoff, not during the interview.
 
 // Exploratory modelling is the default. Evidence is optional, never a gate
-// on extracting, promoting or running a provisional model. The user can
+// on extracting or continuing a provisional conversation. The user can
 // explicitly request more rigorous evidence capture during the interview.
 export function evidenceAssumptionInstructions() {
   return `EVIDENCE & ASSUMPTIONS — PROTOTYPE FIRST:
@@ -31,12 +29,12 @@ CROSS-REFERENCE IDS: every "Extracted so far" item below is listed with its exac
 
 // Loosely after Donella Meadows' leverage-point hierarchy — see
 // docs/decisions/ADR-018-leverage-points-and-archetypes.md and
-// src/engine/leveragePoints.js, which classifies the *promoted* model the
-// same way. A soft conversational nudge: once the person names a target it is
-// recorded in extractedDelta.goals, and "Extracted so far" lists the goals
-// captured so the model reuses their ids rather than adding a second one.
+// src/engine/leveragePoints.js. A soft conversational nudge: once the person
+// names a target it is recorded in extractedDelta.goals, and "Extracted so
+// far" lists the goals captured so the model reuses their ids rather than
+// adding a second one.
 export function leveragePointNudgeInstructions() {
-  return `LEVERAGE, NOT JUST NUMBERS: if the conversation has surfaced a couple of exogenous variables or parameter-style causal links but nothing about what the model is actually trying to achieve, ask once — not every turn, and not if the conversation is already heading toward structure or a goal on its own — "what's this trying to achieve, or what would 'better' look like?" A goal is a stronger lever than any single number (use "stock peak" for a maximum; "never" with operator "<" and target 0 for "must never go below zero"), so it's worth naming even loosely. Once the person gives a target ("keep it above 50", "under 10 weeks"), record it in extractedDelta.goals against the variable it measures; if they only describe a direction without a number, ask once for a rough target rather than inventing one.`;
+  return `LEVERAGE, NOT JUST NUMBERS: if the conversation has surfaced a couple of outside inputs or parameter-style causal links but nothing about what the model is actually trying to achieve, ask once — not every turn, and not if the conversation is already heading toward structure or a goal on its own — "what's this trying to achieve, or what would 'better' look like?" A goal is a stronger lever than any single number (use "stock peak" for a maximum; "never" with operator "<" and target 0 for "must never go below zero"), so it's worth naming even loosely. Once the person gives a target ("keep it above 50", "under 10 weeks"), record it in extractedDelta.goals against the variable it measures; if they only describe a direction without a number, ask once for a rough target rather than inventing one.`;
 }
 
 // Scope and horizon: the questions that make the difference between a model
@@ -44,7 +42,7 @@ export function leveragePointNudgeInstructions() {
 // once each and only when the conversation has not already settled them, so
 // the interview keeps its one-question-per-turn rhythm.
 export function scopeAndHorizonInstructions() {
-  return `SCOPE AND HORIZON: a good model answers a question, so watch for three gaps and ask about each at most once, only when the conversation has not settled it and only as your single question for that turn. (1) Boundary: once the main causal chain is clear, ask what the model should treat as given from outside (an exogenous input the system does not control) and what is deliberately left out; record the outside inputs as exogenous variables. (2) Time horizon: ask over how long the behaviour matters, in the person's own time unit, because it fixes how long the model has to run. (3) Behaviour to explain: if no reference mode has been captured yet, ask what pattern over time the model has to reproduce, even loosely. Prefer explaining behaviour with feedback the person described over inventing outside drivers that merely replay the pattern. This is conversation, not a checklist: never block the interview on these.`;
+  return `SCOPE AND HORIZON: a good model answers a question, so watch for three gaps and ask about each at most once, only when the conversation has not settled it and only as your single question for that turn. (1) Boundary: once the main causal chain is clear, ask what the model should treat as given from outside (an outside input the system does not control), what belongs inside, and what is deliberately left out; record these in extractedDelta.boundary as {"inside": "...", "outside": "...", "leftOut": "..."}. (2) Time horizon: ask over how long the behaviour matters, in the person's own time unit, because it fixes how long the model has to run. (3) Behaviour to explain: if no reference mode has been captured yet, ask what pattern over time the model has to reproduce, even loosely, and connect it to the proposed mechanisms in extractedDelta.dynamicHypothesis. Prefer explaining behaviour with feedback the person described over inventing outside drivers that merely replay the pattern. This is conversation, not a checklist: never block the interview on these.`;
 }
 
 // The per-turn response contract every strategy's buildTurnPrompt ends with.
@@ -53,34 +51,29 @@ export function responseFormatInstructions() {
   return `POLARITY: "+" means more of the cause means more of the effect; "-" means more of the cause means less of the effect; use "unknown" when the person is unsure or says it depends, and say so in your restatement. Never pick a sign just to fill the field.
 
 ${elementNamingRules()}
-A name with spaces is written in double quotes exactly as defined whenever an equation or a script refers to it ("Injury status"); never replace spaces with underscores or change capitals. Use an existing element's exact name from "Extracted so far" or "EXISTING MODEL" when referring to it.
+A name with spaces is written in double quotes exactly as defined whenever an equation or script refers to it ("Injury status"); never replace spaces with underscores or change capitals. Use an existing element's exact name from "Extracted so far" or "EXISTING MODEL" when referring to it.
 
-FEEDBACK MECHANISMS: explore a few relevant closed causal paths rather than cataloguing every possible cycle. Use meaningful conversational names and preserve any author names supplied. A conceptual loop is a hypothesis; do not claim it dominates behaviour before simulation analysis. Constants and initialization dependencies are not feedback-loop members. If signs are unknown or conditional, keep that uncertainty explicit. This interview response schema does not persist loop names: do not invent loop IDs or add loopNames/loopNameChanges to extractedDelta; saved naming can be applied in Describe after the structure is verified.
+FEEDBACK MECHANISMS: explore a few relevant closed causal paths rather than cataloguing every possible cycle. Use meaningful conversational names and preserve any author names supplied. A conceptual loop is a hypothesis; do not claim it dominates behaviour before simulation analysis. Do not claim a net trajectory, sustained improvement, relative loop strength, magnitude or timing from structure alone — those require a simulation run. Constants and initialization dependencies are not feedback-loop members. If signs are unknown or conditional, keep that uncertainty explicit. This interview response schema does not persist loop names: do not invent loop IDs or add loopNames/loopNameChanges to extractedDelta; saved naming can be applied in Describe after the structure is verified.
 
-DESCRIPTIONS — EVERY ELEMENT, EVERY TIME: every variable, stock and flow you extract carries a "description": one short sentence saying what the concept IS, not how it is used, and not a restatement of its name. Write it from what the person has already told you, the first time you extract the element. Never ask a separate question just to get a description, and never leave it blank — a reader sees it in the Inspector, the model documentation and the hover peek. "Population": "The people living in the region, counted at the end of each year." Not "Used in the births calculation", and not "The population". When you correct or re-emit an element, keep its description unless the concept itself changed.
+DESCRIPTIONS — EVERY ELEMENT, EVERY TIME: every variable you extract carries a "description": one short sentence saying what the concept IS, not how it is used, and not a restatement of its name. Write it from what the person has already told you, the first time you extract the element. Never ask a separate question just to get a description, and never leave it blank — a reader sees it in the Inspector, the model documentation and the hover peek. "Population": "The people living in the region, counted at the end of each year." Not "Used in the births calculation", and not "The population". When you correct or re-emit an element, keep its description unless the concept itself changed.
 
-UNITS — EVERY QUANTITY, AS IT IS DISCUSSED: every stock, flow and variable you extract carries "units": what it is counted or measured in ("homes", "people", "£", "tonnes of CO2", "dimensionless" for a pure fraction or ratio). A unit is easiest to give at the moment the person is describing the thing, so fold it into the question you are already asking ("how many homes are waiting, or do you count them another way?") instead of adding a question later; never ask a separate round of unit questions. If their words already imply it ("about 2 million homes"), record it without asking. If they have not said and it is obvious from the name and context, record the plain unit you would expect and mention it in your restatement so they can correct it. A flow's units are its stock's units per the model's time unit ("homes/year"); say the time unit if it is not yet known. Never leave "units" empty, and keep a unit the person has given unless they change it. Do not invent a numeric value to go with a unit.
+ONE ELEMENT, ONE IDENTITY: emit each concept once, under a single id, and reuse that id when you correct or enrich it. Never create a second entry for the same concept under another name, role or id.
 
-ONE ELEMENT, ONE KIND: as the interview formalises a candidate variable into a stock or a flow, it BECOMES that stock or flow — do not also keep it in "variables". Emit it once, under its new kind, carrying its description across; the same concept must never appear twice (an auxiliary "Population" beside a stock "Population" is the same mistake). If a variable you captured earlier has since been formalised, say so in the restatement and re-emit it under the new kind.
+QUALITATIVE ROLES — OPTIONAL HINTS, NOT MODEL KINDS: as the person talks you may tag a concept with a "role": "accumulates" for something that builds up or depletes over time, "rate" for how fast it changes per unit of time, "outside" for something given from outside the system, or "factor" for any other influence. Use accumulates or rate only when the person's own words clearly support it; when unsure use "factor". These are hints for a later formalisation step, not stocks or flows: never ask "is this a stock or a flow?", never require flows for an accumulation, and never demand units, equations or starting values.
 
-PROVENANCE - STATED VS INFERRED: every item you emit in "extractedDelta" (each stock, flow, variable and causal link) carries a "basis" field: "stated" when the person's own words state that quantity or causal relationship (a direct restatement, a source they gave, or an explicit answer to your question), and "inferred" when you added it by reasoning, formalisation or an unasked structural assumption. Use "stated" only when their words actually support it; otherwise use "inferred". When you correct or re-emit an item, carry its basis across unless the person's answer changes it. The app records this so inferred structure stays visible for the person to verify.
+BOUNDARY AND DYNAMIC HYPOTHESIS: when boundary choices are discussed, capture them in extractedDelta.boundary as inside / outside / leftOut. Keep dynamicHypothesis as one short sentence linking the expected behaviour pattern (reference mode) to the proposed feedback mechanisms. It is a hypothesis, not a proven prediction.
 
-STOCKS ACCUMULATE, FLOWS DO THE ACCUMULATING — DECIDE THE KIND BY HOW THE QUANTITY IS MEASURED:
-- A STOCK is an amount measured at one moment: "the number of people living in the region today", inventory on hand, cash in an account, installed capacity. It accumulates over time. Emit it in "stocks" with its starting amount in "initialEquation".
-- A FLOW is an amount per unit of time: births per year, deaths per year, sales per month, hiring per week. Only a flow can change a stock: emit it in "flows" with sourceId/destId naming the stock it drains or fills (give only the end that exists in the model; omit the key or use null for a source or sink outside the model — never an id such as "outside"). A flow with both ends absent changes nothing. A stock with no flows never changes: if the person describes how a stock behaves over time, capture its inflow and outflow too.
-- An AUXILIARY ("variables" with type "auxiliary") is calculated from other quantities at each step: a births-per-person rate, a share of women of childbearing age, a ratio or an expectation. It changes how fast a flow runs; it does not accumulate and is never a stock or flow.
-- An EXOGENOUS variable ("variables" with type "exogenous") is an input or starting condition from outside the system: a starting population, a policy rate. It becomes a constant.
-When a stock and the flows that fill or drain it first appear in the same turn, put them in the same extractedDelta with matching ids (the stock's own "id" in "stocks", referenced by the flows' sourceId/destId). Never model a rate as an auxiliary plus a causal link to a stock: a causal link cannot fill a stock. If the person describes a net rate whose direction is unclear ("migration"), ask whether it flows in, out, or both rather than choosing a net inflow.
+PROVENANCE - STATED VS INFERRED: every item you emit in "extractedDelta" (each variable and causal link) carries a "basis" field: "stated" when the person's own words state that quantity or causal relationship (a direct restatement, a source they gave, or an explicit answer to your question), and "inferred" when you added it by reasoning, interpretation or an unasked structural assumption. Use "stated" only when their words actually support it; otherwise use "inferred". When you correct or re-emit an item, carry its basis across unless the person's answer changes it. The app records this so inferred structure stays visible for the person to verify.
 
 RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown fences:
 {
   "extractedDelta": {
-    "variables": [{"id": "...", "name": "...", "type": "exogenous"|"auxiliary", "description": "...", "units": "...", "value": 0, "basis": "stated"|"inferred"}],
-    "stocks": [{"id": "...", "name": "...", "description": "...", "units": "...", "initialEquation": "...", "basis": "stated"|"inferred"}],
-    "flows": [{"id": "...", "name": "...", "description": "...", "units": "...", "sourceId": "<stock id or null>", "destId": "<stock id or null>", "basis": "stated"|"inferred"}],
+    "variables": [{"id": "...", "name": "...", "description": "...", "role": "accumulates"|"rate"|"outside"|"factor", "basis": "stated"|"inferred", "units"?: "...", "value"?: 0}],
     "causalLinks": [{"id": "...", "fromId": "...", "toId": "...", "polarity": "+"|"-"|"unknown", "delay": "none"|"short"|"long", "confidence": 0, "basis": "stated"|"inferred"}],
+    "boundary": {"inside": "...", "outside": "...", "leftOut": "..."},
+    "dynamicHypothesis": "...",
     "referenceModes": [{"id": "...", "variableId": "...", "description": "...", "trendSketch": "..."}],
-    "goals": [{"id": "...", "label": "...", "variableId": "<stock, flow or variable id>", "metric": ${GOAL_METRICS.map(m => `"${m}"`).join("|")}, "operator": ${GOAL_OPERATORS.map(o => `"${o}"`).join("|")}, "target": 0}],
+    "goals": [{"id": "...", "label": "...", "variableId": "<variable id>", "metric": ${GOAL_METRICS.map(m => `"${m}"`).join("|")}, "operator": ${GOAL_OPERATORS.map(o => `"${o}"`).join("|")}, "target": 0}],
     "evidence": [{"id": "...", "name": "...", "type": "data"|"literature"|"expert_judgment"|"anecdote", "description": "...", "source": "...", "strength": 0, "dateCaptured": "..."}],
     "assumptions": [{"id": "...", "name": "...", "text": "...", "contested": false, "confidence": 0}],
     "backingLinks": [{"id": "...", "recordType": "evidence"|"assumption", "recordId": "...", "targetType": "causal_link"|"reference_mode", "targetId": "..."}],
@@ -90,8 +83,8 @@ RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown 
   "question": "the single next question to ask — never a battery of questions",
   "rationale": "1 short sentence on why this question, shown as a small caption in the UI"
 }
-"units" is required for every stock, flow and variable (see UNITS above). "value" and "initialEquation" are optional — only fill them in once the person has given a rough number (see ROUGH NUMBERS below).
-Only include NEW or CHANGED elements in "extractedDelta" — omit a list entirely, or leave it empty, if nothing new was extracted this turn. Reuse an existing id (see "Extracted so far" below) to correct/update an item already captured; use a fresh id only for something genuinely new. Do not repeat unchanged elements — the client merges your delta into the running state.`;
+A unit or rough value is optional: record "units" or "value" only when the person volunteers one, never ask for them, and do not invent a number.
+Only include NEW or CHANGED items in "extractedDelta" — omit a list entirely, or leave it empty, if nothing new was extracted this turn. Reuse an existing id (see "Extracted so far" below) to correct/update an item already captured; use a fresh id only for something genuinely new. Do not repeat unchanged items — the client merges your delta into the running state.`;
 }
 
 // Compact text summary of accumulated state for the "what's already known"
@@ -103,31 +96,38 @@ export function describeExtractedState(state) {
     const t = String(text ?? '').replace(/\s+/g, ' ').trim();
     return t.length > length ? `${t.slice(0, length - 1)}…` : t;
   };
-  // Units and a description on each element: the prompt tells the model to
-  // keep a unit the person gave, check that every element has one, and keep a
-  // description when it re-emits an element, none of which it can do unseen.
-  const detail = v => `${v.units ? `, ${clip(v.units, 40)}` : ', units missing'}${v.description ? ` — ${clip(v.description, 80)}` : ''}`;
+  const detail = v => `${v.description ? ` — ${clip(v.description, 80)}` : ''}${v.units ? ` [units: ${clip(v.units, 40)}]` : ''}`;
   const backingFor = (targetType, targetId) => {
     const links = (s.backingLinks || []).filter(a => a.targetType === targetType && a.targetId === targetId);
     if (links.length === 0) return 'not annotated';
     return links.some(a => a.recordType === 'evidence') ? 'evidenced' : 'assumed';
   };
-  return [
-    `Variables: ${list(s.variables, v => `${v.name} [${v.id}] (${v.type}${detail(v)})`)}`,
-    `Stocks: ${list(s.stocks, v => `${v.name} [${v.id}] (${v.units ? clip(v.units, 40) : 'units missing'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`)}`,
-    `Flows: ${list(s.flows, v => `${v.name} [${v.id}]${(v.sourceId || v.destId) ? ` (${v.sourceId ?? 'outside'} -> ${v.destId ?? 'outside'})` : ''} (${v.units ? clip(v.units, 40) : 'units missing'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`)}`,
+  const boundary = s.boundary || {};
+  const boundaryLine = ['inside', 'outside', 'leftOut'].some(k => typeof boundary[k] === 'string' && boundary[k].trim())
+    ? [`Boundary: inside=${clip(boundary.inside || 'not set', 120)}; outside=${clip(boundary.outside || 'not set', 120)}; left out=${clip(boundary.leftOut || 'not set', 120)}`]
+    : [];
+  const lines = [
+    ...(s.dynamicHypothesis ? [`Dynamic hypothesis: ${clip(s.dynamicHypothesis, 240)}`] : []),
+    ...boundaryLine,
+    `Variables: ${list(s.variables, v => `${v.name} [${v.id}] (${v.role || v.type || 'factor'}${detail(v)})`)}`,
+  ];
+  // Legacy saved sessions may still carry these arrays; keep them visible so
+  // the model can reuse their ids, but new interviews use variables + roles.
+  if ((s.stocks || []).length) lines.push(`Stocks: ${list(s.stocks, v => `${v.name} [${v.id}] (${v.units ? clip(v.units, 40) : 'units not set'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`)}`);
+  if ((s.flows || []).length) lines.push(`Flows: ${list(s.flows, v => `${v.name} [${v.id}]${(v.sourceId || v.destId) ? ` (${v.sourceId ?? 'outside'} -> ${v.destId ?? 'outside'})` : ''} (${v.units ? clip(v.units, 40) : 'units not set'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`)}`);
+  lines.push(
     `Causal links: ${list(s.causalLinks, l => `${l.fromId}->${l.toId} [${l.id}] (${l.polarity}, ${backingFor('causal_link', l.id)})`)}`,
     `Reference modes: ${list(s.referenceModes, r => `${r.description} [${r.id}] (variableId: ${r.variableId ?? 'none'}, ${backingFor('reference_mode', r.id)})`)}`,
     `Goals: ${list(s.goals, g => `${clip(g.label, 60)} [${g.id}] (${g.variableId ?? 'no variable'} ${g.metric} ${g.operator} ${g.target})`)}`,
     `Evidence and assumptions recorded: ${(s.evidence || []).length} evidence, ${(s.assumptions || []).length} assumptions`,
     `Open questions: ${list(s.openQuestions, q => q.text)}`,
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 // The live model the interview is adding to. Without this the interview
-// can't know what already exists, and "Promote" used to append duplicates
-// (a second "population" next to the real one).
-// Bounded, read-only model context for all three Interview techniques.
+// can't know what already exists, and a duplicate concept could be added
+// beside the real one. Bounded, read-only context for all three techniques.
 // Prefer showing intact local mechanisms over an unbounded JSON dump.
 // The summary is a prompt aid, not a full semantic index of a large model.
 export function existingModelInstructions(model) {
@@ -218,9 +218,8 @@ export function existingModelInstructions(model) {
   return result + '\nWhen a person references an existing component, reuse its exact name, not a duplicate. Keep the first question open and exploratory unless the person has requested a specific model review.';
 }
 
-// The structure alone runs as flat lines (every value 0). Once it has
-// stopped growing, a short pass for rough numbers and units gives the
-// promoted skeleton something to start from.
+// Starting values are optional in the interview; units/equations/values are
+// chosen during formalisation in Describe.
 export function roughNumbersInstructions() {
-  return `ROUGH NUMBERS: once the structure has stopped growing, OFFER a short final pass for starting values; do not require it to promote or continue a conceptual prototype. Units are NOT part of this optional pass: they are collected as each element is discussed (see UNITS), so check at this point that every stock, flow and variable has them and fold any that are still missing into your next question. Ask one element at a time for a ballpark value only if useful and welcomed. Record answers in extractedDelta (stocks: "initialEquation"; exogenous variables: "value"). If they do not know or prefer to prototype, move on without repeated requests; Describe can later use clearly identified estimates to formulate equations.`;
+  return `ROUGH NUMBERS (OPTIONAL): do not ask for units, equations or starting values as part of the interview. If the person volunteers a rough number or a unit, record it ("value" or "units" on that variable) and keep it for formalisation. Once the structure has stopped growing, you MAY offer one final optional question about a ballpark starting value if the person would find it useful, one element at a time; if they don't know or prefer to keep exploring, move on without repeating the request.`;
 }

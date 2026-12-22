@@ -229,7 +229,7 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
   const [newName, setNewName]   = useState('');
   const [newDesc, setNewDesc]   = useState('');
   const [creating, setCreating] = useState(false);
-  const [startWith, setStartWith] = useState('ai');
+  const [startWith, setStartWith] = useState('interview');
   const [createMode, setCreateMode] = useState('start');
   const [pendingModelJson, setPendingModelJson] = useState(null);
   const [pasteText, setPasteText] = useState('');
@@ -275,7 +275,7 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
   function openBlankModal() {
     setPendingModelJson(null);
     setCreateMode('start');
-    setStartWith('ai');
+    setStartWith('interview');
     setImportError('');
     setImportReport(null);
     setImportAiGenerated(false);
@@ -391,9 +391,9 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
         setPolarityResult({ id: data.id, mode, updated: polarity.updated,
           unresolved: polarity.unresolved.map(l => ({ id: l.id, label: `${names.get(l.fromId) || l.fromId} → ${names.get(l.toId) || l.toId}` })) });
       } else {
-        // Draw and Model assistant start from nothing: land on the Design tab
-        // (Draw's canvas, Describe's form), not Overview. Templates and
-        // imports open on Overview, like any model.
+        // Draw, Interview and Describe start from nothing: land on the Design
+        // tab (the chosen mode), not Overview. Templates and imports open on
+        // Overview, like any model.
         onOpenModel(data.id, mode, modelJson ? undefined : 'model');
       }
     }
@@ -795,25 +795,38 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
               !pendingModelJson && createMode === 'start' && React.createElement(React.Fragment, null,
                 React.createElement('div', { style: { fontSize: 10, fontWeight: 700, color: d.textMuted, letterSpacing: 1 } }, 'START WITH'),
 
-                // AI option (recommended)
+                // Interview is the recommended start: qualitative thinking
+                // first, then formalise the model in Describe.
                 React.createElement('button', {
                   type: 'button',
                   disabled: creating,
-                  onClick: async () => { if (!requireName()) return; await createFromJson(null, 'ai', newName, newDesc); },
-                  style: { ...optBtn, border: startWith === 'ai' ? `2px solid ${d.accent}` : `1px solid ${d.border}`, opacity: creating ? 0.5 : 1, cursor: creating ? 'default' : 'pointer' },
+                  onClick: async () => { if (!requireName()) return; await createFromJson(null, 'interview', newName, newDesc); },
+                  style: { ...optBtn, border: startWith === 'interview' ? `2px solid ${d.accent}` : `1px solid ${d.border}`, opacity: creating ? 0.5 : 1, cursor: creating ? 'default' : 'pointer' },
                 },
                   React.createElement('div', { style: { width: 28, height: 28, background: d.accent + '22', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: d.accent } }, React.createElement(IconSparkles, { size: 16 })),
                   React.createElement('div', null,
                     React.createElement('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-                      React.createElement('span', { style: { fontSize: 12, fontWeight: 700, color: d.text } }, 'Model assistant'),
+                      React.createElement('span', { style: { fontSize: 12, fontWeight: 700, color: d.text } }, 'Interview'),
                       React.createElement('span', { style: { fontSize: 10, color: d.accent, background: d.accent + '18', borderRadius: 4, padding: '1px 6px', fontWeight: 600 } }, 'Recommended'),
                     ),
-                    React.createElement('div', { style: { fontSize: 10, color: d.textMuted, marginTop: 2 } }, 'Describe your model in plain language and let AI draft it.'),
+                    React.createElement('div', { style: { fontSize: 10, color: d.textMuted, marginTop: 2 } }, 'Explore the problem and map what affects what, one question at a time.'),
                   ),
                 ),
 
-                // Two-column grid for Draw + Use a template
+                // Describe for people who already know the model, plus Draw.
                 React.createElement('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 } },
+                  React.createElement('button', {
+                    type: 'button',
+                    disabled: creating,
+                    onClick: async () => { if (!requireName()) return; await createFromJson(null, 'ai', newName, newDesc); },
+                    style: { ...optBtn, border: startWith === 'ai' ? `2px solid ${d.accent}` : `1px solid ${d.border}`, opacity: creating ? 0.5 : 1, cursor: creating ? 'default' : 'pointer' },
+                  },
+                    React.createElement('div', { style: { width: 28, height: 28, background: d.border + '44', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: d.textMuted } }, React.createElement(IconSparkles, { size: 15 })),
+                    React.createElement('div', null,
+                      React.createElement('div', { style: { fontSize: 12, fontWeight: 700, color: d.text } }, 'Describe'),
+                      React.createElement('div', { style: { fontSize: 10, color: d.textMuted } }, 'You already know the model — let AI draft it'),
+                    ),
+                  ),
                   React.createElement('button', {
                     type: 'button',
                     disabled: creating,
@@ -826,12 +839,12 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
                       React.createElement('div', { style: { fontSize: 10, color: d.textMuted } }, 'Start on a blank canvas'),
                     ),
                   ),
-                  React.createElement('button', { type: 'button', disabled: creating, onClick: () => { setActiveTab('templates'); setShowCreate(false); }, style: { ...optBtn, opacity: creating ? 0.5 : 1, cursor: creating ? 'default' : 'pointer' } },
-                    React.createElement('div', { style: { width: 28, height: 28, background: d.border + '44', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: d.textMuted } }, React.createElement(IconClipboard, { size: 15 })),
-                    React.createElement('div', null,
-                      React.createElement('div', { style: { fontSize: 12, fontWeight: 700, color: d.text } }, 'Use a template'),
-                      React.createElement('div', { style: { fontSize: 10, color: d.textMuted } }, 'Start from a pre-built model'),
-                    ),
+                ),
+                React.createElement('button', { type: 'button', disabled: creating, onClick: () => { setActiveTab('templates'); setShowCreate(false); }, style: { ...optBtn, opacity: creating ? 0.5 : 1, cursor: creating ? 'default' : 'pointer' } },
+                  React.createElement('div', { style: { width: 28, height: 28, background: d.border + '44', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: d.textMuted } }, React.createElement(IconClipboard, { size: 15 })),
+                  React.createElement('div', null,
+                    React.createElement('div', { style: { fontSize: 12, fontWeight: 700, color: d.text } }, 'Use a template'),
+                    React.createElement('div', { style: { fontSize: 10, color: d.textMuted } }, 'Start from a pre-built model'),
                   ),
                 ),
 

@@ -56,9 +56,15 @@ const EXTRACTED_STATE_LIST_KEYS = [
   'evidence', 'assumptions', 'backingLinks', 'openQuestions',
 ];
 
+export function emptyBoundary() {
+  return { inside: '', outside: '', leftOut: '' };
+}
+
 export function emptyExtractedState() {
   return {
-    variables: [], stocks: [], flows: [], causalLinks: [], referenceModes: [], goals: [],
+    variables: [], stocks: [], flows: [], causalLinks: [],
+    boundary: emptyBoundary(), dynamicHypothesis: '',
+    referenceModes: [], goals: [],
     evidence: [], assumptions: [], backingLinks: [], openQuestions: [],
   };
 }
@@ -104,6 +110,30 @@ export function mergeExtractedStateDelta(current, delta) {
       if (key === 'variables') touchedVariables.add(item.id);
     }
     merged[key] = [...byId.values()];
+  }
+  // Qualitative boundary and hypothesis are draft-level context, not lists.
+  // Accept a partial correction and count only real changes as progress.
+  if (delta?.boundary && typeof delta.boundary === 'object') {
+    const nextBoundary = { ...emptyBoundary(), ...(merged.boundary || {}) };
+    let changed = false;
+    for (const field of ['inside', 'outside', 'leftOut']) {
+      const value = typeof delta.boundary[field] === 'string' ? delta.boundary[field].trim() : '';
+      if (value && value !== nextBoundary[field]) {
+        nextBoundary[field] = value;
+        changed = true;
+      }
+    }
+    if (changed) {
+      merged.boundary = nextBoundary;
+      deltaSize++;
+    }
+  }
+  if (typeof delta?.dynamicHypothesis === 'string') {
+    const value = delta.dynamicHypothesis.trim();
+    if (value && value !== merged.dynamicHypothesis) {
+      merged.dynamicHypothesis = value;
+      deltaSize++;
+    }
   }
   // A concept the interview first captured as a variable and then
   // formalised as a stock is one element, not two (see
@@ -278,23 +308,43 @@ export function defaultExtractModel(sessionState) {
   const text = value => (typeof value === 'string' ? value.trim() : '');
 
   const withBasis = (item, source) => (source?.basis === 'stated' || source?.basis === 'inferred' ? { ...item, basis: source.basis } : item);
-  const stocks = (s.stocks || []).map(v => withBasis({
+  // New drafts tag qualitative roles; legacy saved drafts used stocks/flows
+  // and type auxiliary/exogenous. Both formalise to the same model shape.
+  const roleOf = v => {
+    const raw = String(v?.role || '').trim().toLowerCase();
+    if (['accumulates', 'accumulate', 'accumulation', 'accumulating', 'stock'].includes(raw)) return 'accumulates';
+    if (['rate', 'flow'].includes(raw)) return 'rate';
+    if (['outside', 'exogenous', 'external', 'input', 'constant', 'parameter'].includes(raw)) return 'outside';
+    if (raw) return 'factor';
+    if (v?.type === 'exogenous' || v?.type === 'constant' || v?.type === 'parameter') return 'outside';
+    if (v?.type === 'stock') return 'accumulates';
+    if (v?.type === 'flow') return 'rate';
+    return 'factor';
+  };
+  const stocks = [
+    ...(s.stocks || []).map(v => ({ v, role: 'accumulates' })),
+    ...(s.variables || []).filter(v => roleOf(v) === 'accumulates').map(v => ({ v, role: 'accumulates' })),
+  ].map(({ v }) => withBasis({
     id: v.id, name: v.name, units: v.units || '',
-    initialEquation: v.initialEquation || '0', nonNegative: false,
+    initialEquation: v.initialEquation || (v.value !== undefined && v.value !== null && v.value !== '' ? String(v.value) : '0'),
+    nonNegative: false,
     description: text(v.description),
-    ...(v.initialEquation ? {} : { placeholder: true }),
+    ...(v.initialEquation || (v.value !== undefined && v.value !== null && v.value !== '') ? {} : { placeholder: true }),
   }, v));
-  const flows = (s.flows || []).map(v => withBasis({
+  const flows = [
+    ...(s.flows || []).map(v => ({ v, role: 'rate' })),
+    ...(s.variables || []).filter(v => roleOf(v) === 'rate').map(v => ({ v, role: 'rate' })),
+  ].map(({ v }) => withBasis({
     id: v.id, name: v.name, units: v.units || '', equation: v.equation || '0',
-    sourceStockId: v.sourceId || null, destStockId: v.destId || null, biflow: false,
+    sourceStockId: v.sourceStockId || v.sourceId || null, destStockId: v.destStockId || v.destId || null, biflow: false,
     description: text(v.description),
     ...(v.equation ? {} : { placeholder: true }),
   }, v));
   const auxiliaries = (s.variables || [])
-    .filter(v => v.type === 'auxiliary')
+    .filter(v => roleOf(v) === 'factor')
     .map(v => withBasis({ id: v.id, name: v.name, units: v.units || '', equation: v.equation || '0', description: text(v.description), ...(v.equation ? {} : { placeholder: true }) }, v));
   const constants = (s.variables || [])
-    .filter(v => v.type === 'exogenous')
+    .filter(v => roleOf(v) === 'outside')
     .map(v => withBasis({ id: v.id, name: v.name, units: v.units || '', value: v.value ?? 0, description: text(v.description), ...(v.value === undefined || v.value === null || v.value === '' ? { placeholder: true } : {}) }, v));
 
   const assumptions = (s.assumptions || []).map(a => ({
