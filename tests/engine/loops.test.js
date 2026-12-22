@@ -195,6 +195,20 @@ describe('detectLoops', () => {
 // CR-12 (4B/ADR-034): parallel-edge classification correctness + edge-set
 // (not node-set) dedup.
 describe('detectLoops — CR-12 fixes', () => {
+  test('a drawn flow -> destination stock link replaces the implicit pipe, not duplicates it', () => {
+    const m = {
+      stocks: [{ id: 's1', name: 'infected', initialEquation: '1' }],
+      flows: [{ id: 'f1', name: 'infection', equation: 'rate * infected', sourceStockId: null, destStockId: 's1' }],
+      auxiliaries: [{ id: 'a1', name: 'rate', equation: '0.1' }],
+      constants: [],
+      causalLinks: [{ id: 'cl1', fromId: 'f1', toId: 's1', polarity: '+' }],
+    };
+    const { reinforcing, balancing } = detectLoops(m);
+    expect(reinforcing.length + balancing.length).toBe(1);
+    expect([...reinforcing, ...balancing][0].linkIds).toContain('cl1');
+    expect([...reinforcing, ...balancing][0].linkIds).not.toContain('__pipe__f1__out');
+  });
+
   test('a drawn link the equations do not contain is left out, not a loop', () => {
     // reorder's equation does not read inventory, so a drawn s1 -> f1 link
     // is not a path the model can feed back along. It used to be an edge

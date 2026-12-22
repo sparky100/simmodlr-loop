@@ -10,7 +10,7 @@ const SHOW_LIMIT = 5;
 // It is review information, not a health warning and not a second readability
 // list; it appears only when the model actually carries provenance and links
 // out to the Inspector / Causal Links where an item can be confirmed.
-export default function AIProvenanceSection({ model, onExplore, onOpenCausalLinks }) {
+export default function AIProvenanceSection({ model, onExplore, onOpenCausalLinks, onMarkReviewed }) {
   const { C: d } = useTheme();
   const summary = useMemo(() => aiProvenanceSummary(model), [model]);
   const items = useMemo(() => aiProvenanceItems(model), [model]);
@@ -56,6 +56,18 @@ export default function AIProvenanceSection({ model, onExplore, onOpenCausalLink
                 {item.kind === 'causalLink' ? 'causal link' : item.elementKind}
               </span>
               <ProvenanceChip entry={item.entry} review />
+              {onMarkReviewed && (
+                <button
+                  type="button"
+                  aria-label={`Mark ${item.name} reviewed`}
+                  onClick={() => onMarkReviewed(item)}
+                  style={{
+                    marginLeft: 'auto', padding: '3px 8px', border: `1px solid ${d.border}`,
+                    borderRadius: t.radius.sm, background: 'none', color: d.accent,
+                    cursor: 'pointer', fontSize: t.fontSize.xs,
+                  }}
+                >Mark reviewed</button>
+              )}
             </div>
           ))}
           {reviewItems.length > SHOW_LIMIT && (

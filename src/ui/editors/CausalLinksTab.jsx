@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { causalLinkBasis } from '../../engine/causalLinkBasis.js';
-import { provenanceFor, removeProvenance } from '../../engine/provenance.js';
+import { provenanceFor, removeProvenance, markProvenanceReviewed, entryNeedsReview } from '../../engine/provenance.js';
 import InspectorPanel from '../visual-designer/InspectorPanel.jsx';
 import ProvenanceChip from '../shared/ProvenanceChip.jsx';
 import { backingStatus } from '../visual-designer/panels/EvidenceCoveragePanel.jsx';
@@ -61,6 +61,7 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
   const hasAIProvenance = rows.some(row => row.provenance);
   const originMatches = row => {
     if (!origin) return true;
+    if (origin === 'needs-review') return entryNeedsReview(row.provenance);
     if (origin === 'ai-inferred') return row.provenance?.basis === 'inferred';
     if (origin === 'ai-stated') return row.provenance?.basis === 'stated';
     if (origin === 'ai-unreviewed') return row.provenance?.review === 'unreviewed';
@@ -94,6 +95,7 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
       </select></label>
       {hasAIProvenance && <label>Origin<select aria-label="Filter origin" value={origin} onChange={e => setOrigin(e.target.value)} style={fieldStyle}>
         <option value="">All origins</option>
+        <option value="needs-review">Needs review</option>
         <option value="ai-inferred">AI inferred</option>
         <option value="ai-stated">AI stated</option>
         <option value="ai-unreviewed">AI unreviewed</option>
@@ -119,6 +121,18 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
                   {row.provenance && <ProvenanceChip entry={row.provenance} />}
                 </span>
               </button>
+              {row.provenance && row.provenance.review !== 'verified' && onChange && (
+                <button
+                  type="button"
+                  aria-label={`Mark ${row.from} to ${row.to} reviewed`}
+                  onClick={() => onChange(markProvenanceReviewed(model, 'causalLinks', row.link.id))}
+                  style={{
+                    padding: '4px 8px', minHeight: isMobile ? 44 : undefined, border: `1px solid ${d.border}`,
+                    borderRadius: t.radius.sm, background: 'none', color: d.accent, cursor: 'pointer',
+                    fontSize: t.fontSize.xs, flexShrink: 0,
+                  }}
+                >Mark reviewed</button>
+              )}
               <button type="button" title={`Delete ${row.from} to ${row.to}`} aria-label={`Delete ${row.from} to ${row.to}`} onClick={() => setPendingDeleteId(row.link.id)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: d.textMuted, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px 4px', lineHeight: 1, flexShrink: 0, minWidth: isMobile ? 44 : undefined, minHeight: isMobile ? 44 : undefined }}><IconTrash size={14} /></button>
             </div>

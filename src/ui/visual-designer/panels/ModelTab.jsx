@@ -7,7 +7,7 @@ import ReadabilitySection from './ReadabilitySection.jsx';
 import AIProvenanceSection from './AIProvenanceSection.jsx';
 import LayoutHubsSection from './LayoutHubsSection.jsx';
 import { readabilityFindings } from '../../../engine/formulaShape.js';
-import { aiProvenanceSummary } from '../../../engine/provenance.js';
+import { aiProvenanceSummary, markProvenanceReviewed } from '../../../engine/provenance.js';
 import CollapsibleSection from './CollapsibleSection.jsx';
 import LinksSection from './LinksSection.jsx';
 import LoopsSection from './LoopsSection.jsx';
@@ -200,6 +200,7 @@ export default function ModelTab({
             model={model}
             onExplore={(id, kind) => explore(id, kind, 'AI provenance')}
             onOpenCausalLinks={onSwitchToForms ? id => onSwitchToForms(id) : undefined}
+            onMarkReviewed={onChange ? item => onChange(markProvenanceReviewed(model, item.collection, item.id)) : undefined}
           />
         </CollapsibleSection>
       )}

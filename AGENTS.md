@@ -13,6 +13,61 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Describe loop names fail gracefully; AI provenance review in place
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+Describe failed whole requests when the AI included optional loop-name
+proposals. A flow -> destination stock pair with both a drawn causal link and
+the implicit flow pipe looked ambiguous to `resolveLoopPath`; a loop path
+naming a non-edge step raised `LoopNameError` and discarded an otherwise valid
+model proposal. The errors appeared as "Something went wrong talking to the
+AI", asking people to retry valid requests.
+
+Reviewing AI provenance also bounced between surfaces: the header chip switched
+pages, Model panel rows moved to canvas/focus, and Mark reviewed lived only in
+the Inspector or an expanded causal link.
+
+### What shipped
+- **Loop paths (`loopPaths.js`, `loops.js`)**: a drawn causal link replaces the
+  implicit flow pipe between the same pair; genuinely parallel drawn links stay
+  ambiguous. `detectLoops` no longer lists a duplicate loop for that pair.
+- **Describe (`AIDesigner.jsx`)**: invalid optional `loopNameChanges` are
+  ignored with a note in the proposal message; the model still previews and
+  accepts. `LoopNameError` wording is a naming error, not an AI connection
+  failure.
+- **Review UX**:
+  - The header's `AI-generated · N to review` chip counts all items needing
+    review (`needsReview`) and opens `AIProvenanceReviewDialog` over the
+    current page. Closing returns to the page beneath (no more leaving Define
+    -> Causal Links).
+  - The dialog lists the review queue with origin/basis, context (initial,
+    equation, value or relationship), inline **Mark reviewed**, and a
+    confirmed **Mark all N reviewed**. Read-only models see the queue without
+    actions.
+  - Model panel review rows and Define -> Causal Links rows carry inline
+    **Mark reviewed** actions; the Causal Links Origin filter gains **Needs
+    review**.
+- `entryNeedsReview` is exported from `provenance.js` for shared filters.
+- MCP **0.8.107** repacked with the engine/provenance changes.
+
+### Decisions
+1. A flow's pipe and a drawn link are one causal edge, matching the graph
+   comment; two distinct drawn links remain ambiguous.
+2. A bad optional loop name never blocks the model proposal. The existing
+   explicit-path validation stays strict for naming operations themselves.
+3. Reviewing stays on the current page; navigation to the canvas or Causal
+   Links is optional and separate from Mark reviewed.
+4. Accepting a proposal is still not verification; only Mark reviewed sets
+   `verified`, including bulk confirmation.
+
+### Verification
+Engine 162 files / 2,863 passing (3 skipped by design); full UI 305 files /
+3,724 passing; production build succeeds; MCP 0.8.107 packed, `check` current,
+e2e 27/27.
+
+---
+
 ## AI provenance: stated vs inferred, acceptance vs verification
 **Date:** December 2026 | **Status:** Complete
 

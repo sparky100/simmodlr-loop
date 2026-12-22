@@ -4,6 +4,7 @@ import InspectorPanel from '../../src/ui/visual-designer/InspectorPanel.jsx';
 import FormsEditor from '../../src/ui/editors/FormsEditor.jsx';
 import ModelTab from '../../src/ui/visual-designer/panels/ModelTab.jsx';
 import AIProvenanceSection from '../../src/ui/visual-designer/panels/AIProvenanceSection.jsx';
+import AIProvenanceReviewDialog from '../../src/ui/shared/AIProvenanceReviewDialog.jsx';
 import { markProvenanceReviewed } from '../../src/engine/provenance.js';
 
 afterEach(cleanup);
@@ -99,6 +100,21 @@ describe('Define → Causal Links provenance', () => {
     expect(screen.queryByLabelText('Filter origin')).toBeNull();
   });
 
+  test('Needs review filter and inline Mark reviewed work without leaving the links page', () => {
+    const model = fixture();
+    const onChange = vi.fn();
+    render(<FormsEditor model={model} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Causal Links' }));
+    fireEvent.change(screen.getByLabelText('Filter origin'), { target: { value: 'needs-review' } });
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Rate to Births reviewed' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].provenance.causalLinks.l1.review).toBe('verified');
+    expect(onChange.mock.calls[0][0].provenance.causalLinks.l2).toEqual(unreviewed);
+    // Still on Define -> Causal Links (filters and list remain mounted).
+    expect(screen.getByLabelText('Filter origin')).toBeTruthy();
+  });
+
   test('Mark reviewed in the expanded link Inspector updates the model and keeps Basis separate', () => {
     const model = fixture();
     const onChange = vi.fn();
@@ -167,5 +183,63 @@ describe('Model panel → AI provenance', () => {
     expect(screen.getByText(/Accepting an AI proposal is not verification/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open Causal Links' }));
     expect(onOpenCausalLinks).toHaveBeenCalledWith('l2');
+  });
+
+  test('a Model panel row can mark its item reviewed in place', () => {
+    const model = fixture();
+    const onChange = vi.fn();
+    render(<ModelTab model={model} onChange={onChange} validation={{ errors: [], warnings: [] }} />);
+    const body = screen.getByTestId('ai-provenance-section');
+    fireEvent.click(within(body).getByRole('button', { name: 'Mark Population reviewed' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].provenance.elements.s1.review).toBe('verified');
+  });
+});
+
+describe('AI provenance review dialog', () => {
+  test('shows only items needing review, with context, and marks one reviewed in place', () => {
+    const model = fixture();
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    render(<AIProvenanceReviewDialog model={model} onChange={onChange} onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: 'Review AI-generated items' })).toBeTruthy();
+    const rows = screen.getAllByTestId('ai-review-item');
+    expect(rows).toHaveLength(3);
+    const population = rows.find(row => row.textContent.includes('Population'));
+    expect(population.textContent).toContain('Initial value: 100');
+    const rateToBirths = rows.find(row => row.textContent.includes('Rate'));
+    expect(rateToBirths.textContent).toContain('Relationship: positive');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Population reviewed' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0].provenance.elements.s1.review).toBe('verified');
+    // The dialog stays open; the parent owns the updated model.
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test('mark-all asks for confirmation, then verifies every remaining item', () => {
+    const model = fixture();
+    const onChange = vi.fn();
+    render(<AIProvenanceReviewDialog model={model} onChange={onChange} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all 3 reviewed' }));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, mark all 3 reviewed' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0][0];
+    expect(next.provenance.elements.s1.review).toBe('verified');
+    expect(next.provenance.causalLinks.l1.review).toBe('verified');
+    expect(next.provenance.causalLinks.l2.review).toBe('verified');
+  });
+
+  test('read-only models can see the queue but not mark items, and Close/Escape dismiss it', () => {
+    const model = fixture();
+    const onClose = vi.fn();
+    render(<AIProvenanceReviewDialog model={model} onChange={vi.fn()} onClose={onClose} readOnly />);
+    expect(screen.getAllByTestId('ai-review-item')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Mark Population reviewed' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark all 3 reviewed' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close review' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
