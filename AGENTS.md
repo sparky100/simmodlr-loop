@@ -13,6 +13,54 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Interview is the conceptual start; formalise in Describe
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+The Interview entry copy positioned it as an exploratory, one-question-at-a-time
+way to understand a problem, but its prompts and draft pane forced formal model
+elements: stocks, flows, units, initial equations and coverage warnings. The
+New Model dialog also recommended Describe and did not offer Interview as a way
+to start.
+
+### What shipped
+- **New Model**: Interview is the primary, Recommended start and creates the
+  model opening directly on Design → Interview. Describe is a secondary option;
+  Draw, templates and imports are unchanged.
+- **Qualitative Interview** (`sharedInstructions.js`, the three strategies):
+  concepts are `variables` with an optional qualitative `role`
+  (`accumulates` / `rate` / `outside` / `factor`), plus causal links, loops,
+  `boundary` (inside / outside / left out) and a one-sentence
+  `dynamicHypothesis`. Prompts no longer ask for stocks, flows, units, equations
+  or a formalisation pass; legacy saved stocks/flows drafts still load and
+  formalise.
+- **Draft pane**: descriptions of what was added in plain language — Boundary,
+  Dynamic hypothesis, "What we've captured" with role/description and
+  stated/inferred tags, Causal links, loops as closed text chains with polarity
+  and inferred-link count, reference modes, goals, assumptions, evidence and open
+  questions. No Stocks/Flows headings, unit coverage or equation placeholders.
+- **Review structure**: a read-only causal map preview (`DraftMapPreview`) with
+  dashed inferred links, loop/inferred summaries and boundary/hypothesis.
+  **Formalise model in Describe →** hands the structured draft and transcript to
+  Describe; no half-formalised model is written at interview stage.
+- **Describe handoff**: `mergeDraftExtras` (`formalisation.js`) maps draft
+  reference modes, goals, evidence, assumptions, backing links, open questions
+  and causal links into the candidate (matching renamed ids by name), carries
+  stated/inferred basis, and restores omitted draft links where both ends exist.
+  Nothing changes in the model until Accept.
+- **USER_GUIDE / ModelDetail hint** updated; MCP server code and Prompt Pack are
+  unchanged (Prompt Pack remains the formal model-generation guide).
+
+### Verification
+New `tests/llm/formalisation.test.js`; updated `tests/llm/interview.test.js`,
+`tests/llm/interviewImprovements.test.js`, `tests/ui/InterviewDesigner.test.jsx`
+(including map/loop/formalise handoff), `tests/ui/ModelLibrary.create.test.jsx`
+and `tests/ui/AIDesigner.test.jsx` (draft merge into accepted candidate).
+Engine 164 files / 2,885 passing (3 skipped by design); UI 305 files / 3,750
+passing; production build succeeds.
+
+---
+
 ## One consistent element-naming convention across every builder and editor prompt
 **Date:** December 2026 | **Status:** Complete
 

@@ -126,6 +126,51 @@ describe('AIDesigner (Describe)', () => {
     expect(callModelBuilder.mock.calls[0][0]).toContain('LONG PROMPT');
     expect(screen.getByText('Fill in the equations')).toBeTruthy();
   });
+
+  test('an Interview formalisation handoff merges the draft records and basis into the accepted model', async () => {
+    const candidate = {
+      ...good,
+      causalLinks: [{ id: 'cl1', fromId: 'c1', toId: 'f1', polarity: '+' }],
+      parameterGuesses: [],
+    };
+    const handoffDraft = {
+      variables: [
+        { id: 'v_pop', name: 'pop', description: 'People.', role: 'accumulates', basis: 'stated' },
+        { id: 'v_rate', name: 'rate', description: 'Birth rate.', role: 'outside', basis: 'inferred' },
+      ],
+      causalLinks: [{ id: 'l1', fromId: 'v_rate', toId: 'v_pop', polarity: '+', basis: 'inferred' }],
+      referenceModes: [{ id: 'rm1', variableId: 'v_pop', description: 'Population rising', trendSketch: 'up' }],
+      evidence: [{ id: 'ev1', name: 'Census counts', type: 'data', description: 'Birth records' }],
+      assumptions: [{ id: 'as1', text: 'Birth rate stays around 10% assumed' }],
+      backingLinks: [
+        { id: 'bl1', recordType: 'assumption', recordId: 'as1', targetType: 'variable', targetId: 'v_pop' },
+        { id: 'bl2', recordType: 'evidence', recordId: 'ev1', targetType: 'causal_link', targetId: 'l1' },
+      ],
+      openQuestions: [{ id: 'oq1', text: 'Will the rate stay constant?' }],
+    };
+    callModelBuilder.mockResolvedValueOnce(JSON.stringify(candidate));
+    const onChange = vi.fn();
+    render(<AIDesigner
+      model={empty}
+      onChange={onChange}
+      pendingPrompt={{ id: 22, display: 'Formalise the interview structure', prompt: 'FORMALISE', handoffDraft }}
+    />);
+    await screen.findByTestId('diff-summary');
+    fireEvent.click(screen.getByRole('button', { name: /^Accept$/ }));
+    const accepted = onChange.mock.calls[0][0];
+    expect(accepted.referenceModes[0]).toMatchObject({ id: 'rm1', variableId: 's1', description: 'Population rising' });
+    expect(accepted.assumptions).toEqual([expect.objectContaining({ id: 'as1', name: 'Birth rate stays around 10%' })]);
+    expect(accepted.evidence).toEqual([expect.objectContaining({ id: 'ev1', name: 'Census counts' })]);
+    expect(accepted.backingLinks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'bl1', recordId: 'as1', targetId: 's1' }),
+      expect.objectContaining({ id: 'bl2', recordId: 'ev1', targetId: 'l1' }),
+    ]));
+    expect(accepted.openQuestions).toEqual([{ id: 'oq1', text: 'Will the rate stay constant?' }]);
+    // The draft basis survives on the mapped elements and link.
+    expect(accepted.provenance.elements.s1).toMatchObject({ basis: 'stated', feature: 'describe' });
+    expect(accepted.provenance.elements.c1).toMatchObject({ basis: 'inferred', feature: 'describe' });
+    expect(accepted.provenance.causalLinks.l1).toMatchObject({ basis: 'inferred', feature: 'describe' });
+  });
 });
 
 describe('AIDesigner — summary of an existing model', () => {

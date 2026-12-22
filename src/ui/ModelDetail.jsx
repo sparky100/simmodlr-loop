@@ -173,8 +173,9 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // VisualDesigner.jsx) on every device. initialAuthoringMode overrides
   // this, e.g. ModelLibrary's create dialog opening the start option picked.
   const [authoringMode, setAuthoringMode] = useState(initialAuthoringMode || 'visual');
-  // The Interview's "Fill in equations with Describe" hand-off: a one-shot
-  // prompt Describe sends as soon as it mounts. { id, display, prompt }.
+  // The Interview's "Formalise model in Describe" hand-off: a one-shot
+  // prompt Describe sends as soon as it mounts, with the interview draft
+  // merged into its candidate. { id, display, prompt, handoffDraft }.
   const [describeHandoff, setDescribeHandoff] = useState(null);
   // A question handed from the Draw canvas's "How this works" section to
   // the Ask tab: { question, elementName }. The same shape as
@@ -1093,7 +1094,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     // activity like every sibling tab does, and collided with "Table
     // Functions" one level deeper in Define.
     activeView === 'model' && React.createElement(DismissibleHint, { storageKey: 'tabsExplainedV2' },
-      'Edit, Draw, and Define all change the same model — pick whichever fits the task. Describe drafts or edits the model from a plain-language description; Interview is a guided Q&A for building structure from scratch when you don\'t know it yet.',
+      'Edit, Draw, and Define all change the same model - pick whichever fits the task. Interview is a guided Q&A for exploring the problem and mapping its structure; Describe then formalises that structure into a runnable model, or drafts or edits a model from your plain-language description.',
     ),
 
     // R6: Draw's node sizes are fixed regardless of viewport, so a
