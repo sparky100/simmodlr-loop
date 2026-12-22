@@ -13,6 +13,54 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Draw map points back to an unformalised Interview draft
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+An Interview draft stays saved in the Interview tab even when it has not been
+formalised, but opening the model's Design → Draw map showed an empty or
+unchanged model with no sign of the draft — easy to read as lost work.
+
+### What shipped
+- **Map banner** (`ModelDetail.jsx`): when the Draw map opens for an editable
+  model, the latest Interview session is checked. If it has draft content and
+  is not formalised, a dismissible banner appears above the map:
+  - empty model: **No model yet.** Your Interview draft is saved, but it
+    hasn’t been formalised into this model yet.
+  - existing model: **Unfinished Interview draft.** It hasn’t been added to
+    this model yet.
+  - **Continue Interview** switches to the Interview tab, which resumes the
+    saved session; **Dismiss** hides it for this session state in
+    localStorage, and new turns (a newer `updated_at`) bring it back.
+  - Hidden for view-only visitors and when the latest session is formalised or
+    has no draft.
+- **Formalisation marker**: migration `024_interview_session_formalised.sql`
+  adds `sd_interview_sessions.formalised_at`; `getInterviewSessions` also
+  selects it. `AIDesigner` carries the handoff's `interviewSessionId` with its
+  candidate; accepting that proposal calls `markInterviewSessionFormalised`
+  via `ModelDetail`, while rejecting leaves the session pending. Adding a new
+  Interview turn clears `formalised_at` so a resumed session can be flagged
+  again.
+- **Helpers**: `src/llm/interview/draftStatus.js` (`interviewDraftSummary`) and
+  `getLatestInterviewSession` / `markInterviewSessionFormalised` in
+  `src/db/models.js`. `USER_GUIDE.md` updated.
+
+### Deploy note
+Apply `supabase/migrations/024_interview_session_formalised.sql` before
+deploying the app that selects/writes `formalised_at`.
+
+### Verification
+New `tests/ui/ModelDetail.interviewBanner.test.jsx` (5: empty/existing wording,
+Continue Interview, hidden states, Dismiss persistence/new turn, formalised on
+accept), `tests/llm/draftStatus.test.js` (3); extended `tests/ui/AIDesigner.test.jsx`
+(accept marks handoff, reject does not), `tests/ui/InterviewDesigner.test.jsx`
+(session id on handoff, `formalised_at` cleared on a turn) and
+`tests/ui/db.test.js` (latest session query, formalise update). Engine 165
+files / 2,890 passing (3 skipped by design); UI 307 files / 3,766 passing;
+production build succeeds. MCP server and Prompt Pack unchanged.
+
+---
+
 ## Interview review: model boundary and large drafts
 **Date:** December 2026 | **Status:** Complete
 

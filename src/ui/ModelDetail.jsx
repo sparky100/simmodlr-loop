@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useMediaQuery } from './shared/useMediaQuery.js';
 import { getModel, updateModel, updateModelField, createModelVersion, getScenarios, updateScenario, getMyCollaboratorRole, duplicateModel } from '../db/models.js';
+import * as dbModels from '../db/models.js';
+import { interviewDraftSummary } from '../llm/interview/draftStatus.js';
 import { getSimulatorSettings, saveSimulatorSettings } from '../db/publishedSimulators.js';
 import { renameOverrideKeys, renameOverrideKeyList } from '../engine/subscriptElements.js';
 import { createModelExport } from '../db/modelTransfer.js';
@@ -86,6 +88,18 @@ export function helpAssistantTab(activeView, authoringMode, executeTab) {
   if (activeView === 'model') return HELP_TAB_BY_AUTHORING_MODE[authoringMode] || 'draw';
   if (activeView === 'execute') return HELP_TAB_BY_EXECUTE_TAB[executeTab] || 'run';
   return activeView || null;
+}
+
+const interviewBannerStorageKey = modelId => `sd.interviewDraftDismissed.${modelId}`;
+function loadDismissedInterviewKey(modelId) {
+  try { return localStorage.getItem(interviewBannerStorageKey(modelId)) || null; } catch { return null; }
+}
+const interviewBannerKey = pending => (pending ? `${pending.id}:${pending.updatedAt}` : null);
+// Some ModelDetail tests replace db/models.js with only the calls they exercise;
+// reading a missing mock export throws in Vitest, so keep this optional lookup
+// defensive rather than making every unrelated test mock the interview queries.
+function optionalDbExport(name) {
+  try { return dbModels[name]; } catch { return null; }
 }
 
 // Matches a keydown event against the global model-level undo/redo
@@ -177,6 +191,11 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // prompt Describe sends as soon as it mounts, with the interview draft
   // merged into its candidate. { id, display, prompt, handoffDraft }.
   const [describeHandoff, setDescribeHandoff] = useState(null);
+  // Latest unformalised Interview draft, for the banner on the Draw map.
+  // Loaded only while the map is visible so switching tabs picks up new turns.
+  const [pendingInterview, setPendingInterview] = useState(null);
+  const [dismissedInterviewKey, setDismissedInterviewKey] = useState(null);
+  const formalisedInterviewIdsRef = useRef(new Set());
   // A question handed from the Draw canvas's "How this works" section to
   // the Ask tab: { question, elementName }. The same shape as
   // describeHandoff — a one-shot prefill, consumed by the panel.
@@ -358,6 +377,43 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     return () => { cancelled = true; };
   }, [modelId, modelLoaded]);
 
+  useEffect(() => {
+    setDismissedInterviewKey(loadDismissedInterviewKey(modelId));
+  }, [modelId]);
+
+  // On the Draw map, point someone back to a saved but unformalised Interview
+  // draft. RLS means this returns nothing for view-only visitors anyway; the
+  // viewOnly guard avoids even asking.
+  useEffect(() => {
+    if (!modelLoaded || activeView !== 'model' || authoringMode !== 'visual' || viewOnly) {
+      setPendingInterview(null);
+      return undefined;
+    }
+    let cancelled = false;
+    async function checkInterviewDraft() {
+      const fetchLatest = optionalDbExport('getLatestInterviewSession');
+      if (typeof fetchLatest !== 'function') return;
+      try {
+        const { data } = await fetchLatest(modelId);
+        if (cancelled) return;
+        if (!data || data.formalised_at || formalisedInterviewIdsRef.current.has(data.id)) {
+          setPendingInterview(null);
+          return;
+        }
+        const summary = interviewDraftSummary(data.extracted_state);
+        if (!summary.hasDraft) {
+          setPendingInterview(null);
+          return;
+        }
+        setPendingInterview({ id: data.id, updatedAt: data.updated_at || '', ...summary });
+      } catch {
+        if (!cancelled) setPendingInterview(null);
+      }
+    }
+    checkInterviewDraft();
+    return () => { cancelled = true; };
+  }, [modelId, modelLoaded, activeView, authoringMode, viewOnly]);
+
   // Keyboard undo/redo
   useEffect(() => {
     function onKey(e) {
@@ -411,6 +467,23 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     setCopyState(null);
     if (onOpenModel) onOpenModel(data.id); else onBackToLibrary();
   }
+
+  function handleDismissInterviewDraft() {
+    if (!pendingInterview) return;
+    const key = interviewBannerKey(pendingInterview);
+    setDismissedInterviewKey(key);
+    try { localStorage.setItem(interviewBannerStorageKey(modelId), key); } catch { /* best effort */ }
+  }
+
+  const handleInterviewFormalised = useCallback(sessionId => {
+    if (!sessionId) return;
+    formalisedInterviewIdsRef.current.add(sessionId);
+    setPendingInterview(prev => (prev?.id === sessionId ? null : prev));
+    const mark = optionalDbExport('markInterviewSessionFormalised');
+    if (typeof mark === 'function') {
+      Promise.resolve(mark(sessionId)).catch(() => { /* advisory banner; retry next open */ });
+    }
+  }, []);
 
   // A subscript element was renamed in Define. The model itself has already
   // been updated (renameSubscriptElement); this carries the rename to what
@@ -884,6 +957,12 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // read-only-with-respect-to-the-model tab.
   const showUndoRedo = activeView !== 'history';
 
+  const modelHasElements = ['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions']
+    .some(key => (model?.[key] || []).length > 0);
+  const pendingInterviewKey = interviewBannerKey(pendingInterview);
+  const showInterviewDraftBanner = !viewOnly && activeView === 'model' && authoringMode === 'visual'
+    && !!pendingInterview && dismissedInterviewKey !== pendingInterviewKey;
+
   // 100dvh (not 100vh) — on mobile, the browser's address-bar chrome makes
   // 100vh taller than the actually-visible viewport, which pushed the
   // ReactFlow canvas's bottom-left zoom controls below the fold.
@@ -1131,7 +1210,26 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
         focusTab: focusFormsTab, onClearFocusTab: () => setFocusFormsTab(null),
         onSubscriptElementRenamed: handleSubscriptElementRenamed,
       }),
-      activeView === 'model' && authoringMode === 'visual' && React.createElement('div', { style: { flex: 1, minHeight: 0 } },
+      activeView === 'model' && authoringMode === 'visual' && React.createElement('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
+        showInterviewDraftBanner && React.createElement('div', {
+          role: 'status', 'data-testid': 'interview-draft-banner',
+          style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.sm, padding: `${t.space.xs} ${t.space.lg}`, background: d.accent + '14', borderBottom: `1px solid ${d.border}`, flexShrink: 0, fontSize: t.fontSize.sm, color: d.text },
+        },
+          React.createElement('span', { style: { flex: '1 1 280px' } },
+            React.createElement('b', null, modelHasElements ? 'Unfinished Interview draft. ' : 'No model yet. '),
+            modelHasElements
+              ? 'It hasn’t been added to this model yet.'
+              : 'Your Interview draft is saved, but it hasn’t been formalised into this model yet.'),
+          React.createElement('button', {
+            type: 'button', onClick: () => setAuthoringMode('interview'),
+            style: { padding: '6px 14px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold, fontSize: t.fontSize.sm },
+          }, 'Continue Interview'),
+          React.createElement('button', {
+            type: 'button', onClick: handleDismissInterviewDraft,
+            style: { padding: '6px 10px', background: 'transparent', color: d.textMuted, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm },
+          }, 'Dismiss'),
+        ),
+        React.createElement('div', { style: { flex: 1, minHeight: 0 } },
         React.createElement(VisualDesigner, {
           model, onChange: handleModelChange, openOnStocksAndFlows: true,
           // The Inspector's "How this works" section reports the
@@ -1179,8 +1277,9 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
           // panel, switch to Model scope, and open+scroll to Health.
           focusHealth: focusHealthToken,
         }),
+        ),
       ),
-      activeView === 'model' && authoringMode === 'ai'     && React.createElement(AIDesigner, { model, onChange: handleModelChange, userId, pendingPrompt: describeHandoff, onSwitchMode: setAuthoringMode }),
+      activeView === 'model' && authoringMode === 'ai'     && React.createElement(AIDesigner, { model, onChange: handleModelChange, userId, pendingPrompt: describeHandoff, onSwitchMode: setAuthoringMode, onInterviewFormalised: handleInterviewFormalised }),
       activeView === 'model' && authoringMode === 'ask'    && React.createElement(AskPanel, { model, modelId, run: simulationResult ? { result: simulationResult, model: resultContext?.model || model, current: resultContext?.signature === currentSignature } : null, pendingQuestion: askHandoff, onConsumePending: () => setAskHandoff(null) }),
       activeView === 'model' && authoringMode === 'interview' && React.createElement(InterviewDesigner, { model, onChange: handleModelChange, userId, modelId, onSwitchMode: setAuthoringMode, onHandoffToDescribe: (handoff) => { setDescribeHandoff({ ...handoff, id: Date.now() }); setAuthoringMode('ai'); } }),
       activeView === 'execute' && React.createElement(ExecuteShell, {

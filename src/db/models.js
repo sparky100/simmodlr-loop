@@ -418,7 +418,7 @@ export async function deleteScenario(id) {
 export async function getInterviewSessions(modelId) {
   return supabase
     .from('sd_interview_sessions')
-    .select('id, model_id, active_strategy, status, created_at, updated_at')
+    .select('id, model_id, active_strategy, status, formalised_at, created_at, updated_at')
     .eq('model_id', modelId)
     .order('updated_at', { ascending: false });
 }
@@ -429,6 +429,23 @@ export async function getInterviewSession(id) {
     .select('*')
     .eq('id', id)
     .single();
+}
+
+// The Design map's "unfinished Interview draft" banner needs the most recent
+// session's draft and formalised state. Ordering by updated_at matches what
+// InterviewDesigner resumes when the person clicks "Continue Interview".
+export async function getLatestInterviewSession(modelId) {
+  return supabase
+    .from('sd_interview_sessions')
+    .select('*')
+    .eq('model_id', modelId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+}
+
+export async function markInterviewSessionFormalised(id) {
+  return updateInterviewSession(id, { formalised_at: new Date().toISOString() });
 }
 
 export async function createInterviewSession(modelId, userId, strategy = 'reference_mode_first') {

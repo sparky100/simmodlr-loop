@@ -15,6 +15,7 @@ vi.mock('../../src/db/supabase.js', () => ({
       range: vi.fn().mockReturnThis(),
       or: vi.fn().mockReturnThis(),
       single: vi.fn().mockResolvedValue({ data: null, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     })),
     rpc: vi.fn().mockResolvedValue({ error: null }),
   },
@@ -25,12 +26,44 @@ import {
   getPublicModels, getCollaboratedModelIds,
   getCollaborators, inviteCollaborator, getPlatformConfig, setPlatformConfig, logAdminAction,
   updateModel, updateModelField, SD_VERSION_CONFLICT, SD_UPDATE_DENIED, SD_MODEL_UNAVAILABLE, getProfile,
-  searchRuns,
+  searchRuns, getLatestInterviewSession, markInterviewSessionFormalised,
 } from '../../src/db/models.js';
 import { supabase } from '../../src/db/supabase.js';
 
 describe('DB layer', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  test('getLatestInterviewSession reads the latest session for a model', async () => {
+    const mockChain = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: { id: 's1', formalised_at: null }, error: null }),
+    };
+    supabase.from.mockReturnValue(mockChain);
+    const { data } = await getLatestInterviewSession('m1');
+    expect(supabase.from).toHaveBeenCalledWith('sd_interview_sessions');
+    expect(mockChain.select).toHaveBeenCalledWith('*');
+    expect(mockChain.eq).toHaveBeenCalledWith('model_id', 'm1');
+    expect(mockChain.order).toHaveBeenCalledWith('updated_at', { ascending: false });
+    expect(mockChain.limit).toHaveBeenCalledWith(1);
+    expect(data).toEqual({ id: 's1', formalised_at: null });
+  });
+
+  test('markInterviewSessionFormalised updates formalised_at on the session', async () => {
+    const mockChain = {
+      update: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({ data: { id: 's1' }, error: null }),
+    };
+    supabase.from.mockReturnValue(mockChain);
+    await markInterviewSessionFormalised('s1');
+    expect(supabase.from).toHaveBeenCalledWith('sd_interview_sessions');
+    expect(mockChain.update.mock.calls[0][0]).toMatchObject({ formalised_at: expect.any(String) });
+    expect(mockChain.eq).toHaveBeenCalledWith('id', 's1');
+  });
 
   test('getModels calls from sd_models with correct filter and order', async () => {
     const mockChain = {

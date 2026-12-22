@@ -84,6 +84,35 @@ describe('AIDesigner (Describe)', () => {
     expect(await screen.findByText(/marked for review in the Model panel/)).toBeTruthy();
   });
 
+  test('accepting an Interview handoff marks that interview session formalised', async () => {
+    callModelBuilder.mockResolvedValueOnce(JSON.stringify({ ...good, parameterGuesses: [] }));
+    const onInterviewFormalised = vi.fn();
+    render(<AIDesigner
+      model={empty}
+      onChange={() => {}}
+      onInterviewFormalised={onInterviewFormalised}
+      pendingPrompt={{ id: 15, display: 'Formalise the interview structure into a model.', prompt: 'Formalise it', interviewSessionId: 'sess-9' }}
+    />);
+    await screen.findByTestId('diff-summary');
+    expect(onInterviewFormalised).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^Accept$/ }));
+    expect(onInterviewFormalised).toHaveBeenCalledWith('sess-9');
+  });
+
+  test('rejecting an Interview handoff does not mark the session formalised', async () => {
+    callModelBuilder.mockResolvedValueOnce(JSON.stringify({ ...good, parameterGuesses: [] }));
+    const onInterviewFormalised = vi.fn();
+    render(<AIDesigner
+      model={empty}
+      onChange={() => {}}
+      onInterviewFormalised={onInterviewFormalised}
+      pendingPrompt={{ id: 16, display: 'Formalise the interview structure into a model.', prompt: 'Formalise it', interviewSessionId: 'sess-9' }}
+    />);
+    await screen.findByTestId('diff-summary');
+    fireEvent.click(screen.getByRole('button', { name: /^Reject$/ }));
+    expect(onInterviewFormalised).not.toHaveBeenCalled();
+  });
+
   test('a short Interview handoff uses full formulation instead of the targeted-edit planner', async () => {
     const source = { ...good, id: 'interview', parameterGuesses: [] };
     callModelBuilder.mockResolvedValueOnce(JSON.stringify({ ...good, parameterGuesses: [] }));

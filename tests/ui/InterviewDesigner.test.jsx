@@ -11,6 +11,7 @@ vi.mock('../../src/db/models.js', () => ({
 
 import InterviewDesigner from '../../src/ui/interview-designer/InterviewDesigner.jsx';
 import { callLLM } from '../../src/llm/apiClient.js';
+import { updateInterviewSession } from '../../src/db/models.js';
 
 const model = { id: 'm1', stocks: [{ id: 'S_POP', name: 'population' }], flows: [], auxiliaries: [], constants: [], causalLinks: [] };
 const turn = (extra = {}) => JSON.stringify({ extractedDelta: {}, restatement: '', question: 'What worries you?', rationale: 'start with the problem', ...extra });
@@ -36,6 +37,7 @@ describe('InterviewDesigner', () => {
     expect(bubble.textContent).toContain('Why: start with the problem');
     // The opening prompt tells the AI what the model already contains.
     expect(callLLM.mock.calls[0][0]).toContain('Stocks: population');
+    expect(updateInterviewSession).toHaveBeenCalledWith('sess1', expect.objectContaining({ formalised_at: null }));
   });
 
   test('retries once when the AI reply is not JSON, without blaming the answer', async () => {
@@ -92,6 +94,7 @@ describe('InterviewDesigner', () => {
     expect(handoff.prompt).toContain('If the draft has no stock at all, or a stock with no flows');
     expect(handoff.handoffDraft.causalLinks[0]).toMatchObject({ id: 'l1', basis: 'inferred' });
     expect(handoff.handoffDraft.variables[0]).toMatchObject({ id: 'd_pop', role: 'accumulates' });
+    expect(handoff.interviewSessionId).toBe('sess1');
     expect(handoff.protectGiven).toBe(true);
     expect(onChange).not.toHaveBeenCalled();
   });
