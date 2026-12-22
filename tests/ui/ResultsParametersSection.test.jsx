@@ -92,16 +92,16 @@ describe('ResultsParametersSection — filtering and overrides', () => {
 
   test('a long list gets a name search and a sub-model filter, and Clear restores it', () => {
     render(<ResultsParametersSection model={many()} />);
-    expect(screen.getByText('8 of 8')).toBeTruthy();
+    expect(screen.getByText('8 of 8 parameters')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Filter parameters by name'), { target: { value: 'unit rate' } });
-    expect(screen.getByText('1 of 8')).toBeTruthy();
+    expect(screen.getByText('1 of 8 parameters')).toBeTruthy();
     expect(screen.getByText('Unit Rate')).toBeTruthy();
     expect(screen.queryByText('Growth Rate')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.getByText('8 of 8')).toBeTruthy();
+    expect(screen.getByText('8 of 8 parameters')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Filter parameters by sub-model'), { target: { value: 'sm1' } });
-    expect(screen.getByText('3 of 8')).toBeTruthy(); // Inventory, Growth Rate, Other One
+    expect(screen.getByText('3 of 8 parameters')).toBeTruthy(); // Inventory, Growth Rate, Other One
     expect(screen.queryByText('Unit Rate')).toBeNull();
   });
 

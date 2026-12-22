@@ -1,8 +1,9 @@
 import { useState, useMemo, memo } from 'react';
 import ResultsChart from '../shared/charts/ResultsChart.jsx';
+import { useCoarsePointer } from '../shared/useMediaQuery.js';
 import { lineStyle, comparisonLineStyle, comparisonRunBadge, seriesValues } from './resultsSeries.js';
 import { stableSeriesColor, runColor } from '../shared/charts/seriesColor.js';
-import { formatGoalValue, formatMetricNumber } from '../shared/charts/formatValue.js';
+import { formatGoalValue, formatMetricNumber, decimalsForRange } from '../shared/charts/formatValue.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
@@ -182,6 +183,9 @@ function ResultsPerVariableGrid({ model, seriesList, chartData, hiddenKeys, date
 // too.
 function ResultTile({ series: s, seriesList, chartData, comparisonRuns, model, modelSafeName, chartPalette, xLabel, resolvedDateMode, xDomain, cursorX, eventBands, startAtZero, chartHeight, fillHeight, animate, onTraceVariable, showStats, result, currentRunLabel }) {
   const { C: d } = useTheme();
+  const coarsePointer = useCoarsePointer();
+  const [actionsRevealed, setActionsRevealed] = useState(false);
+  const showActions = actionsRevealed || coarsePointer;
 
   // UX-39: the tile's line color comes from this variable's position in the
   // FULL seriesList (see the grid comment above), not from what's visible.
@@ -224,10 +228,13 @@ function ResultTile({ series: s, seriesList, chartData, comparisonRuns, model, m
       ? seriesValues(result, s)
       : seriesData.map(row => row[s.key]).filter(v => typeof v === 'number' && Number.isFinite(v));
     if (values.length === 0) return null;
+    const min = values.reduce((a, b) => Math.min(a, b), Infinity);
+    const max = values.reduce((a, b) => Math.max(a, b), -Infinity);
     return {
-      peak: values.reduce((a, b) => Math.max(a, b), -Infinity),
+      peak: max,
       avg: values.reduce((a, b) => a + b, 0) / values.length,
       last: values[values.length - 1],
+      decimals: decimalsForRange(min, max),
     };
   }, [showStats, result, s, seriesData]);
 
@@ -248,11 +255,16 @@ function ResultTile({ series: s, seriesList, chartData, comparisonRuns, model, m
       yDomain={startAtZero ? [0, 'auto'] : undefined}
       animate={animate}
       exportFilename={`${modelSafeName}_${s.label.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}.png`}
+      revealExportOnHover
     />
   );
 
   return (
     <div
+      onMouseEnter={() => setActionsRevealed(true)}
+      onMouseLeave={() => setActionsRevealed(false)}
+      onFocus={() => setActionsRevealed(true)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setActionsRevealed(false); }}
       style={{
         background: d.surfaceAlt, border: `1px solid ${d.border}`, borderRadius: t.radius.md, padding: t.space.md,
         // Standard shape for every tile, independent of how many
@@ -272,7 +284,7 @@ function ResultTile({ series: s, seriesList, chartData, comparisonRuns, model, m
             onClick={() => onTraceVariable(s.id)}
             title={`Trace what drives ${s.label}`}
             aria-label={`Trace ${s.label}`}
-            style={{ padding: '3px', display: 'flex', border: 'none', background: 'none', color: d.textMuted, cursor: 'pointer', flexShrink: 0 }}
+            style={{ padding: '3px', display: 'flex', border: 'none', background: 'none', color: d.textMuted, cursor: 'pointer', flexShrink: 0, opacity: showActions ? 1 : 0, transition: 'opacity 120ms ease' }}
           ><IconSearch size={13} /></button>
         )}
       </div>
@@ -296,9 +308,9 @@ function ResultTile({ series: s, seriesList, chartData, comparisonRuns, model, m
           display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: t.space.xs,
           marginTop: t.space.sm, paddingTop: t.space.xs, borderTop: `1px solid ${d.border}`, flexShrink: 0,
         }}>
-          <TileStat label="Peak" value={stats.peak} unit={s.unit} color={d.accent} />
-          <TileStat label="Avg" value={stats.avg} unit={s.unit} color={d.text} />
-          <TileStat label="Last" value={stats.last} unit={s.unit} color={d.success} />
+          <TileStat label="Peak" value={stats.peak} decimals={stats.decimals} unit={s.unit} color={d.accent} />
+          <TileStat label="Avg" value={stats.avg} decimals={stats.decimals} unit={s.unit} color={d.text} />
+          <TileStat label="Last" value={stats.last} decimals={stats.decimals} unit={s.unit} color={d.success} />
         </div>
       )}
     </div>
@@ -310,16 +322,16 @@ function ResultTile({ series: s, seriesList, chartData, comparisonRuns, model, m
 // tile cannot disagree with the axis above it; the hover title keeps the exact
 // figure and units. Compact values are short enough for a third of a tile, and
 // the labels stay 9px so three columns never collide.
-function TileStat({ label, value, unit, color }) {
+function TileStat({ label, value, unit, color, decimals }) {
   const { C: d } = useTheme();
   return (
     <div style={{ minWidth: 0, textAlign: 'center' }} title={formatGoalValue(value, unit)}>
       <div style={{
-        fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold, color,
+        fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color,
         fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
         overflow: 'hidden', textOverflow: 'ellipsis',
-      }}>{formatMetricNumber(value)}</div>
-      <div style={{ fontSize: '9px', color: d.textMuted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
+      }}>{formatMetricNumber(value, decimals != null ? { decimals } : undefined)}</div>
+      <div style={{ fontSize: '10px', fontWeight: t.fontWeight.semibold, color: d.textMuted, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
     </div>
   );
 }
@@ -329,7 +341,7 @@ function TileStat({ label, value, unit, color }) {
 // published page, one grid per sub-model) can show it once above them all.
 // `currentRunLabel` names the solid line: "This run" in the app, "Baseline"
 // on the published comparison, where the solid line is the Baseline.
-export function ResultsGridToolbar({ comparisonRuns = NO_RUNS, currentRunLabel = 'This run', startAtZero, onToggleStartAtZero }) {
+export function ResultsGridToolbar({ comparisonRuns = NO_RUNS, currentRunLabel = 'This run', startAtZero, onToggleStartAtZero, showStartAtZero = true }) {
   const { C: d, resolvedThemeId } = useTheme();
   const chartPalette = resolvedThemeId === 'light' ? t.chartColorsLight : t.chartColors;
   return (
@@ -368,11 +380,13 @@ export function ResultsGridToolbar({ comparisonRuns = NO_RUNS, currentRunLabel =
           })}
         </div>
       )}
+      {showStartAtZero && (
       <button
         onClick={onToggleStartAtZero}
         aria-pressed={startAtZero}
         style={{ padding: '5px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: startAtZero ? d.accent : 'none', color: startAtZero ? d.accentText : d.text, cursor: 'pointer', fontSize: t.fontSize.xs, marginLeft: 'auto' }}
       >{startAtZero ? 'Fit to data' : 'Start at zero'}</button>
+      )}
     </div>
   );
 }

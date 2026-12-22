@@ -919,7 +919,7 @@ function saveRightPanelPrefs(modelId, patch) {
 // Shared empty history, so a node with no run data keeps an equal `data`.
 const NO_HISTORY = [];
 
-export default function VisualDesigner({ model, onChange, validation = null, onAskAboutModel = null, simulationResult = null, scrubIndex = null, showSparklines = false, onSwitchToForms, readOnly = false, historyRestoreToken = null, focusVariableId = null, onClearFocusVariable, replayTimeBadge = null, replayPlaying = false, replayLoop = null, onCanvasNodeSelect = null, onCanvasPaneClear = null, onNavigateToTab = null, focusHealth = 0, focusProvenance = 0, highlightLoopId = null, highlightLoopNodeIds = null, loopRun = null, onRunForLoops = null, runningForLoops = false, openOnStocksAndFlows = false, minHeight = '500px' }) {
+export default function VisualDesigner({ model, onChange, validation = null, onAskAboutModel = null, simulationResult = null, scrubIndex = null, showSparklines = false, onSwitchToForms, readOnly = false, historyRestoreToken = null, focusVariableId = null, onClearFocusVariable, replayTimeBadge = null, replayPlaying = false, replayLoop = null, onCanvasNodeSelect = null, onCanvasPaneClear = null, onNavigateToTab = null, focusHealth = 0, focusProvenance = 0, highlightLoopId = null, highlightLoopNodeIds = null, loopRun = null, onRunForLoops = null, runningForLoops = false, openOnStocksAndFlows = false, minHeight = '500px', fitViewSignal = 0 }) {
   const { C: d } = useTheme();
   const items = paletteItems(d);
   const isMobile = useMediaQuery(`(max-width: ${t.breakpoints.mobile}px)`);
@@ -1058,6 +1058,13 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     setRfInstance(instance);
     updateZoomDetail(instance.getZoom());
   }, [updateZoomDetail]);
+  // Explicit "Fit view" request from a read-only surface (Run -> Diagram)
+  // after the user has panned or zoomed. Initial mount already auto-fits via
+  // React Flow's fitView prop, so entering the view always fits the canvas.
+  useEffect(() => {
+    if (!fitViewSignal || !rfInstance) return;
+    rfInstance.fitView({ padding: 0.2, duration: 300 });
+  }, [fitViewSignal, rfInstance]);
   // Lifted out of VariableExplorer (rather than local state there) so the
   // node palette below can track its right edge and never end up floating
   // in an orphaned gap when the explorer is collapsed. Defaults collapsed on

@@ -2,8 +2,8 @@ import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { IconCheck, IconCircleX } from '../shared/Icon.jsx';
 import {
-  goalActualText, goalConditionText, goalNotCheckedReason, headlineExactText, headlineValueText, isAssertionGoal,
-  unitsForVariable,
+  goalActualText, goalConditionText, goalGapText, goalNotCheckedReason, goalStatusText,
+  headlineExactText, headlineValueText, isAssertionGoal, unitsForVariable,
 } from './resultsAtAGlance.js';
 
 // The quick read at the top of Results: every goal (met, missed or not
@@ -56,50 +56,67 @@ export default function ResultsAtAGlance({
         )}
       </div>
 
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: showHeadlineSection ? 'repeat(auto-fit, minmax(320px, 1fr))' : '1fr',
+        gap: t.space.lg, alignItems: 'start',
+      }}>
       <section aria-label="Goals">
-        <div style={{ fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold, color: d.textMuted, marginBottom: t.space.xs }}>Goals</div>
+        <div style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text, marginBottom: t.space.sm }}>Goals</div>
         {!hasGoals ? (
           <p style={{ margin: 0, fontSize: t.fontSize.xs, color: d.textMuted }}>
             No goals yet.{canEdit ? ' Use Edit goals to add one.' : ''}
           </p>
         ) : (
-          <div role="list" style={{ display: 'flex', flexDirection: 'column' }}>
+          <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {rows.map((g, i) => {
               const units = unitsForVariable(model, g.variableId);
               const pass = g.evaluated && g.pass;
               const fail = g.evaluated && !g.pass;
               const assertion = isAssertionGoal(g);
+              const status = goalStatusText(g);
+              const statusColor = status === 'Met' ? d.success : status === 'Missed' ? d.danger : d.textMuted;
+              const gap = fail ? goalGapText(g, units) : '';
               return (
                 <div
                   key={g.id || `${g.variableId}-${i}`}
                   role="listitem"
-                  aria-label={`${g.label || g.variableId}: ${!g.evaluated ? 'not checked' : pass ? 'met' : 'missed'}`}
+                  aria-label={`${g.label || g.variableId}: ${status.toLowerCase()}`}
                   style={{
-                    display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: t.space.sm,
-                    padding: '5px 0', borderBottom: i === rows.length - 1 ? 'none' : `1px solid ${d.border}`,
+                    display: 'flex', alignItems: 'flex-start', gap: t.space.sm,
+                    padding: '7px 0', borderBottom: i === rows.length - 1 ? 'none' : `1px solid ${d.border}`,
                     fontSize: t.fontSize.sm,
                   }}
                 >
-                  <span style={{ display: 'inline-flex', color: !g.evaluated ? d.textMuted : pass ? d.success : d.danger, flexShrink: 0 }}>
-                    {!g.evaluated ? <span aria-hidden="true">—</span> : pass ? <IconCheck size={12} /> : <IconCircleX size={12} />}
+                  <span style={{ display: 'inline-flex', color: !g.evaluated ? d.textMuted : pass ? d.success : d.danger, flexShrink: 0, marginTop: '2px' }}>
+                    {!g.evaluated ? <span aria-hidden="true">-</span> : pass ? <IconCheck size={13} /> : <IconCircleX size={13} />}
                   </span>
-                  <span style={{ flex: '1 1 160px', minWidth: 0, color: d.text }}>{g.label || g.variableId}</span>
-                  {assertion ? (
-                    <span style={{ color: d.textMuted, fontSize: t.fontSize.xs, fontVariantNumeric: 'tabular-nums' }}>
-                      {`${g.metric} ${goalConditionText(g, units)}`}
-                      {!g.evaluated
-                        ? ` — ${goalNotCheckedReason(g) || 'not checked'}`
-                        : fail && g.violatedAt != null
-                          ? ` — violated at t=${g.violatedAt}${g.violatedElement ? ` [${g.violatedElement}]` : ''}`
-                          : pass ? ' — held at every step' : ''}
-                    </span>
-                  ) : (
-                    <span style={{ color: d.textMuted, fontSize: t.fontSize.xs, fontVariantNumeric: 'tabular-nums' }}>
-                      {g.evaluated
-                        ? `${goalActualText(g, units)} ${goalConditionText(g, units)}`
-                        : (goalNotCheckedReason(g) || 'not checked')}
-                    </span>
-                  )}
+                  <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: t.space.xs }}>
+                      <span style={{ color: d.text }}>{g.label || g.variableId}</span>
+                      <span style={{
+                        fontSize: '10px', fontWeight: t.fontWeight.semibold, color: statusColor,
+                        border: `1px solid ${statusColor}55`, background: `${statusColor}14`,
+                        borderRadius: t.radius.full, padding: '1px 7px', whiteSpace: 'nowrap',
+                      }}>{status}</span>
+                    </div>
+                    {assertion ? (
+                      <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>
+                        {`${g.metric} ${goalConditionText(g, units)}`}
+                        {!g.evaluated
+                          ? ` - ${goalNotCheckedReason(g) || 'not checked'}`
+                          : fail && g.violatedAt != null
+                            ? ` - violated at t=${g.violatedAt}${g.violatedElement ? ` [${g.violatedElement}]` : ''}`
+                            : pass ? ' - held at every step' : ''}
+                      </div>
+                    ) : (
+                      <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>
+                        {g.evaluated
+                          ? <>{`${goalActualText(g, units)} ${goalConditionText(g, units)}`}{gap ? <span style={{ color: d.danger }}>{` (${gap})`}</span> : null}</>
+                          : (goalNotCheckedReason(g) || 'not checked')}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -110,8 +127,8 @@ export default function ResultsAtAGlance({
 
       {showHeadlineSection && (
       <section aria-label="Headline figures">
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.sm, flexWrap: 'wrap', marginBottom: t.space.xs }}>
-          <span style={{ fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold, color: d.textMuted }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: t.space.sm, flexWrap: 'wrap', marginBottom: t.space.sm }}>
+          <span style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text }}>
             {result ? 'Headline figures, at the end of the run' : 'Headline figures'}
           </span>
           {onChooseHeadlines && (
@@ -131,29 +148,30 @@ export default function ResultsAtAGlance({
               : 'No headline figures chosen. They are separate from Outputs: a key result need not be one of the charts.'}
           </p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: t.space.sm }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: t.space.sm }}>
             {headlineRows.map(row => (
               <div
                 key={row.key}
-                style={{ background: d.bg, border: `1px solid ${d.border}`, borderRadius: t.radius.md, padding: '7px 9px', minWidth: 0 }}
+                style={{ background: d.bg, border: `1px solid ${d.border}`, borderRadius: t.radius.md, padding: '9px 11px', minWidth: 0 }}
               >
                 <div
                   title={`${row.label}${row.unit ? ` (${row.unit})` : ''}`}
                   style={{
-                    fontSize: '10px', color: d.textMuted, overflow: 'hidden', textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap', marginBottom: '2px',
+                    fontSize: t.fontSize.xs, color: d.textMuted, overflow: 'hidden', textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap', marginBottom: '3px',
                   }}
                 >{row.label}{row.unit ? ` (${row.unit})` : ''}</div>
                 <div
                   title={headlineExactText(row.value, row.unit)}
-                  style={{ fontSize: t.fontSize.lg, fontWeight: t.fontWeight.semibold, color: d.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
-                >{headlineValueText(row.value)}</div>
+                  style={{ fontSize: t.fontSize.xl, fontWeight: t.fontWeight.semibold, color: d.text, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
+                >{headlineValueText(row.value, row.decimals)}</div>
               </div>
             ))}
           </div>
         )}
       </section>
       )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { formatConstantBadgeValue, formatDateTick, formatDateAtStep, stepMsOf, formatDuration, formatGoalValue, formatDt, formatCompactNumber, formatAxisTick, formatMetricNumber, formatTooltipValue } from '../../src/ui/shared/charts/formatValue.js';
+import { formatConstantBadgeValue, formatDateTick, formatDateAtStep, stepMsOf, formatDuration, formatGoalValue, formatDt, formatCompactNumber, formatAxisTick, formatMetricNumber, formatTooltipValue, decimalsForStep, decimalsForRange } from '../../src/ui/shared/charts/formatValue.js';
 
 describe('formatDateAtStep', () => {
   const DAY = 86400000;
@@ -207,6 +207,31 @@ describe('formatMetricNumber — the metric cards', () => {
     expect(formatMetricNumber(20.25)).toBe('20.3');
     expect(formatMetricNumber(999.6)).toBe('999.6');
     expect(formatMetricNumber(0)).toBe('0');
+  });
+
+  test('a caller-supplied precision keeps small-range values distinct', () => {
+    expect(formatMetricNumber(0.31, { decimals: 2 })).toBe('0.31');
+    expect(formatMetricNumber(0.3, { decimals: 2 })).toBe('0.3'); // trailing zero dropped
+    expect(formatMetricNumber(12, { decimals: 1 })).toBe('12');
+    expect(formatAxisTick(0.28, { decimals: 2 })).toBe('0.28');
+    expect(formatAxisTick(0.3, { decimals: 2 })).toBe('0.30');
+  });
+});
+
+describe('decimalsForStep / decimalsForRange', () => {
+  test('the tick step decides how many decimals the axis needs', () => {
+    expect(decimalsForStep(5)).toBe(0);
+    expect(decimalsForStep(0.5)).toBe(1);
+    expect(decimalsForStep(0.02)).toBe(2);
+    expect(decimalsForStep(0.005)).toBe(3);
+  });
+
+  test('a narrow range gets the decimals that show its variation; large ranges stay compact', () => {
+    expect(decimalsForRange(0.27, 0.34)).toBe(2);
+    expect(decimalsForRange(0.301, 0.304)).toBe(4);
+    expect(decimalsForRange(10, 15)).toBe(0);
+    expect(decimalsForRange(0, 13100)).toBeNull();
+    expect(decimalsForRange(0.3, 0.3)).toBe(2);
   });
 });
 

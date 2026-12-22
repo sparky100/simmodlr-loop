@@ -1,6 +1,6 @@
 import { describe, test, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, cleanup, fireEvent, screen } from '@testing-library/react';
-import ResultsChart, { paddedAutoDomain, niceTicks, yExtent } from '../../src/ui/shared/charts/ResultsChart.jsx';
+import ResultsChart, { paddedAutoDomain, niceTicks, yExtent, buildAutoYAxis } from '../../src/ui/shared/charts/ResultsChart.jsx';
 
 // Real html2canvas needs a working <canvas> 2D context jsdom doesn't
 // provide — mocked so these tests exercise the button's own click/keydown
@@ -223,6 +223,27 @@ describe('niceTicks (even y-axis ticks — the missing-tick regression)', () => 
     expect(niceTicks(5, 5)).toBeUndefined();
     expect(niceTicks(NaN, 10)).toBeUndefined();
     expect(niceTicks(0, Infinity)).toBeUndefined();
+  });
+});
+
+describe('buildAutoYAxis (top tick covers the data, decimals follow the step)', () => {
+  test('a 0..13.1k series gets a labelled top tick at 15k, not 10k', () => {
+    const axis = buildAutoYAxis([0, 13100]);
+    expect(axis.ticks[0]).toBe(0);
+    expect(axis.ticks[axis.ticks.length - 1]).toBe(15000);
+    expect(axis.domain[1]).toBeGreaterThanOrEqual(15000);
+  });
+
+  test('a narrow 0.27..0.34 range keeps distinct decimal ticks', () => {
+    const axis = buildAutoYAxis([0.27, 0.34]);
+    expect(axis.decimals).toBeGreaterThanOrEqual(2);
+    const labels = axis.ticks.map(v => v.toFixed(axis.decimals));
+    expect(new Set(labels).size).toBe(axis.ticks.length);
+    expect(axis.ticks[axis.ticks.length - 1]).toBeGreaterThanOrEqual(0.34);
+  });
+
+  test('no extent means no axis', () => {
+    expect(buildAutoYAxis(null)).toBeNull();
   });
 });
 

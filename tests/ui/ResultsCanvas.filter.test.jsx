@@ -45,16 +45,17 @@ function renderCanvas(overrides = {}) {
 }
 
 describe('ResultsCanvas — results filter', () => {
-  test('offers the filter once there are more than six variables, with a count', () => {
+  test('offers the filter inside the Results toolbar with the noun in the count', () => {
     renderCanvas();
     expect(screen.getByLabelText('Filter variables by name')).toBeTruthy();
-    expect(screen.getByText('8 of 8')).toBeTruthy();
+    expect(screen.getByText('8 of 8 variables')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Filter variables by name…')).toBeTruthy();
   });
 
   test('a name search narrows the chart grid only; the at-a-glance quick read stays whole', () => {
     renderCanvas();
     fireEvent.change(screen.getByLabelText('Filter variables by name'), { target: { value: 'beta' } });
-    expect(screen.getByText('1 of 8')).toBeTruthy();
+    expect(screen.getByText('1 of 8 variables')).toBeTruthy();
     const grid = within(screen.getByTestId('results-chart-grid'));
     expect(grid.getByText('Beta (u)')).toBeTruthy();
     expect(grid.queryByText('Alpha (u)')).toBeNull();
@@ -74,9 +75,9 @@ describe('ResultsCanvas — results filter', () => {
   test('Clear brings everything back', () => {
     renderCanvas();
     fireEvent.change(screen.getByLabelText('Filter variables by name'), { target: { value: 'beta' } });
-    expect(screen.getByText('1 of 8')).toBeTruthy();
+    expect(screen.getByText('1 of 8 variables')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.getByText('8 of 8')).toBeTruthy();
+    expect(screen.getByText('8 of 8 variables')).toBeTruthy();
     expect(within(screen.getByTestId('results-chart-grid')).getByText('Alpha (u)')).toBeTruthy();
   });
 
@@ -103,7 +104,7 @@ describe('ResultsCanvas — results filter', () => {
     };
     render(<ResultsCanvas model={grouped} result={result()} view="Per variable" hiddenKeys={new Set()} />);
     fireEvent.change(screen.getByLabelText('Filter variables by sub-model'), { target: { value: 'sm1' } });
-    expect(screen.getByText('2 of 8')).toBeTruthy();
+    expect(screen.getByText('2 of 8 variables')).toBeTruthy();
     // The other six are unassigned; only Core's two remain in the charts.
     const grids = screen.getAllByTestId('results-chart-grid');
     const titles = grids.flatMap(g => within(g).queryAllByText(/\(u\)|\(u\/t\)/).map(el => el.textContent));
@@ -114,8 +115,8 @@ describe('ResultsCanvas — results filter', () => {
   test('a new run starts unfiltered', () => {
     const { rerender } = renderCanvas();
     fireEvent.change(screen.getByLabelText('Filter variables by name'), { target: { value: 'beta' } });
-    expect(screen.getByText('1 of 8')).toBeTruthy();
+    expect(screen.getByText('1 of 8 variables')).toBeTruthy();
     rerender(<ResultsCanvas model={flatModel} result={result()} view="Per variable" hiddenKeys={new Set()} />);
-    expect(screen.getByText('8 of 8')).toBeTruthy();
+    expect(screen.getByText('8 of 8 variables')).toBeTruthy();
   });
 });

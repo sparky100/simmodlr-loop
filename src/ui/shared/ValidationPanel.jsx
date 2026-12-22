@@ -74,7 +74,7 @@ export default function ValidationPanel({ errors = [], warnings = [], compact = 
         background: bg, border: `1px solid ${border}44`,
         fontSize: t.fontSize.xs, fontWeight: t.fontWeight.medium, color: border,
       },
-    }, React.createElement(Icon, { size: 12 }), status === 'ok' ? 'Valid' : status === 'error' ? 'Errors' : 'Warnings');
+    }, React.createElement(Icon, { size: 12 }), status === 'ok' ? 'Model valid' : status === 'error' ? 'Errors' : 'Warnings');
   }
 
   const items = hasErrors ? errors : warnings;

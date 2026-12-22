@@ -8,7 +8,7 @@
 // the quick read and the line beside it cannot disagree. WHICH variables are
 // headlines is `headlineOutputs.js`'s separate question.
 
-import { formatGoalValue, formatMetricNumber } from '../shared/charts/formatValue.js';
+import { formatGoalValue, formatMetricNumber, decimalsForRange } from '../shared/charts/formatValue.js';
 import { seriesValueAt } from './resultsSeries.js';
 
 export function unitsForVariable(model, id) {
@@ -29,23 +29,43 @@ export function finalValueOf(result, series) {
   return null;
 }
 
+// The series' finite values over the run, for the range the card's number
+// format should respect (a waiting time that ends at 0.31 but ranges
+// 0.27-0.34 should read 0.31, not a rounded 0.3).
+function finiteSeriesValues(result, series) {
+  const steps = result?.timeAxis?.length || 0;
+  const values = [];
+  for (let i = 0; i < steps; i++) {
+    const v = seriesValueAt(result, series, i);
+    if (typeof v === 'number' && Number.isFinite(v)) values.push(v);
+  }
+  return values;
+}
+
 export function headlineRowsFor(result, seriesList) {
   if (!result) return [];
-  return (seriesList || []).map(s => ({
-    key: s.key,
-    label: s.label,
-    unit: s.unit,
-    value: finalValueOf(result, s),
-  }));
+  return (seriesList || []).map(s => {
+    const values = finiteSeriesValues(result, s);
+    const decimals = values.length > 0
+      ? decimalsForRange(Math.min(...values), Math.max(...values))
+      : null;
+    return {
+      key: s.key,
+      label: s.label,
+      unit: s.unit,
+      value: finalValueOf(result, s),
+      decimals,
+    };
+  });
 }
 
 // The values that go on the cards and in their hover titles. The card uses the
 // same compact ladder as the chart axis and the old metric cards ("202.3B");
 // the hover title keeps the exact figure and units ("£202,281,871,053/year"),
 // so the short form is not the only number available.
-export function headlineValueText(value) {
+export function headlineValueText(value, decimals) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
-  return formatMetricNumber(value);
+  return formatMetricNumber(value, decimals != null ? { decimals } : undefined);
 }
 
 export function headlineExactText(value, unit) {
@@ -80,4 +100,44 @@ export function goalNotCheckedReason(goal) {
   if (goal.elementMissing) return 'that element is not in this run';
   if (goal.subscripted) return 'choose one element for a summary goal';
   return 'not checked';
+}
+
+// Visible status word for a goal row (met / missed / not checked), beside
+// the coloured icon, so the result does not rest on colour alone.
+export function goalStatusText(goal) {
+  if (!goal || goal.evaluated === false || goal.evaluated == null) return 'Not checked';
+  return goal.pass ? 'Met' : 'Missed';
+}
+
+const PLURAL_INVARIANT = new Set(['people', 'person', 'sheep', 'fish', 'series', 'species', 'data', 'information', 'equipment', 'staff']);
+export function pluralizeUnit(unit, n) {
+  const u = String(unit ?? '').trim();
+  if (!u || Math.abs(n) === 1) return u;
+  // Symbols and rates ("£/year", "%") are not pluralised.
+  if (!/^[A-Za-z][A-Za-z -]*$/.test(u)) return u;
+  if (PLURAL_INVARIANT.has(u.toLowerCase())) return u;
+  if (/[^aeiou]y$/i.test(u)) return `${u.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/i.test(u)) return `${u}es`;
+  return `${u}s`;
+}
+
+// How far a missed summary goal is from its target, in the variable's units:
+// "28,430 homes short" / "120 people above target". Assertion goals have no
+// single actual value, so they return ''.
+export function goalGapText(goal, units) {
+  if (!goal || isAssertionGoal(goal) || goal.evaluated === false) return '';
+  const actual = Number(goal.actual);
+  const target = Number(goal.target);
+  if (!Number.isFinite(actual) || !Number.isFinite(target)) return '';
+  const diff = actual - target;
+  if (diff === 0) return '';
+  const amount = Math.abs(diff);
+  const number = amount.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const unit = pluralizeUnit(units, amount);
+  const op = String(goal.operator || '').trim();
+  const upperBound = op === '>' || op === '>=' || op === '≥';
+  const withUnit = unit ? ` ${unit}` : '';
+  if (upperBound && diff < 0) return `${number}${withUnit} short`;
+  if ((op === '<' || op === '<=' || op === '≤') && diff > 0) return `${number}${withUnit} above target`;
+  return `${number}${withUnit} ${diff < 0 ? 'below target' : 'above target'}`;
 }

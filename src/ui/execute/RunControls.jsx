@@ -35,7 +35,13 @@ function IconSliders({ size = 12 }) {
 // state, onViewChange, and every `view === 'Table'|'Flow'` comparison
 // elsewhere (ExecutePanel.jsx, ResultsSummaryPanel.jsx) keep the original
 // values as their stable id, unaffected by this rename.
-const VIEW_LABELS = { Table: 'Raw data', Flow: 'Diagram', Statement: 'Data table' };
+const VIEW_LABELS = {
+  'Per variable': 'Per variable',
+  Overlay: 'Overlay',
+  Table: 'Raw data',
+  Flow: 'Diagram',
+  Statement: 'Data table',
+};
 export default function RunControls({
   status, onRun, onCancel, validationErrors,
   // Saved scenarios the run can use instead of the base model, the chosen
@@ -201,7 +207,7 @@ export default function RunControls({
               style={{
                 padding: '7px 12px', minHeight: '32px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, flexShrink: 0, whiteSpace: 'nowrap',
                 background: view === v ? d.accent : 'none', color: view === v ? d.accentText : d.textMuted,
-                cursor: 'pointer', fontSize: t.fontSize.xs, textTransform: 'capitalize',
+                cursor: 'pointer', fontSize: t.fontSize.xs,
               }}
             >{VIEW_LABELS[v] || v}</button>
           ))}
@@ -338,7 +344,7 @@ export default function RunControls({
               style={{
                 padding: '7px 12px', minHeight: '32px', border: `1px solid ${d.border}`, borderRadius: t.radius.md,
                 background: view === v ? d.accent : 'none', color: view === v ? d.accentText : d.textMuted,
-                cursor: 'pointer', fontSize: t.fontSize.xs, textTransform: 'capitalize',
+                cursor: 'pointer', fontSize: t.fontSize.xs,
               }}
             >{VIEW_LABELS[v] || v}</button>
           ))}

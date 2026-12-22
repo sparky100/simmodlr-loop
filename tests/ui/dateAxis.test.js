@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { dateAxisProps, xAxisLabel, canUseCalendarDates } from '../../src/ui/shared/charts/dateAxis.js';
+import { dateAxisProps, dateTicksFor, xAxisLabel, canUseCalendarDates } from '../../src/ui/shared/charts/dateAxis.js';
 
 // Pure-function tests for the calendar x-axis config shared by every results
 // chart (ResultsChart spreads dateAxisProps into its XAxis; callers derive
@@ -34,6 +34,47 @@ describe('dateAxisProps — tick thinning + angled labels for date axes', () => 
 
   test('date mode is not applied when dateMode is false even for a number-type axis', () => {
     expect(dateAxisProps(false, { isNumberAxis: true })).toEqual({});
+  });
+
+  test('horizontal labels drop the tilt and reserved height when ticks fit', () => {
+    const p = dateAxisProps(true, { horizontal: true });
+    expect(p.angle).toBe(0);
+    expect(p.textAnchor).toBe('middle');
+    expect(p.height).toBeLessThan(56);
+  });
+});
+
+describe('dateTicksFor - evenly spaced calendar ticks', () => {
+  const year = (y) => Date.UTC(y, 0, 1);
+  test('a ten-year yearly run picks every second year, evenly', () => {
+    const rows = Array.from({ length: 11 }, (_, i) => ({ date: year(2026 + i) }));
+    const ticks = dateTicksFor(rows, 'years');
+    expect(ticks.map(t => new Date(t).getUTCFullYear())).toEqual([2026, 2028, 2030, 2032, 2034, 2036]);
+    const yearGaps = ticks.slice(1).map((t, i) => new Date(t).getUTCFullYear() - new Date(ticks[i]).getUTCFullYear());
+    expect(new Set(yearGaps)).toEqual(new Set([2]));
+  });
+
+  test('quarterly rows tick at regular calendar quarter boundaries', () => {
+    const rows = [];
+    for (let y = 2026; y <= 2030; y++) for (const m of [0, 3, 6, 9]) rows.push({ date: Date.UTC(y, m, 1) });
+    const ticks = dateTicksFor(rows, 'quarters', { numberAxis: true });
+    expect(ticks.length).toBeGreaterThanOrEqual(2);
+    const labels = ticks.map(t => new Date(t).getUTCMonth());
+    expect(labels.every(m => m % 3 === 0)).toBe(true);
+  });
+
+  test('number axis returns exact timestamps; category axis returns row dates', () => {
+    const rows = Array.from({ length: 9 }, (_, i) => ({ date: year(2024 + i) }));
+    const num = dateTicksFor(rows, 'years', { numberAxis: true });
+    expect(num[0]).toBe(year(2024));
+    const cat = dateTicksFor(rows, 'years');
+    expect(cat.every(t => rows.some(r => r.date === t))).toBe(true);
+    expect(cat.map(t => new Date(t).getUTCFullYear())).toEqual([2024, 2026, 2028, 2030, 2032]);
+  });
+
+  test('fewer than two dates falls back to no explicit ticks', () => {
+    expect(dateTicksFor([], 'years')).toBeUndefined();
+    expect(dateTicksFor([{ date: year(2026) }], 'years')).toBeUndefined();
   });
 });
 

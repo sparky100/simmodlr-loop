@@ -12,7 +12,6 @@ import { expandSeries, buildChartData, computeDefaultHiddenKeys } from './result
 import { evaluateGoals } from './GoalsPanel.jsx';
 import { formatDuration } from '../shared/charts/formatValue.js';
 import { useTimeAxisMode } from '../shared/charts/useTimeAxisMode.js';
-import TimeAxisToggle from '../shared/charts/TimeAxisToggle.jsx';
 import ReportActions from './ReportActions.jsx';
 
 // Per variable first — see ExecutePanel.jsx's identical VIEW_OPTIONS comment.
@@ -266,13 +265,8 @@ export default function ResultsSummaryPanel({ model, run, zenMode, onZenModeChan
           ))}
           </div>
           {onToggleComparison && (
-            <div style={{ marginLeft: isMobile ? 0 : (canToggleTimeAxis && outputIds.length > 0 ? undefined : 'auto'), marginBottom: t.space.sm }}>
+            <div style={{ marginLeft: isMobile ? 0 : 'auto', marginBottom: t.space.sm }}>
               <RunComparisonPicker runs={allRuns} selectedIds={comparisonIds} onToggle={onToggleComparison} excludeRunId={run.id} />
-            </div>
-          )}
-          {canToggleTimeAxis && outputIds.length > 0 && (
-            <div style={{ marginLeft: isMobile ? 0 : (onToggleComparison ? undefined : 'auto'), marginBottom: t.space.sm }}>
-              <TimeAxisToggle dateMode={dateMode} onChange={setTimeAxisDates} />
             </div>
           )}
         </div>
@@ -297,6 +291,8 @@ export default function ResultsSummaryPanel({ model, run, zenMode, onZenModeChan
             model={snapshot} result={result} comparisons={comparisons}
             hiddenKeys={hiddenKeys} onToggleHiddenKey={toggleSeriesKey} onHiddenKeysChange={setHiddenKeys}
             view={view} dateMode={dateMode} onTraceVariable={setTraceRootId}
+            canToggleTimeAxis={!zenMode && canToggleTimeAxis && outputIds.length > 0}
+            onTimeAxisModeChange={setTimeAxisDates}
             goalsEval={goalsEval}
             compareModel={model}
             runMeta={{ id: run.id, label: run.run_label || 'Untitled run', runAt: run.run_at, seed: run.base_seed, config: cfg, model: snapshot }}

@@ -59,17 +59,24 @@ export function normalizeOverlayData(data, seriesList, baselineSeries, compariso
 export default function ResultsOverlayChart({
   model, seriesList, combinedChartData, showBaseline, baselineSeries,
   hiddenKeys, onToggleKey, result, dateMode,
-  // 4A: additional saved-run comparisons beyond the single legacy baseline —
+  // 4A: additional saved-run comparisons beyond the single legacy baseline -
   // [{ id, label, series: [{key,label,unit}] }]. `combinedChartData` must
   // already carry each run's `cmp_${id}_${key}` columns (ExecutePanel/
   // ResultsSummaryPanel build these via resultsSeries.js's
   // mergeComparisonData before passing combinedChartData down).
   comparisonRuns = [],
+  // Controlled "Start at zero" from the shared Results toolbar; standalone
+  // callers keep their own toggle and the button.
+  startAtZero: startAtZeroProp,
+  onToggleStartAtZero,
+  showStartAtZero = true,
 }) {
   const { C: d, resolvedThemeId } = useTheme();
   const chartPalette = resolvedThemeId === 'light' ? t.chartColorsLight : t.chartColors;
   const [normalized, setNormalized] = useState(false);
-  const [startAtZero, setStartAtZero] = useState(false);
+  const [ownStartAtZero, setOwnStartAtZero] = useState(false);
+  const startAtZero = startAtZeroProp ?? ownStartAtZero;
+  const toggleStartAtZero = onToggleStartAtZero ?? (() => setOwnStartAtZero(z => !z));
   // The shared ExecutePanel/ResultsSummaryPanel axis toggle owns the user's
   // choice; this component only falls back to the model-driven default (auto
   // dates) when used standalone without that toggle threaded down.
@@ -147,12 +154,14 @@ export default function ResultsOverlayChart({
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: t.space.xs, marginBottom: t.space.xs }}>
-        <button
-          onClick={() => setStartAtZero(z => !z)}
-          aria-pressed={startAtZero}
-          style={{ padding: '5px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: startAtZero ? d.accent : 'none', color: startAtZero ? d.accentText : d.text, cursor: 'pointer', fontSize: t.fontSize.xs }}
-        >{startAtZero ? 'Fit to data' : 'Start at zero'}</button>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: t.space.xs, marginBottom: t.space.xs, flexWrap: 'wrap' }}>
+        {showStartAtZero && (
+          <button
+            onClick={toggleStartAtZero}
+            aria-pressed={startAtZero}
+            style={{ padding: '5px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: startAtZero ? d.accent : 'none', color: startAtZero ? d.accentText : d.text, cursor: 'pointer', fontSize: t.fontSize.xs }}
+          >{startAtZero ? 'Fit to data' : 'Start at zero'}</button>
+        )}
         <button
           onClick={() => setNormalized(n => !n)}
           aria-pressed={normalized}

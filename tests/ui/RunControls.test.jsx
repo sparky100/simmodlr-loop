@@ -54,7 +54,7 @@ describe('RunControls — compact phone layout', () => {
     expect(row.style.flexWrap).toBe('nowrap');
     expect(row.contains(screen.getByRole('button', { name: /Run & Save/ }))).toBe(true);
     expect(row.contains(screen.getByLabelText('Scenario to run'))).toBe(true);
-    expect(row.textContent).toContain('Valid');
+    expect(row.textContent).toContain('Model valid');
     expect(row.contains(screen.getByRole('button', { name: 'Menu' }))).toBe(true);
   });
 

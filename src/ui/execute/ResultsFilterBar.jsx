@@ -16,6 +16,7 @@ export default function ResultsFilterBar({
   subModelId = 'all', onSubModel, subModelChoices = [],
   kind = 'all', onKind, showKind = true,
   matches = 0, total = 0, onClear,
+  inline = false,
 }) {
   const { C: d } = useTheme();
   const active = !!query || subModelId !== 'all' || (showKind && kind !== 'all');
@@ -24,7 +25,7 @@ export default function ResultsFilterBar({
     color: d.text, fontSize: '11px', padding: '5px 8px', fontFamily: 'inherit',
   };
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.xs, marginBottom: t.space.sm }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.xs, marginBottom: inline ? 0 : t.space.sm }}>
       <input
         type="search"
         value={query}
@@ -55,7 +56,7 @@ export default function ResultsFilterBar({
         </select>
       )}
       <span style={{ fontSize: '11px', color: d.textMuted, whiteSpace: 'nowrap' }} aria-live="polite">
-        {matches} of {total}
+        {matches} of {total} {noun}
       </span>
       {active && (
         <button
