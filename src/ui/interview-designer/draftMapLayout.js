@@ -1,0 +1,166 @@
+// Pure layout and focus helpers for the Interview structure review map.
+// Kept out of the React component so small/large thresholds and focus views
+// can be tested without SVG layout.
+
+import { draftElementList, draftLoops } from '../../llm/interview/formalisation.js';
+
+export const DRAFT_MAP_WIDTH = 1000;
+export const DRAFT_MAP_HEIGHT = 620;
+export const NODE_WIDTH = 160;
+export const NODE_HEIGHT = 48;
+export const SMALL_MAP_MAX_ELEMENTS = 16;
+export const SMALL_MAP_MAX_LINKS = 24;
+export const FULL_MAP_MAX_ELEMENTS = 60;
+
+export function isLargeDraft(state) {
+  const elements = draftElementList(state);
+  const links = (state?.causalLinks || []).filter(l => l?.fromId && l?.toId);
+  return elements.length > SMALL_MAP_MAX_ELEMENTS || links.length > SMALL_MAP_MAX_LINKS;
+}
+
+export function canShowFullDraft(state) {
+  return draftElementList(state).length <= FULL_MAP_MAX_ELEMENTS;
+}
+
+function subsetState(state, elements, links) {
+  return {
+    ...state,
+    variables: elements,
+    stocks: [], flows: [], auxiliaries: [], constants: [],
+    causalLinks: links,
+  };
+}
+
+function mostConnectedElement(elements, links) {
+  const degree = new Map(elements.map(e => [e.id, 0]));
+  for (const link of links) {
+    if (degree.has(link.fromId)) degree.set(link.fromId, degree.get(link.fromId) + 1);
+    if (degree.has(link.toId)) degree.set(link.toId, degree.get(link.toId) + 1);
+  }
+  return [...elements].sort((a, b) => (degree.get(b.id) || 0) - (degree.get(a.id) || 0))[0]?.id || null;
+}
+
+export function defaultReviewFocus(state, recentIds = []) {
+  if (!isLargeDraft(state)) return { mode: 'all', elementId: null, loopId: null };
+  const elements = draftElementList(state);
+  const links = (state?.causalLinks || []).filter(l => l?.fromId && l?.toId);
+  const ids = new Set(elements.map(e => e.id));
+  if ((recentIds || []).some(id => ids.has(id))) return { mode: 'recent', elementId: null, loopId: null };
+  const loops = draftLoops(state);
+  if (loops.length) return { mode: 'loop', elementId: null, loopId: loops[0].id };
+  return { mode: 'element', elementId: mostConnectedElement(elements, links), loopId: null };
+}
+
+export function focusedDraftState(state, { mode = 'all', elementId = null, loopId = null, recentIds = [] } = {}) {
+  const elements = draftElementList(state);
+  const links = (state?.causalLinks || []).filter(l => l?.fromId && l?.toId && l?.id);
+  const elementIds = new Set(elements.map(e => e.id));
+  if (mode === 'loop') {
+    const loop = draftLoops(state).find(l => l.id === loopId);
+    if (!loop) return { state, label: 'Whole draft', mode: 'all', elementId: null, loopId: null };
+    const ids = new Set(loop.nodeIds);
+    const linkIds = new Set(loop.linkIds);
+    return {
+      state: subsetState(state, elements.filter(e => ids.has(e.id)), links.filter(l => linkIds.has(l.id))),
+      label: `Loop ${loop.id}`,
+      mode: 'loop',
+      elementId: null,
+      loopId: loop.id,
+    };
+  }
+  if (mode === 'element' && elementId && elementIds.has(elementId)) {
+    const ids = new Set([elementId]);
+    for (const link of links) {
+      if (link.fromId === elementId) ids.add(link.toId);
+      if (link.toId === elementId) ids.add(link.fromId);
+    }
+    const subsetLinks = links.filter(l => l.fromId === elementId || l.toId === elementId);
+    const name = elements.find(e => e.id === elementId)?.name || elementId;
+    return {
+      state: subsetState(state, elements.filter(e => ids.has(e.id)), subsetLinks),
+      label: `Focused on ${name}`,
+      mode: 'element',
+      elementId,
+      loopId: null,
+    };
+  }
+  if (mode === 'recent') {
+    const recent = new Set((recentIds || []).filter(id => elementIds.has(id)));
+    if (recent.size) {
+      const ids = new Set(recent);
+      for (const link of links) {
+        if (recent.has(link.fromId)) ids.add(link.toId);
+        if (recent.has(link.toId)) ids.add(link.fromId);
+      }
+      const subsetLinks = links.filter(l => ids.has(l.fromId) && ids.has(l.toId));
+      return {
+        state: subsetState(state, elements.filter(e => ids.has(e.id)), subsetLinks),
+        label: 'Last added',
+        mode: 'recent',
+        elementId: null,
+        loopId: null,
+      };
+    }
+  }
+  return { state, label: 'Whole draft', mode: 'all', elementId: null, loopId: null };
+}
+
+// Positions elements inside a rounded model boundary, with Outside-input
+// elements in a band above it. Outside arrows cross the boundary naturally.
+export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false } = {}) {
+  const outside = elements.filter(e => e.role === 'outside');
+  const inside = elements.filter(e => e.role !== 'outside');
+  const positions = new Map();
+  let boundaryY = 16;
+  if (outside.length > 0) {
+    const maxCols = Math.min(5, outside.length);
+    const rows = Math.ceil(outside.length / maxCols);
+    const cellW = (width - 60) / maxCols;
+    outside.forEach((el, i) => {
+      const row = Math.floor(i / maxCols);
+      const rowCount = row === rows - 1 ? outside.length - row * maxCols : maxCols;
+      const rowWidth = rowCount * cellW;
+      const startX = (width - rowWidth) / 2;
+      const col = i - row * maxCols;
+      positions.set(el.id, { x: startX + cellW * (col + 0.5), y: 28 + row * 60 });
+    });
+    boundaryY = rows * 60 + 28;
+  } else if (outsideText) {
+    // Room above the boundary for the boundary.outside note when the
+    // interview named outside things without capturing them as variables.
+    boundaryY = 44;
+  }
+  const boundary = { x: 18, y: boundaryY, width: width - 36, height: Math.max(180, height - boundaryY - 16) };
+  const area = {
+    x: boundary.x + 22,
+    y: boundary.y + 46,
+    w: boundary.width - 44,
+    h: boundary.height - 62,
+  };
+  if (inside.length > 0) {
+    if (inside.length === 1) {
+      positions.set(inside[0].id, { x: width / 2, y: boundary.y + boundary.height / 2 + 10 });
+    } else {
+      const cols = Math.min(inside.length, Math.max(2, Math.min(5, Math.ceil(Math.sqrt(inside.length * 1.35)))));
+      const rows = Math.ceil(inside.length / cols);
+      const gapX = Math.min(220, area.w / cols);
+      const gapY = Math.min(145, area.h / rows);
+      const startX = area.x + (area.w - gapX * cols) / 2 + gapX / 2;
+      const startY = area.y + (area.h - gapY * rows) / 2 + gapY / 2;
+      inside.forEach((el, i) => {
+        const row = Math.floor(i / cols);
+        const col = i - row * cols;
+        const rowCount = row === rows - 1 ? inside.length - row * cols : cols;
+        const offset = ((cols - rowCount) * gapX) / 2;
+        positions.set(el.id, { x: startX + offset + col * gapX, y: startY + row * gapY });
+      });
+    }
+  }
+  return {
+    width,
+    height: boundary.y + boundary.height + 16,
+    boundary,
+    positions,
+    outsideIds: new Set(outside.map(e => e.id)),
+  };
+}

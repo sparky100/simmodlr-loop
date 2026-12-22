@@ -13,6 +13,46 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Interview review: model boundary and large drafts
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+The Interview structure review drew every captured element in one flat map, so
+boundary choices were only prose and a large draft became an unreadable wall;
+the draft pane and per-turn prompts also grew without limit.
+
+### What shipped
+- **Boundary map** (`draftMapLayout.js`, `DraftMapPreview.jsx`): the review
+  draws the model boundary (`Inside the model`), places `role: "outside"`
+  elements in an `Outside inputs` band above it with dashed cards, lets arrows
+  cross the boundary, and shows `boundary.leftOut` as a footer outside the
+  diagram. `boundary.outside` prose gets its own band when no outside element
+  was captured.
+- **Prompt alignment**: the shared interview instructions now ask variables
+  from `boundary.outside` to carry `role: "outside"`.
+- **Large-draft review** (`draftMapLayout.js`, `InterviewDesigner.jsx`): drafts
+  over 16 elements or 24 links open in a focus view (Last added, a focused
+  element and neighbours, or a loop), with element search and focus controls;
+  Whole draft is offered up to 60 elements. The review dialog expands to
+  `min(1400px, 100%)` and `min(90vh, 880px)` on desktop with the map filling
+  the remaining space, matching the diagram-first real estate.
+- **Bounded lists and prompts**: draft/review lists show the first items with
+  `Show N more`; `describeExtractedState` caps variables/links and records
+  omitted counts; `draftSnapshot` clips elements, links and records and reports
+  `omitted`, noted in the formalisation prompt. Fixed `draftLoops` mutating its
+  `nodeIds` during DFS backtracking.
+- `USER_GUIDE.md` updated.
+
+### Verification
+New `tests/ui/draftMapLayout.test.js` (5); extended
+`tests/ui/InterviewDesigner.test.jsx` (boundary/outside map, capped draft pane,
+focus view/search/Whole draft) and `tests/llm/formalisation.test.js` (bounded
+snapshot and per-turn summary, stable loop nodeIds). Engine 164 files / 2,887
+passing (3 skipped by design); UI 306 files / 3,757 passing; production build
+succeeds. MCP server and Prompt Pack unchanged.
+
+---
+
 ## Interview is the conceptual start; formalise in Describe
 **Date:** December 2026 | **Status:** Complete
 

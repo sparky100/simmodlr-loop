@@ -1,49 +1,17 @@
 import React, { useId } from 'react';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { draftElementList } from '../../llm/interview/formalisation.js';
+import { layoutDraftMap, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
 
-const WIDTH = 720;
-const HEIGHT = 360;
-const NODE_W = 150;
-const NODE_H = 46;
-
-const shortName = (name, max = 21) => {
+const shortName = (name, max = 22) => {
   const s = String(name || '');
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 };
 
-function layoutNodes(elements) {
-  const n = elements.length;
-  const pos = new Map();
-  if (n === 0) return pos;
-  if (n === 1) {
-    pos.set(elements[0].id, { x: WIDTH / 2, y: HEIGHT / 2 });
-    return pos;
-  }
-  if (n <= 14) {
-    const cx = WIDTH / 2;
-    const cy = HEIGHT / 2;
-    const rx = Math.max(180, Math.min(280, 70 + n * 18));
-    const ry = Math.max(90, Math.min(140, 45 + n * 8));
-    elements.forEach((el, i) => {
-      const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-      pos.set(el.id, { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
-    });
-    return pos;
-  }
-  const cols = Math.min(5, Math.ceil(Math.sqrt(n * 1.6)));
-  const rows = Math.ceil(n / cols);
-  const cellW = WIDTH / cols;
-  const cellH = HEIGHT / Math.max(rows, 1);
-  elements.forEach((el, i) => {
-    const row = Math.floor(i / cols);
-    const col = i % cols;
-    const inRow = row === rows - 1 ? n - row * cols : cols;
-    const offset = ((cols - inRow) * cellW) / 2;
-    pos.set(el.id, { x: offset + cellW * (col + 0.5), y: cellH * (row + 0.5) });
-  });
-  return pos;
-}
+const clip = (text, max) => {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+};
 
 function boxEdge(center, toward, hw, hh) {
   const dx = toward.x - center.x;
@@ -53,15 +21,17 @@ function boxEdge(center, toward, hw, hh) {
   return { x: center.x + dx * scale, y: center.y + dy * scale };
 }
 
-// A lightweight read-only causal map for the interview's structure review.
-// It is intentionally not the full Draw canvas: the draft is qualitative and
-// this view exists to check links, loops and inferred closures before
-// formalising in Describe.
-export default function DraftMapPreview({ state, height = HEIGHT, testId = 'draft-map-preview' }) {
+// A read-only causal map for the interview's structure review. The model
+// boundary is drawn around inside elements; Outside-input elements sit in a
+// band above it and arrows cross the boundary. It fills the space its host
+// gives it, like the Draw canvas.
+export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview' }) {
   const { C: d } = useTheme();
   const uid = useId().replace(/:/g, '');
   const elements = draftElementList(state);
   const links = (state?.causalLinks || []).filter(l => l?.fromId && l?.toId);
+  const outsideText = typeof state?.boundary?.outside === 'string' ? state.boundary.outside.trim() : '';
+  const leftOutText = typeof state?.boundary?.leftOut === 'string' ? state.boundary.leftOut.trim() : '';
   if (elements.length === 0) {
     return (
       <div data-testid={testId} style={{ padding: 16, border: `1px dashed ${d.border}`, borderRadius: 8, color: d.textMuted, fontSize: 12 }}>
@@ -69,15 +39,15 @@ export default function DraftMapPreview({ state, height = HEIGHT, testId = 'draf
       </div>
     );
   }
-  const positions = layoutNodes(elements);
-  const hw = NODE_W / 2;
-  const hh = NODE_H / 2;
+  const layout = layoutDraftMap(elements, { outsideText: !!outsideText });
+  const { positions } = layout;
+  const hw = NODE_WIDTH / 2;
+  const hh = NODE_HEIGHT / 2;
   const byPair = new Map();
   links.forEach(link => {
     if (!positions.has(link.fromId) || !positions.has(link.toId)) return;
     const key = `${link.fromId}->${link.toId}`;
-    const count = byPair.get(key) || 0;
-    byPair.set(key, count + 1);
+    byPair.set(key, (byPair.get(key) || 0) + 1);
   });
   const seenPair = new Map();
   const drawn = [];
@@ -103,13 +73,30 @@ export default function DraftMapPreview({ state, height = HEIGHT, testId = 'draf
     const inferred = link.basis === 'inferred';
     const color = inferred ? d.warning : d.textMuted;
     const polarity = link.polarity === '+' || link.polarity === '-' ? link.polarity : '?';
-    const id = `arrow-${uid}-${inferred ? 'inferred' : 'stated'}`;
-    drawn.push({ link, start, control, end, lx, ly, color, polarity, markerId: id, inferred });
+    const markerId = `arrow-${uid}-${inferred ? 'inferred' : 'stated'}`;
+    drawn.push({ link, start, control, end, lx, ly, color, polarity, markerId, inferred });
   });
+  const hasOutside = elements.some(el => el.role === 'outside');
+  const fill = height === '100%';
 
   return (
-    <div data-testid={testId} style={{ border: `1px solid ${d.border}`, borderRadius: 8, background: d.surface, overflow: 'hidden' }}>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" height={height} role="img" aria-label="Causal map preview" style={{ display: 'block' }}>
+    <div
+      data-testid={testId}
+      style={{
+        display: 'flex', flexDirection: 'column', minHeight: 0,
+        height: fill ? '100%' : undefined,
+        flex: fill ? 1 : undefined,
+        border: `1px solid ${d.border}`, borderRadius: 8, background: d.surface, overflow: 'hidden',
+      }}
+    >
+      <svg
+        viewBox={`0 0 ${layout.width} ${layout.height}`}
+        width="100%"
+        height={fill ? '100%' : height}
+        preserveAspectRatio="xMidYMid meet"
+        role="img" aria-label="Causal map preview"
+        style={{ display: 'block', width: '100%', height: fill ? '100%' : height, flex: fill ? 1 : undefined, minHeight: 0 }}
+      >
         <defs>
           <marker id={`arrow-${uid}-stated`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" fill={d.textMuted} />
@@ -118,6 +105,24 @@ export default function DraftMapPreview({ state, height = HEIGHT, testId = 'draf
             <path d="M 0 0 L 10 5 L 0 10 z" fill={d.warning} />
           </marker>
         </defs>
+
+        {/* Model boundary */}
+        <g>
+          {hasOutside ? (
+            <text x={22} y={18} fontSize={12} fontWeight={700} fill={d.textMuted}>Outside inputs</text>
+          ) : outsideText ? (
+            <text x={22} y={26} fontSize={11} fill={d.textMuted}>{clip(`Outside: ${outsideText}`, 120)}</text>
+          ) : null}
+          <rect
+            data-testid="draft-boundary"
+            x={layout.boundary.x} y={layout.boundary.y}
+            width={layout.boundary.width} height={layout.boundary.height}
+            rx={22} fill={d.accent} fillOpacity={0.035}
+            stroke={d.accent} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="8 6"
+          />
+          <text x={layout.boundary.x + 16} y={layout.boundary.y + 22} fontSize={12} fontWeight={700} fill={d.accent}>Inside the model</text>
+        </g>
+
         {drawn.map((e, i) => (
           <g key={e.link.id || i}>
             <path
@@ -130,20 +135,23 @@ export default function DraftMapPreview({ state, height = HEIGHT, testId = 'draf
             <text x={e.lx} y={e.ly + 3.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={e.color}>{e.polarity}</text>
           </g>
         ))}
+
         {elements.map(el => {
           const p = positions.get(el.id);
+          if (!p) return null;
           return (
-            <g key={el.id}>
-              <rect x={p.x - hw} y={p.y - hh} width={NODE_W} height={NODE_H} rx={8} fill={d.surfaceAlt} stroke={d.border} strokeWidth={1} />
+            <g key={el.id} data-testid={`draft-node-${el.id}`} data-role={el.role}>
+              <rect x={p.x - hw} y={p.y - hh} width={NODE_WIDTH} height={NODE_HEIGHT} rx={8} fill={d.surfaceAlt} stroke={el.role === 'outside' ? d.warning : d.border} strokeWidth={1} strokeDasharray={el.role === 'outside' ? '4 3' : undefined} />
               <text x={p.x} y={p.y - 1} textAnchor="middle" fontSize={11} fontWeight={600} fill={d.text} fontFamily="inherit">{shortName(el.name)}</text>
               <text x={p.x} y={p.y + 12} textAnchor="middle" fontSize={8.5} fill={d.textMuted}>{el.roleLabel}{el.basis ? ` · ${el.basis}` : ''}</text>
             </g>
           );
         })}
       </svg>
-      {drawn.some(e => e.inferred) && (
-        <div style={{ padding: '6px 10px', borderTop: `1px solid ${d.border}`, fontSize: 11, color: d.textMuted }}>
-          Dashed arrows are inferred links.
+      {(leftOutText || drawn.some(e => e.inferred)) && (
+        <div style={{ padding: '6px 10px', borderTop: `1px solid ${d.border}`, fontSize: 11, color: d.textMuted, display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
+          {leftOutText && <span>{`Left out (not modelled): ${clip(leftOutText, 180)}`}</span>}
+          {drawn.some(e => e.inferred) && <span>Dashed arrows are inferred links.</span>}
         </div>
       )}
     </div>

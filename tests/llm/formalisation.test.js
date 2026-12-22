@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { draftElementList, draftLoops, draftSnapshot, mergeDraftExtras } from '../../src/llm/interview/formalisation.js';
 import { buildFillEquationsPrompt } from '../../src/ui/interview-designer/interviewHelpers.js';
+import { describeExtractedState } from '../../src/llm/interview/sharedInstructions.js';
 
 describe('draftElementList', () => {
   test('presents qualitative roles and maps legacy stock/flow drafts without schema headings', () => {
@@ -40,6 +41,8 @@ describe('draftLoops', () => {
     expect(loops).toHaveLength(1);
     expect(loops[0]).toMatchObject({ id: 'B1', kind: 'balancing', kindLabel: 'balancing', inferredCount: 1, unknownSign: false });
     expect(loops[0].chain).toBe('Waiting homes → Installer pressure → Installation rate → Waiting homes');
+    expect(loops[0].nodeIds).toEqual(['a', 'b', 'c']);
+    expect(loops[0].linkIds).toEqual(['l1', 'l2', 'l3']);
   });
 
   test('does not duplicate a loop from different starting nodes and marks unknown polarity', () => {
@@ -100,6 +103,36 @@ describe('draftSnapshot and formalisation prompt', () => {
     expect(prompt).toContain('Contractor pricing');
     expect(prompt).toContain('Waiting homes rising');
     expect(prompt).toContain('First check the element kinds');
+  });
+
+  test('draftSnapshot clips a large draft and reports what it omitted', () => {
+    const large = {
+      variables: Array.from({ length: 8 }, (_, i) => ({ id: `v${i}`, name: `Element ${i}`, role: 'factor', description: 'x'.repeat(300) })),
+      causalLinks: Array.from({ length: 6 }, (_, i) => ({ id: `l${i}`, fromId: `v${i}`, toId: `v${(i + 1) % 8}`, polarity: '+' })),
+      referenceModes: Array.from({ length: 3 }, (_, i) => ({ id: `rm${i}`, variableId: 'v0', description: 'mode' })),
+      assumptions: Array.from({ length: 3 }, (_, i) => ({ id: `as${i}`, text: 'assumption' })),
+      openQuestions: Array.from({ length: 3 }, (_, i) => ({ id: `oq${i}`, text: 'question' })),
+    };
+    const snap = draftSnapshot(large, { maxElements: 3, maxLinks: 2, maxRecords: 1 });
+    expect(snap.elements).toHaveLength(3);
+    expect(snap.elements[0].description.length).toBeLessThanOrEqual(241);
+    expect(snap.causalLinks).toHaveLength(2);
+    expect(snap.referenceModes).toHaveLength(1);
+    expect(snap.assumptions).toHaveLength(1);
+    expect(snap.openQuestions).toHaveLength(1);
+    expect(snap.omitted).toMatchObject({ elements: 5, causalLinks: 4, referenceModes: 2, assumptions: 2, openQuestions: 2 });
+  });
+
+  test('the per-turn extracted-state summary is bounded for a large draft', () => {
+    const large = {
+      variables: Array.from({ length: 100 }, (_, i) => ({ id: `v${i}`, name: `Variable ${i}`, role: 'factor' })),
+      causalLinks: Array.from({ length: 100 }, (_, i) => ({ id: `l${i}`, fromId: `v${i}`, toId: `v${(i + 1) % 100}`, polarity: '+' })),
+    };
+    const summary = describeExtractedState(large);
+    expect(summary).toContain('20 more variables omitted');
+    expect(summary).toContain('20 more causal links omitted');
+    expect(summary).toContain('v79');
+    expect(summary).not.toContain('Variable 99');
   });
 });
 
