@@ -3,11 +3,12 @@ import { LineChart, Line, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Br
 import t from '../tokens.js';
 import { useTheme } from '../ThemeContext.jsx';
 import { colorForId } from './seriesColor.js';
-import { formatAxisTick, formatDateTick, formatDateAtStep, stepMsOf } from './formatValue.js';
-import { dateAxisProps } from './dateAxis.js';
+import { formatAxisTick, formatDateTick, formatDateAtStep, stepMsOf, decimalsForStep, decimalsForRange } from './formatValue.js';
+import { dateAxisProps, dateTicksFor } from './dateAxis.js';
 import { exportChartAsPng } from './chartExport.js';
 import { isStaleAppError } from '../loadHtml2canvas.js';
 import { IconDownload } from '../Icon.jsx';
+import { useCoarsePointer } from '../useMediaQuery.js';
 import ChartTooltip from './ChartTooltip.jsx';
 
 function stripBaselinePrefix(dataKey) {
@@ -73,6 +74,40 @@ export function niceTicks(min, max, count = 5) {
   const ticks = [];
   for (let i = 0; i <= intervals; i++) ticks.push(Number((first + i * step).toPrecision(12)));
   return ticks;
+}
+
+// The auto y axis for a data extent: 10% padding, evenly spaced nice ticks,
+// and the ticks extended to cover the data's own top and bottom so a line
+// never ends above the highest labelled tick (orders_cancelled peaked at
+// 13.1k while the old ticks stopped at 10k). The domain is stretched to
+// keep padding beyond those ticks. Also returns the decimal count the tick
+// step needs, so a narrow range (0.27-0.34) does not print 0.3 on every
+// tick.
+export function buildAutoYAxis(extent) {
+  if (!extent) return null;
+  const [dataMin, dataMax] = extent;
+  const padded = paddedAutoDomain(extent);
+  const span = dataMax - dataMin;
+  const pad = span > 0 ? span * 0.1 : (Math.abs(dataMax) * 0.1 || 1);
+  let ticks = niceTicks(padded[0], padded[1]);
+  let domain = padded;
+  if (ticks && ticks.length >= 2) {
+    const step = ticks[1] - ticks[0];
+    ticks = [...ticks];
+    let first = ticks[0];
+    let last = ticks[ticks.length - 1];
+    while (last < dataMax - 1e-9 * Math.max(1, Math.abs(dataMax))) {
+      last = Number((last + step).toPrecision(12));
+      ticks.push(last);
+    }
+    while (first > dataMin + 1e-9 * Math.max(1, Math.abs(dataMin))) {
+      first = Number((first - step).toPrecision(12));
+      ticks.unshift(first);
+    }
+    domain = [Math.min(padded[0], first - pad), Math.max(padded[1], last + pad)];
+    return { domain, ticks, decimals: decimalsForStep(step) };
+  }
+  return { domain, ticks, decimals: decimalsForRange(dataMin, dataMax) };
 }
 
 // The y values a chart will actually plot, for the default domain and ticks.
@@ -170,11 +205,14 @@ export default function ResultsChart({
   // zero-forcing default. Callers with a "Start at zero" toggle pass
   // `[0, 'auto']` when it's on.
   yDomain,
+  revealExportOnHover = false,
 }) {
   const { C: d, resolvedThemeId } = useTheme();
+  const coarsePointer = useCoarsePointer();
   const containerRef = useRef(null);
   const [exporting, setExporting] = useState(false);
   const [exportStale, setExportStale] = useState(false);
+  const [exportActionsRevealed, setExportActionsRevealed] = useState(false);
   const chartPalette = resolvedThemeId === 'light' ? t.chartColorsLight : t.chartColors;
 
   const resolvedHeight = height ?? (mode === 'overlay' ? 320 : 120);
@@ -211,25 +249,33 @@ export default function ResultsChart({
   // own fixed-domain generator drops the tick just below a non-aligned max
   // (see niceTicks). Null when there is nothing numeric to plot, in which
   // case the domain falls back to the paddedAutoDomain function.
+  const extentValue = useMemo(
+    () => yExtent({ data, series, baselineSeries, bands, referenceDots, hiddenKeys }),
+    [data, series, baselineSeries, bands, referenceDots, hiddenKeys],
+  );
   const autoYAxis = useMemo(() => {
     if (yDomain) return null;
-    const extent = yExtent({ data, series, baselineSeries, bands, referenceDots, hiddenKeys });
-    if (!extent) return null;
-    const domain = paddedAutoDomain(extent);
-    return { domain, ticks: niceTicks(domain[0], domain[1]) };
-  }, [yDomain, data, series, baselineSeries, bands, referenceDots, hiddenKeys]);
+    return buildAutoYAxis(extentValue);
+  }, [yDomain, extentValue]);
 
   // A numeric y range for the tooltip to judge which half of the plot the
   // lines at the cursor are in (ChartTooltip). Keyword ends of a yDomain
   // override ('auto', 'dataMin', …) fall back to the data's own extent.
   const tooltipYDomain = useMemo(() => {
     if (autoYAxis) return autoYAxis.domain;
-    const extent = yExtent({ data, series, baselineSeries, bands, referenceDots, hiddenKeys });
-    if (!extent) return null;
-    const lo = typeof yDomain?.[0] === 'number' ? yDomain[0] : extent[0];
-    const hi = typeof yDomain?.[1] === 'number' ? yDomain[1] : extent[1];
+    if (!extentValue) return null;
+    const lo = typeof yDomain?.[0] === 'number' ? yDomain[0] : extentValue[0];
+    const hi = typeof yDomain?.[1] === 'number' ? yDomain[1] : extentValue[1];
     return [lo, hi];
-  }, [autoYAxis, yDomain, data, series, baselineSeries, bands, referenceDots, hiddenKeys]);
+  }, [autoYAxis, yDomain, extentValue]);
+  const yAxisDecimals = autoYAxis?.decimals ?? (extentValue ? decimalsForRange(extentValue[0], extentValue[1]) : null);
+  const xDateTicks = useMemo(
+    () => (dateMode ? dateTicksFor(data, timeUnit, { numberAxis: !!xDomain }) : undefined),
+    [dateMode, data, timeUnit, xDomain],
+  );
+  const dateAxisHorizontal = dateMode && xDateTicks
+    ? (timeUnit === 'years' ? xDateTicks.length <= 8 : xDateTicks.length <= 3)
+    : false;
 
   // A short `s.endLabel` (e.g. "R1") prints right at that series' own last
   // plotted point — see resultsSeries.js's comparisonRunBadge for why: on a
@@ -326,7 +372,13 @@ export default function ResultsChart({
     // auto-sized flex container has no free space to grow into, so this
     // div still just shrink-wraps around ResponsiveContainer's own
     // explicit pixel height exactly as before.
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+    <div
+      onMouseEnter={() => setExportActionsRevealed(true)}
+      onMouseLeave={() => setExportActionsRevealed(false)}
+      onFocus={() => setExportActionsRevealed(true)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setExportActionsRevealed(false); }}
+      style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}
+    >
       {exportFilename && !loading && !isEmpty && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: t.space.xs, flexShrink: 0 }}>
           <button
@@ -339,7 +391,7 @@ export default function ResultsChart({
             onClick={e => { e.stopPropagation(); handleExport(); }}
             onKeyDown={e => e.stopPropagation()}
             disabled={exporting}
-            style={{ padding: '5px 12px', display: 'flex', alignItems: 'center', gap: '5px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: 'none', cursor: exporting ? 'default' : 'pointer', fontSize: t.fontSize.xs, color: d.text, opacity: exporting ? 0.6 : 1 }}
+            style={{ padding: '5px 12px', display: 'flex', alignItems: 'center', gap: '5px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: 'none', cursor: exporting ? 'default' : 'pointer', fontSize: t.fontSize.xs, color: d.text, opacity: exporting ? 0.6 : (revealExportOnHover && !coarsePointer && !exportActionsRevealed ? 0 : 1), transition: 'opacity 120ms ease' }}
           >{exporting ? 'Exporting…' : exportStale ? 'Reload to export' : <><IconDownload size={12} />PNG</>}</button>
         </div>
       )}
@@ -357,11 +409,13 @@ export default function ResultsChart({
                 tickFormatter={dateMode ? v => formatDateTick(v, timeUnit) : undefined}
                 label={xLabel ? { value: xLabel, position: 'insideBottomRight', offset: mode === 'overlay' ? -5 : -3, fontSize: tickFontSize, fill: d.textMuted } : undefined}
                 type={xDomain ? 'number' : undefined} domain={xDomain}
-                {...dateAxisProps(dateMode, { isNumberAxis: !!xDomain })}
+                {...(xDateTicks ? { ticks: xDateTicks, interval: 0 } : {})}
+                {...dateAxisProps(dateMode, { isNumberAxis: !!xDomain, horizontal: dateAxisHorizontal })}
               />
               <YAxis
                 stroke={d.textMuted} tick={{ fontSize: tickFontSize, fill: d.textMuted }}
-                width={mode === 'small-multiple' ? 40 : undefined} tickFormatter={formatAxisTick}
+                width={mode === 'small-multiple' ? 40 : undefined}
+                tickFormatter={v => formatAxisTick(v, { decimals: yAxisDecimals })}
                 domain={yDomain ?? autoYAxis?.domain ?? paddedAutoDomain}
                 ticks={yDomain ? undefined : autoYAxis?.ticks}
                 label={singleUnit ? { value: singleUnit, angle: -90, position: 'insideLeft', fontSize: tickFontSize, fill: d.textMuted } : undefined}

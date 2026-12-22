@@ -114,7 +114,7 @@ describe('ResultsSummaryPanel', () => {
     fireEvent.click(screen.getByText('Raw data'));
     expect(screen.getByRole('table')).toBeTruthy();
     fireEvent.click(screen.getByText('Overlay'));
-    expect(screen.getByText(/Series/)).toBeTruthy();
+    expect(screen.getByText('Show/hide series')).toBeTruthy();
   });
 
   // Regression: the Overlay view used to be a bespoke ResultsChartCard +
@@ -127,7 +127,7 @@ describe('ResultsSummaryPanel', () => {
   test('Overlay view has the same Start-at-zero/Normalize-scales toggles as the Run tab', () => {
     render(<ResultsSummaryPanel model={modelSnapshot} run={run} />);
     fireEvent.click(screen.getByText('Overlay'));
-    expect(screen.getByText('Start at zero')).toBeTruthy();
+    expect(screen.getByText('Start charts at zero')).toBeTruthy();
     expect(screen.getByText('Normalize scales')).toBeTruthy();
   });
 

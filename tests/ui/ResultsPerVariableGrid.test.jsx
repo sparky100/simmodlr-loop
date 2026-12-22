@@ -96,6 +96,23 @@ describe('ResultsPerVariableGrid — tile statistics', () => {
     expect(screen.getAllByText('3k').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText('300k')).toBeNull();
   });
+
+  test('tile statistics keep precision for a narrow small-range series', () => {
+    const rateSeries = [{ key: 'rate', id: 'rate', label: 'Waiting time', unit: 'year' }];
+    const rateData = [
+      { time: 0, rate: 0.27 },
+      { time: 1, rate: 0.34 },
+      { time: 2, rate: 0.31 },
+    ];
+    render(
+      <ResultsPerVariableGrid
+        model={model} seriesList={rateSeries} chartData={rateData} hiddenKeys={new Set()}
+        showStats result={{ timeAxis: [0, 1, 2], timeSeries: { rate: [0.27, 0.34, 0.31] } }}
+      />,
+    );
+    expect(screen.getByText('0.34')).toBeTruthy(); // peak
+    expect(screen.getAllByText('0.31').length).toBeGreaterThanOrEqual(1); // avg and last
+  });
 });
 
 // 4A (FN-25, widened): comparison-run overlay lines on the per-variable grid.

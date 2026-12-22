@@ -73,6 +73,14 @@ describe('ResultsFlowReplay — time-series panel (per-variable tiles)', () => {
     expect(screen.queryByText('Time series')).toBeNull();
   });
 
+  test('offers an explicit Fit view control after panning or zooming', () => {
+    setViewport({ isMobile: false, isTablet: false });
+    render(<ResultsFlowReplay {...baseProps()} />);
+    const fit = screen.getByRole('button', { name: 'Fit view' });
+    expect(fit.title).toContain('Fit the diagram');
+    expect(() => fireEvent.click(fit)).not.toThrow();
+  });
+
   test('present at true desktop width (side-by-side column)', () => {
     setViewport({ isMobile: false, isTablet: false });
     const { container } = render(<ResultsFlowReplay {...baseProps()} />);

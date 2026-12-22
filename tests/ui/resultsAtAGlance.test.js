@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import {
-  finalValueOf, goalActualText, goalConditionText, goalNotCheckedReason, headlineExactText,
-  headlineRowsFor, headlineValueText, isAssertionGoal,
+  finalValueOf, goalActualText, goalConditionText, goalGapText, goalNotCheckedReason, goalStatusText,
+  headlineExactText, headlineRowsFor, headlineValueText, isAssertionGoal, pluralizeUnit,
 } from '../../src/ui/execute/resultsAtAGlance.js';
 import { ALL_SEGMENTS } from '../../src/ui/execute/resultsSeries.js';
 
@@ -41,8 +41,8 @@ describe('resultsAtAGlance — headline values', () => {
   test('headline rows follow the series passed in (the caller has already scoped the segment)', () => {
     const result = { timeAxis: [0, 1], timeSeries: { s1: [10, 12], s2: [1, 2] } };
     expect(headlineRowsFor(result, [series[0], series[1]])).toEqual([
-      { key: 's1', label: 'Customers', unit: 'people', value: 12 },
-      { key: 's2', label: 'Cash', unit: '£', value: 2 },
+      { key: 's1', label: 'Customers', unit: 'people', value: 12, decimals: 1 },
+      { key: 's2', label: 'Cash', unit: '£', value: 2, decimals: 1 },
     ]);
     expect(headlineRowsFor(null, series)).toEqual([]);
   });
@@ -75,5 +75,32 @@ describe('resultsAtAGlance — goal wording', () => {
     expect(goalNotCheckedReason({ evaluated: false, elementMissing: true })).toMatch(/element/);
     expect(goalNotCheckedReason({ evaluated: false })).toBe('not checked');
     expect(goalNotCheckedReason({ evaluated: true, pass: false })).toBe('');
+  });
+
+  test('status words are explicit, beside the icon', () => {
+    expect(goalStatusText({ evaluated: true, pass: true })).toBe('Met');
+    expect(goalStatusText({ evaluated: true, pass: false })).toBe('Missed');
+    expect(goalStatusText({ evaluated: false })).toBe('Not checked');
+    expect(goalStatusText(null)).toBe('Not checked');
+  });
+
+  test('a missed goal states the gap in the pluralised units', () => {
+    expect(pluralizeUnit('home', 28430)).toBe('homes');
+    expect(pluralizeUnit('home', 1)).toBe('home');
+    expect(pluralizeUnit('people', 10)).toBe('people');
+    expect(pluralizeUnit('£/year', 10)).toBe('£/year');
+    expect(goalGapText({ evaluated: true, pass: false, operator: '>', actual: 271570, target: 300000 }, 'home'))
+      .toBe('28,430 homes short');
+    expect(goalGapText({ evaluated: true, pass: false, operator: '<=', actual: 12, target: 10 }, 'people'))
+      .toBe('2 people above target');
+    expect(goalGapText({ evaluated: true, pass: false, metric: 'always', operator: '<', actual: null, target: 0 }, 'x'))
+      .toBe('');
+  });
+
+  test('a narrow-range headline keeps the decimals its series needs', () => {
+    const result = { timeAxis: [0, 1, 2], timeSeries: { s1: [0.27, 0.34, 0.31] } };
+    const [row] = headlineRowsFor(result, [series[0]]);
+    expect(row.decimals).toBeGreaterThanOrEqual(2);
+    expect(headlineValueText(row.value, row.decimals)).toBe('0.31');
   });
 });

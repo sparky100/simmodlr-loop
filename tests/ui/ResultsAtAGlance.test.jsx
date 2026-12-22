@@ -31,6 +31,9 @@ describe('ResultsAtAGlance', () => {
     expect(screen.getByText('12 people > 10.0 people')).toBeTruthy();
     expect(screen.getByText(/always > 0.00 people/)).toBeTruthy();
     expect(screen.getByText(/violated at t=2/)).toBeTruthy();
+    // Visible status words sit beside the icon, not just colour.
+    expect(screen.getByText('Met')).toBeTruthy();
+    expect(screen.getByText('Missed')).toBeTruthy();
   });
 
   test('shows the headline figures compactly, with the exact value on hover', () => {

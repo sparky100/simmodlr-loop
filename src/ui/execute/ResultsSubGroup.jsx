@@ -15,7 +15,7 @@ import { useTheme } from '../shared/ThemeContext.jsx';
 // `subModel`: `{id, name, color}` for a real sub-model group, or `null` for
 // the trailing "Ungrouped" bucket groupBySubModel (resultsSeries.js) can
 // produce. In-memory open state only, same convention as ResultsSection.
-export default function ResultsSubGroup({ subModel, count, defaultOpen = true, children }) {
+export default function ResultsSubGroup({ subModel, count, total, defaultOpen = true, children }) {
   const { C: d } = useTheme();
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const text = subModel ? subModel.name : 'Ungrouped';
@@ -39,7 +39,11 @@ export default function ResultsSubGroup({ subModel, count, defaultOpen = true, c
           <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: subModel.color, flexShrink: 0 }} />
         )}
         <span style={{ fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold, color: d.text }}>{text}</span>
-        {count != null && <span style={{ fontSize: '10px', color: d.textMuted }}>{count}</span>}
+        {count != null && (
+          <span style={{ fontSize: '10px', color: d.textMuted }}>
+            {total != null && total !== count ? `${count} of ${total} shown` : count}
+          </span>
+        )}
       </button>
       {isOpen && <div style={{ paddingLeft: t.space.md }}>{children}</div>}
     </div>

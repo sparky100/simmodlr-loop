@@ -54,6 +54,7 @@ vi.mock('../../src/ui/execute/ResultsPerVariableGrid.jsx', () => ({
   default: ({ seriesList, comparisonRuns }) => (
     <div>{`grid seriesList:${seriesList.length} comparisonRuns:${comparisonRuns.map(c => c.label).join(',')}`}</div>
   ),
+  ResultsGridToolbar: () => null,
 }));
 
 const { default: ScenarioPanel } = await import('../../src/ui/execute/ScenarioPanel.jsx');

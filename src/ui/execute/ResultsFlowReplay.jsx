@@ -3,7 +3,7 @@ import VisualDesigner from '../visual-designer/VisualDesigner.jsx';
 import TimeScrubber from './TimeScrubber.jsx';
 import ResultsSection from './ResultsSection.jsx';
 import ResultsSubGroup from './ResultsSubGroup.jsx';
-import ResultsPerVariableGrid from './ResultsPerVariableGrid.jsx';
+import ResultsPerVariableGrid, { ResultsGridToolbar } from './ResultsPerVariableGrid.jsx';
 import { groupBySubModel } from './resultsSeries.js';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
 import t from '../shared/tokens.js';
@@ -147,6 +147,8 @@ export default function ResultsFlowReplay({
   // never fight over which tiles show.
   const [diagramFilterId, setDiagramFilterId] = useState(null);
   const [searchText, setSearchText] = useState('');
+  const [fitViewSignal, setFitViewSignal] = useState(0);
+  const [startAtZero, setStartAtZero] = useState(false);
 
   const handleCanvasNodeSelect = useCallback((id) => {
     // A click on something with no tile of its own (a constant not in
@@ -278,6 +280,7 @@ export default function ResultsFlowReplay({
   function renderTileGrid(fillHeightFlag) {
     const gridProps = {
       model, chartData: revealedData, hiddenKeys, dateMode, xDomain, cursorX,
+      showToolbar: false, startAtZero,
       // No line animation: `data` grows on every scrub tick, so Recharts
       // would re-animate each tile's line up to ~40×/second during playback.
       animate: false,
@@ -308,6 +311,11 @@ export default function ResultsFlowReplay({
   const chartControls = (
     <>
       {timeAxisToggle}
+      <ResultsGridToolbar
+        comparisonRuns={[]}
+        startAtZero={startAtZero}
+        onToggleStartAtZero={() => setStartAtZero(z => !z)}
+      />
       {filterHeader}
       {tileGridBody(false)}
     </>
@@ -385,6 +393,11 @@ export default function ResultsFlowReplay({
   const sideBySideGrid = (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {timeAxisToggle}
+      <ResultsGridToolbar
+        comparisonRuns={[]}
+        startAtZero={startAtZero}
+        onToggleStartAtZero={() => setStartAtZero(z => !z)}
+      />
       {filterHeader}
       {tileGridBody(true)}
     </div>
@@ -402,8 +415,24 @@ export default function ResultsFlowReplay({
           <VisualDesigner
             model={model} readOnly simulationResult={displayResult} scrubIndex={scrubIndex} showSparklines={showSparklines} replayPlaying={playing} replayLoop={replayLoop}
             replayTimeBadge={timeBadge}
+            fitViewSignal={fitViewSignal}
             onCanvasNodeSelect={handleCanvasNodeSelect} onCanvasPaneClear={handleCanvasPaneClear}
           />
+          {/* The Run -> Diagram view auto-fits the model to the canvas on
+              entry (React Flow fitView). After panning or zooming, this
+              labelled control fits it again; it sits beside the zen-mode
+              button without covering the zoom controls. */}
+          <button
+            type="button"
+            onClick={() => setFitViewSignal(n => n + 1)}
+            title="Fit the diagram to the canvas"
+            style={{
+              position: 'absolute', right: isMobile ? '12px' : '64px', bottom: isMobile ? '64px' : '12px', zIndex: 10,
+              height: '44px', padding: '0 12px', background: d.surfaceAlt, border: `1px solid ${d.border}`,
+              borderRadius: t.radius.md, color: d.textMuted, fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold,
+              cursor: 'pointer', boxShadow: t.shadow.sm, whiteSpace: 'nowrap',
+            }}
+          >Fit view</button>
           {/* Zen mode toggle — bottom-right of the canvas is the one corner
               not already claimed by VariableExplorer's collapse icon
               (top-left) or the Causal Links/Loops panel (top-right), and

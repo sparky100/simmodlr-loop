@@ -25,7 +25,6 @@ import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
 import { labelFor } from '../../shared/nodeLabels.js';
 import { useTimeAxisMode } from '../shared/charts/useTimeAxisMode.js';
-import TimeAxisToggle from '../shared/charts/TimeAxisToggle.jsx';
 import { runCostNote } from './runTime.js';
 import { simulationSignature } from '../../engine/modelTests.js';
 import { formatSavedRunTime } from './lastSavedRun.js';
@@ -477,7 +476,6 @@ export default function ExecutePanel({ model, validationErrors = [], userId, onR
   const phoneExtrasNode = (
     <>
       {result && reportRun && !isSliderRun.current && <ReportActions model={model} run={reportRun} />}
-      {canToggleTimeAxis && <TimeAxisToggle dateMode={dateMode} onChange={setTimeAxisDates} />}
     </>
   );
 
@@ -600,34 +598,37 @@ export default function ExecutePanel({ model, validationErrors = [], userId, onR
               tab and immediately seeing a chart otherwise reads as "it
               already ran" with no indication it's stale relative to any
               settings changes made since. */}
-          {!result && simulationResult && (
-            <p data-testid="last-run-note" style={{ fontSize: t.fontSize.xs, color: d.textMuted, marginBottom: t.space.sm, fontStyle: 'italic' }}>
-              {savedRun
-                ? <>Showing your last saved run{savedRunTime ? ` from ${savedRunTime}` : ''}.{savedRunOutdated ? ' The model has changed since then.' : ''} Click ▶ Run &amp; Save above to run again with the current settings.</>
-                : <>Showing your last run this session — click ▶ Run &amp; Save above to run again with the current settings.</>}
-            </p>
-          )}
-
-          {!zenMode && result && ranScenario && (
-            <p data-testid="scenario-run-note" style={{ fontSize: t.fontSize.xs, color: d.textMuted, marginBottom: t.space.sm }}>
-              {`Showing scenario "${ranScenario.name}": the base model with ${scenarioChangeText(model, ranScenario)}. The values it changed are marked under Parameters.`}
-            </p>
-          )}
+          {(!result && simulationResult) || (!zenMode && result && ranScenario) || (!zenMode && !phoneExtrasInRow && result && reportRun && !isSliderRun.current) ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: t.space.sm, flexWrap: 'wrap', marginBottom: t.space.sm }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: t.space.xs, flexWrap: 'wrap' }}>
+              {!result && simulationResult && (
+                <span data-testid="last-run-note" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: t.fontSize.xs, color: d.textMuted, background: d.surfaceAlt, border: `1px solid ${d.border}`, borderRadius: t.radius.full, padding: '4px 10px' }}>
+                  {savedRun
+                    ? <>{savedRunOutdated
+                      ? `Showing your last saved run${savedRunTime ? ` from ${savedRunTime}` : ''}. The model has changed since then.`
+                      : `Showing your last saved run${savedRunTime ? ` from ${savedRunTime}` : ''}.`}</>
+                    : <>Showing your last run this session</>}
+                  <button
+                    type="button"
+                    onClick={() => handleRun()}
+                    style={{ padding: 0, background: 'none', border: 'none', color: d.accent, cursor: 'pointer', fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold }}
+                  >Run &amp; Save</button>
+                </span>
+              )}
+              {!zenMode && result && ranScenario && (
+                <span data-testid="scenario-run-note" style={{ display: 'inline-flex', alignItems: 'center', fontSize: t.fontSize.xs, color: d.textMuted, background: d.surfaceAlt, border: `1px solid ${d.border}`, borderRadius: t.radius.full, padding: '4px 10px' }}>
+                  {`Showing scenario "${ranScenario.name}": the base model with ${scenarioChangeText(model, ranScenario)}. The values it changed are marked under Parameters.`}
+                </span>
+              )}
+              </div>
+              {!zenMode && !phoneExtrasInRow && result && reportRun && !isSliderRun.current && (
+                <ReportActions model={model} run={reportRun} />
+              )}
+            </div>
+          ) : null}
 
           {!zenMode && <RunStopNotice model={model} result={displayResult} />}
           {!zenMode && <RunRobustNotice model={model} result={displayResult} />}
-
-          {!zenMode && !phoneExtrasInRow && result && reportRun && !isSliderRun.current && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: t.space.sm }}>
-              <ReportActions model={model} run={reportRun} />
-            </div>
-          )}
-
-          {!zenMode && !phoneExtrasInRow && canToggleTimeAxis && hasData && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: t.space.sm }}>
-              <TimeAxisToggle dateMode={dateMode} onChange={setTimeAxisDates} />
-            </div>
-          )}
 
           {/* ResultsCanvas always renders At a glance/Parameters (view-independent,
               only zenMode hides them) plus, for every non-Flow view, the
@@ -645,6 +646,8 @@ export default function ExecutePanel({ model, validationErrors = [], userId, onR
             showBaseline={showBaseline} baselineSeries={baselineSeries} baselineChartData={baselineChartData}
             hiddenKeys={hiddenKeys} onToggleHiddenKey={toggleSeriesKey} onHiddenKeysChange={setHiddenKeys}
             view={view} dateMode={dateMode} runMeta={liveRunMeta} onTraceVariable={setTraceRootId}
+            canToggleTimeAxis={!zenMode && canToggleTimeAxis}
+            onTimeAxisModeChange={setTimeAxisDates}
             goalsEval={goalsEval}
             onEditGoals={() => setShowGoals(s => !s)}
             editingGoals={showGoals}

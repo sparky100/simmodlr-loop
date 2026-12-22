@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeAll, afterEach } from 'vitest';
+import { describe, test, expect, beforeAll, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import ResultsCanvas from '../../src/ui/execute/ResultsCanvas.jsx';
 
@@ -48,7 +48,7 @@ describe('ResultsCanvas', () => {
 
   test('Overlay and Data (Table) views render via the `view` prop', () => {
     const { rerender } = render(<ResultsCanvas model={model()} result={result()} view="Overlay" hiddenKeys={new Set()} />);
-    expect(screen.getByText('Start at zero')).toBeTruthy(); // ResultsOverlayChart-only toggle
+    expect(screen.getByText('Start charts at zero')).toBeTruthy(); // shared Results toolbar toggle
 
     rerender(<ResultsCanvas model={model()} result={result()} view="Table" hiddenKeys={new Set()} />);
     expect(screen.getByRole('table')).toBeTruthy();
@@ -83,6 +83,57 @@ describe('ResultsCanvas', () => {
   test('a run with no data shows a placeholder instead of empty charts', () => {
     render(<ResultsCanvas model={model()} result={{ timeAxis: [], timeSeries: {} }} view="Per variable" hiddenKeys={new Set()} />);
     expect(screen.getByText('No output variables declared.')).toBeTruthy();
+  });
+
+  test('one Start charts at zero control drives every sub-model group', () => {
+    const grouped = model({
+      subModels: [{ id: 'sm1', name: 'Core' }],
+      stocks: [
+        { id: 's1', name: 'reservoir', units: 'units', initialEquation: '100', subModelId: 'sm1' },
+        { id: 's2', name: 'other', units: 'units', initialEquation: '50' },
+      ],
+      experimentDefaults: { outputVariables: ['s1', 's2'] },
+    });
+    const res = {
+      timeAxis: [0, 1, 2],
+      timeSeries: { s1: [100, 95, 90], s2: [50, 40, 30] },
+      meta: {},
+    };
+    render(<ResultsCanvas model={grouped} result={res} view="Per variable" hiddenKeys={new Set()} />);
+    expect(screen.getAllByText(/Start charts at zero/)).toHaveLength(1);
+    fireEvent.click(screen.getByText('Start charts at zero'));
+    expect(screen.getByText('Fit charts to data')).toBeTruthy();
+  });
+
+  test('the time-axis toggle sits in the Results toolbar and changes the shared view', () => {
+    const onTimeAxis = vi.fn();
+    render(<ResultsCanvas model={model()} result={result()} view="Per variable" hiddenKeys={new Set()} dateMode canToggleTimeAxis onTimeAxisModeChange={onTimeAxis} />);
+    const group = screen.getByRole('group', { name: 'Time axis' });
+    expect(group.closest('[id^="results-section"]')).toBeTruthy();
+    fireEvent.click(within(group).getByRole('button', { name: 'Simulation time' }));
+    expect(onTimeAxis).toHaveBeenLastCalledWith(false);
+  });
+
+  test('a sub-model group count follows visible tiles and Show all clears hidden series', () => {
+    const grouped = model({
+      subModels: [{ id: 'sm1', name: 'Core' }],
+      stocks: [
+        { id: 's1', name: 'reservoir', units: 'units', initialEquation: '100', subModelId: 'sm1' },
+        { id: 's2', name: 'other', units: 'units', initialEquation: '50', subModelId: 'sm1' },
+        { id: 's3', name: 'third', units: 'units', initialEquation: '25' },
+      ],
+      experimentDefaults: { outputVariables: ['s1', 's2', 's3'] },
+    });
+    const res = {
+      timeAxis: [0, 1, 2],
+      timeSeries: { s1: [100, 95, 90], s2: [50, 40, 30], s3: [25, 20, 15] },
+      meta: {},
+    };
+    const { rerender } = render(<ResultsCanvas model={grouped} result={res} view="Per variable" hiddenKeys={new Set(['s2'])} onHiddenKeysChange={() => {}} />);
+    expect(screen.getByText('1 of 2 shown')).toBeTruthy();
+    fireEvent.click(screen.getByText('Show all 3'));
+    rerender(<ResultsCanvas model={grouped} result={res} view="Per variable" hiddenKeys={new Set()} onHiddenKeysChange={() => {}} />);
+    expect(screen.queryByText(/shown/)).toBeNull();
   });
 });
 

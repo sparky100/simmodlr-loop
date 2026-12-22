@@ -4,7 +4,7 @@ import ResultsSubGroup from './ResultsSubGroup.jsx';
 import ResultsParametersSection from './ResultsParametersSection.jsx';
 import ResultsAtAGlance from './ResultsAtAGlance.jsx';
 import ResultsFilterBar from './ResultsFilterBar.jsx';
-import ResultsPerVariableGrid from './ResultsPerVariableGrid.jsx';
+import ResultsPerVariableGrid, { ResultsGridToolbar } from './ResultsPerVariableGrid.jsx';
 import ResultsOverlayChart from './ResultsOverlayChart.jsx';
 import ResultsTable from './ResultsTable.jsx';
 import StatementPanel from './StatementPanel.jsx';
@@ -18,6 +18,7 @@ import { headlineSeriesFor, selectedHeadlineIds } from './headlineOutputs.js';
 import { headlineRowsFor } from './resultsAtAGlance.js';
 import { evaluateGoals } from '../../engine/goalsEvaluation.js';
 import SegmentPicker from '../shared/SegmentPicker.jsx';
+import TimeAxisToggle from '../shared/charts/TimeAxisToggle.jsx';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 
@@ -57,9 +58,14 @@ export default function ResultsCanvas({
   onChooseHeadlines = null,
   parametersModel = null, compareModel = null,
   parameterOverrides = null, sliderIds = null, onGoToSlider = null,
+  canToggleTimeAxis = false, onTimeAxisModeChange = null,
 }) {
   const { C: d } = useTheme();
   const [showSeriesPanel, setShowSeriesPanel] = useState(false);
+  // One "Start charts at zero" choice for every chart group in this view.
+  // It used to live inside each ResultsPerVariableGrid, so every sub-model
+  // group had its own toggle and its own scale.
+  const [startAtZero, setStartAtZero] = useState(false);
   // Which segment the results below read. One scope for the headline figures, the
   // charts, the Raw data table and the Data table, so they cannot disagree.
   const [segmentChoice, setSegmentChoice] = useState(null);
@@ -176,6 +182,9 @@ export default function ResultsCanvas({
   const resultGroups = useMemo(() => groupBySubModel(filteredSeries, model || {}), [filteredSeries, model]);
 
   function id(name) { return `${idPrefix}${name}`; }
+  const chartView = view === 'Per variable' || view === 'Overlay';
+  const hiddenCount = hiddenKeys ? filteredSeries.filter(s => hiddenKeys.has(s.key)).length : 0;
+  const groupVisibleCount = g => (hiddenKeys ? g.items.filter(s => !hiddenKeys.has(s.key)).length : g.items.length);
 
   return (
     <>
@@ -225,31 +234,65 @@ export default function ResultsCanvas({
             {segmentChoices.length > 0 && (
               <SegmentPicker choices={segmentChoices} value={chosenSegment} onChange={setSegmentChoice} compact />
             )}
-            {(visibleSeries.length > 6 || filterActive) && (
-              <ResultsFilterBar
-                noun="variables"
-                query={filter.query}
-                onQuery={value => setFilterField({ query: value })}
-                subModelId={filter.subModelId}
-                onSubModel={value => setFilterField({ subModelId: value })}
-                subModelChoices={subModelChoices}
-                kind={filter.kind}
-                onKind={value => setFilterField({ kind: value })}
-                matches={filteredSeries.length}
-                total={visibleSeries.length}
-                onClear={() => setFilter(EMPTY_FILTER)}
-              />
-            )}
-            {filteredSeries.length > 0 && view !== 'Table' && (
-              <button
-                onClick={() => setShowSeriesPanel(s => !s)}
-                style={{ marginBottom: t.space.sm, padding: '5px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: 'none', cursor: 'pointer', fontSize: t.fontSize.xs, color: d.text }}
-              >{`Series${showSeriesPanel ? ' ▴' : ' ▾'}`}</button>
-            )}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.xs, marginBottom: t.space.sm }}>
+              {(visibleSeries.length > 6 || filterActive) && (
+                <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+                  <ResultsFilterBar
+                    noun="variables"
+                    query={filter.query}
+                    onQuery={value => setFilterField({ query: value })}
+                    subModelId={filter.subModelId}
+                    onSubModel={value => setFilterField({ subModelId: value })}
+                    subModelChoices={subModelChoices}
+                    kind={filter.kind}
+                    onKind={value => setFilterField({ kind: value })}
+                    matches={filteredSeries.length}
+                    total={visibleSeries.length}
+                    onClear={() => setFilter(EMPTY_FILTER)}
+                    inline
+                  />
+                </div>
+              )}
+              {filteredSeries.length > 0 && view !== 'Table' && (
+                <button
+                  type="button"
+                  onClick={() => setShowSeriesPanel(s => !s)}
+                  aria-expanded={showSeriesPanel}
+                  style={{ padding: '5px 12px', border: `1px solid ${showSeriesPanel ? d.accent : d.border}`, borderRadius: t.radius.md, background: showSeriesPanel ? d.accent + '18' : 'none', cursor: 'pointer', fontSize: t.fontSize.xs, color: showSeriesPanel ? d.accent : d.text }}
+                >{showSeriesPanel ? 'Hide series list' : 'Show/hide series'}</button>
+              )}
+              {hiddenCount > 0 && onHiddenKeysChange && (
+                <button
+                  type="button"
+                  onClick={() => onHiddenKeysChange(new Set())}
+                  style={{ padding: '5px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: 'none', cursor: 'pointer', fontSize: t.fontSize.xs, color: d.accent }}
+                >{`Show all ${filteredSeries.length}`}</button>
+              )}
+              {chartView && filteredSeries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStartAtZero(z => !z)}
+                  aria-pressed={startAtZero}
+                  style={{ padding: '5px 12px', border: `1px solid ${startAtZero ? d.accent : d.border}`, borderRadius: t.radius.md, background: startAtZero ? d.accent : 'none', color: startAtZero ? d.accentText : d.text, cursor: 'pointer', fontSize: t.fontSize.xs }}
+                >{startAtZero ? 'Fit charts to data' : 'Start charts at zero'}</button>
+              )}
+              {canToggleTimeAxis && !zenMode && hasData && onTimeAxisModeChange && (
+                <TimeAxisToggle dateMode={dateMode} onChange={onTimeAxisModeChange} />
+              )}
+            </div>
             {showSeriesPanel && view !== 'Table' && (
               <SeriesSelectList series={filteredSeries} hiddenKeys={hiddenKeys ?? new Set()} onChange={onHiddenKeysChange} />
             )}
 
+            {view === 'Per variable' && gridComparisons.length > 0 && (
+              <ResultsGridToolbar
+                comparisonRuns={gridComparisons}
+                currentRunLabel="This run"
+                startAtZero={startAtZero}
+                onToggleStartAtZero={() => setStartAtZero(z => !z)}
+                showStartAtZero={false}
+              />
+            )}
             {filteredSeries.length === 0 ? (
               <div style={{ padding: t.space.lg, textAlign: 'center', border: `1px dashed ${d.border}`, borderRadius: t.radius.md, color: d.textMuted, fontSize: t.fontSize.sm }}>
                 No variables match this filter. Clear it to show everything again.
@@ -284,12 +327,13 @@ export default function ResultsCanvas({
                 // baseline/comparison lines would leak onto every chart.
                 const groupKeys = new Set(g.items.map(s => s.key));
                 return (
-                  <ResultsSubGroup key={g.subModel?.id ?? 'ungrouped'} subModel={g.subModel} count={g.items.length}>
+                  <ResultsSubGroup key={g.subModel?.id ?? 'ungrouped'} subModel={g.subModel} count={groupVisibleCount(g)} total={g.items.length}>
                     <ResultsOverlayChart
                       model={model} seriesList={g.items} combinedChartData={overlayChartData}
                       showBaseline={showBaseline} baselineSeries={baselineSeries.filter(s => groupKeys.has(s.key))}
                       comparisonRuns={comparisons.map(run => ({ ...run, series: run.series.filter(s => groupKeys.has(s.key)) }))}
                       hiddenKeys={hiddenKeys} onToggleKey={onToggleHiddenKey} result={result} dateMode={dateMode}
+                      startAtZero={startAtZero} onToggleStartAtZero={() => setStartAtZero(z => !z)} showStartAtZero={false}
                     />
                   </ResultsSubGroup>
                 );
@@ -298,22 +342,23 @@ export default function ResultsCanvas({
                   model={model} seriesList={filteredSeries} combinedChartData={overlayChartData}
                   showBaseline={showBaseline} baselineSeries={baselineSeries} comparisonRuns={comparisons}
                   hiddenKeys={hiddenKeys} onToggleKey={onToggleHiddenKey} result={result} dateMode={dateMode}
+                  startAtZero={startAtZero} onToggleStartAtZero={() => setStartAtZero(z => !z)} showStartAtZero={false}
                 />
               )
             ) : (
               resultGroups ? resultGroups.map(g => (
-                <ResultsSubGroup key={g.subModel?.id ?? 'ungrouped'} subModel={g.subModel} count={g.items.length}>
+                <ResultsSubGroup key={g.subModel?.id ?? 'ungrouped'} subModel={g.subModel} count={groupVisibleCount(g)} total={g.items.length}>
                   <ResultsPerVariableGrid
                     model={model} seriesList={g.items} chartData={gridChartData} comparisonRuns={gridComparisons}
                     hiddenKeys={hiddenKeys} dateMode={dateMode} onTraceVariable={onTraceVariable}
-                    showStats result={result}
+                    showStats result={result} showToolbar={false} startAtZero={startAtZero}
                   />
                 </ResultsSubGroup>
               )) : (
                 <ResultsPerVariableGrid
                   model={model} seriesList={filteredSeries} chartData={gridChartData} comparisonRuns={gridComparisons}
                   hiddenKeys={hiddenKeys} dateMode={dateMode} onTraceVariable={onTraceVariable}
-                  showStats result={result}
+                  showStats result={result} showToolbar={false} startAtZero={startAtZero}
                 />
               )
             )}

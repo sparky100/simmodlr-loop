@@ -55,21 +55,57 @@ export function stepMsOf(values, toMs = v => v) {
 // looked at. The exact value is not lost: the Raw data table and the CSV keep it
 // (user report: a tooltip read "£202,281,871,053/year" under an axis that
 // read "202.3B").
-export function formatCompactNumber(v) {
+export function formatCompactNumber(v, { decimals } = {}) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return '';
   const abs = Math.abs(v);
   if (abs >= 1e12) return `${round(v / 1e12)}T`;
   if (abs >= 1e9) return `${round(v / 1e9)}B`;
   if (abs >= 1e6) return `${round(v / 1e6)}M`;
   if (abs >= 1e3) return `${round(v / 1e3)}k`;
+  // A caller that knows the span (the chart axis, from its tick step) can
+  // ask for the decimals that keep neighbouring ticks distinct. Without
+  // one, tiny values keep the historical exponential and everything else
+  // keeps one decimal.
+  if (Number.isFinite(decimals)) {
+    const rounded = round(v, decimals);
+    if (rounded === 0 && v !== 0) return v.toExponential(1);
+    if (decimals === 0) return String(rounded);
+    return rounded.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  }
   if (abs > 0 && abs < 0.01) return v.toExponential(1);
   return String(round(v));
 }
 
+// How many decimal places a tick step needs so adjacent ticks read as
+// different numbers: a step of 0.02 needs 2, 0.005 needs 3, 5 needs 0.
+export function decimalsForStep(step) {
+  if (typeof step !== 'number' || !Number.isFinite(step) || step <= 0) return 0;
+  return Math.max(0, Math.min(8, Math.ceil(-Math.log10(step) - 1e-9)));
+}
+
+// How many decimal places a value range needs to show its variation. A
+// series that moves between 0.27 and 0.34 needs 2 decimals; one around
+// 300 needs none. Zero-span values fall back to about 2 significant
+// decimals, and large values return null because the compact ladder
+// already formats them.
+export function decimalsForRange(min, max) {
+  if (typeof min !== 'number' || typeof max !== 'number' || !Number.isFinite(min) || !Number.isFinite(max)) return null;
+  const hi = Math.max(Math.abs(min), Math.abs(max));
+  if (hi >= LARGE_VALUE_COMPACT_ABOVE) return null;
+  const span = Math.abs(max - min);
+  if (span === 0) {
+    if (hi === 0) return 0;
+    return Math.max(0, Math.min(6, 2 - Math.ceil(Math.log10(hi))));
+  }
+  const raw = span / 5;
+  return Math.max(0, Math.min(8, Math.ceil(-Math.log10(raw) - 1e-9)));
+}
+
 // Compact axis tick label: the same ladder, so a tick and the tooltip on it
-// cannot disagree.
-export function formatAxisTick(v) {
-  return formatCompactNumber(v);
+// cannot disagree. `decimals` (optional) comes from the tick step when the
+// axis knows its span.
+export function formatAxisTick(v, options) {
+  return formatCompactNumber(v, options);
 }
 
 function round(v, decimals = 1) {
@@ -105,11 +141,18 @@ export const LARGE_VALUE_COMPACT_ABOVE = 1e3;
 // round away to "0" at that precision switches to exponential notation
 // instead — a bare "0" reads as "nothing happened", which is more misleading
 // than a compact "3.00e-2" for a small but real per-capita rate.
-export function formatMetricNumber(v, { compactAbove = LARGE_VALUE_COMPACT_ABOVE } = {}) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
-  if (v === 0) return '0';
+export function formatMetricNumber(v, { compactAbove = LARGE_VALUE_COMPACT_ABOVE, decimals } = {}) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '-';
+  if (v === 0) return Number.isFinite(decimals) ? (0).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : '0';
   const abs = Math.abs(v);
   if (abs >= compactAbove) return formatCompactNumber(v);
+  if (Number.isFinite(decimals)) {
+    const rounded = round(v, decimals);
+    if (rounded === 0) return v.toExponential(2);
+    // Trailing zeros are dropped for a single figure ("12", not "12.0");
+    // neighbouring tiles still share the same maximum precision.
+    return rounded.toLocaleString(undefined, { maximumFractionDigits: decimals });
+  }
   const rounded = Math.round(v * 10) / 10;
   if (rounded === 0) return v.toExponential(2);
   return rounded.toLocaleString(undefined, { maximumFractionDigits: 1 });

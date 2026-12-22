@@ -12,7 +12,6 @@ import { MAX_COMPARISON_RUNS } from './RunComparisonPicker.jsx';
 import { NODE_LABELS } from '../../shared/nodeLabels.js';
 import { expandSeries, buildChartData, computeDefaultHiddenKeys, isBooleanConstant } from './resultsSeries.js';
 import { useTimeAxisMode } from '../shared/charts/useTimeAxisMode.js';
-import TimeAxisToggle from '../shared/charts/TimeAxisToggle.jsx';
 import CommentsSection from '../shared/CommentsSection.jsx';
 import { useComments } from '../shared/CommentsContext.jsx';
 import { createProposal, withdrawProposal } from '../../db/proposals.js';
@@ -647,16 +646,13 @@ export default function ScenarioPanel({ model, modelId, userId, onResults, onOpe
                   }}
                 >{VIEW_LABELS[v] || v}</button>
               ))}
-              {canToggleTimeAxis && (
-                <div style={{ marginLeft: 'auto', marginBottom: t.space.sm }}>
-                  <TimeAxisToggle dateMode={dateMode} onChange={setTimeAxisDates} />
-                </div>
-              )}
             </div>
             <ResultsCanvas
               model={model} result={baselineEntry.result} comparisons={comparisonRuns}
               hiddenKeys={hiddenKeys} onToggleHiddenKey={toggleSeriesKey} onHiddenKeysChange={setHiddenKeys}
               view={view} dateMode={dateMode} runMeta={runMeta}
+              canToggleTimeAxis={canToggleTimeAxis}
+              onTimeAxisModeChange={setTimeAxisDates}
               parameterOverrides={scenarioOverrideLabels}
             />
             {failedResults.length > 0 && (
