@@ -3,6 +3,7 @@
 // the same cascade. (Moved out of VisualDesigner.jsx, which re-exports it.)
 
 import { isGhostNodeId, ghostEntryIdFromNodeId, removeGhostEntry, cascadeDeleteGhostsForVariable, toGhostNodeId } from './ghosts.js';
+import { pruneProvenance } from '../../engine/provenance.js';
 
 // `ids` are the ids being deleted (React Flow's onNodesDelete passes node
 // objects; the component maps them to ids before calling this).
@@ -109,6 +110,6 @@ export function resolveNodesDelete(model, ids) {
       },
     };
   }
-  return u;
+  return pruneProvenance(u);
 }
 

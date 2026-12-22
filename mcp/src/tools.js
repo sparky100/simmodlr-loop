@@ -46,8 +46,9 @@ import { applyEdits, EditError, whatWouldBeLost } from './edit.js';
 import { MODEL_FORMAT_VERSION, FORMAT_FIELD, fileFormatVersion, isNewerFormat } from '../../src/engine/modelFormat.js';
 import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
+import { withChangeProvenance } from '../../src/engine/provenance.js';
 
-export const VERSION = '0.8.105';
+export const VERSION = '0.8.106';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -1943,8 +1944,17 @@ export async function save(args, folder) {
   }
   // Saving over a file exported from Loop keeps its link to that model.
   if (overwritesIt && !model[SOURCE_MODEL_FIELD] && previous?.[SOURCE_MODEL_FIELD]) model[SOURCE_MODEL_FIELD] = previous[SOURCE_MODEL_FIELD];
+  // AI-written models are marked as unreviewed provenance. A model exported
+  // from Loop (sourceModelId) and saved here unchanged is the user's own, not
+  // AI-generated: only items that carry an explicit basis field are stamped
+  // for such a file. Existing provenance entries are always preserved.
+  const exportedFromLoop = !!model[SOURCE_MODEL_FIELD];
+  const savedModel = withChangeProvenance({
+    source: previous, model, feature: 'mcp', review: 'unreviewed', defaultBasis: 'unknown',
+    stampMissing: !exportedFromLoop,
+  });
   const full = resolveInFolder(folder, file);
-  await writeFile(full, `${JSON.stringify(model, null, 2)}\n`, 'utf8');
+  await writeFile(full, `${JSON.stringify(savedModel, null, 2)}\n`, 'utf8');
   const status = errors.length
     ? `with ${errors.length} error${errors.length === 1 ? '' : 's'} (Loop will offer to import it anyway, but it won't run until they're fixed)`
     : warnings.length ? `with ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : 'with no errors or warnings';
@@ -2045,7 +2055,11 @@ export async function editModel(args, folder) {
   let result;
   try { result = applyEdits(model, args.operations); }
   catch (e) { if (e instanceof EditError) throw new ToolError(e.message); throw e; }
-  const edited = { ...result.model, [FORMAT_FIELD]: MODEL_FORMAT_VERSION };
+  const stamped = withChangeProvenance({
+    source: model, model: result.model, feature: 'mcp', review: 'unreviewed', defaultBasis: 'unknown',
+    basis: result.provenance,
+  });
+  const edited = { ...stamped, [FORMAT_FIELD]: MODEL_FORMAT_VERSION };
   const bad = nonFinitePaths(edited);
   if (bad.length) throw new ToolError(`Not changed — these values aren't real numbers (NaN or infinite): ${bad.slice(0, 8).join(', ')}.`);
 

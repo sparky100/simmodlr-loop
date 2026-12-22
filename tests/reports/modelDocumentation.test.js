@@ -310,6 +310,35 @@ describe('sub-model feedback loops', () => {
   });
 });
 
+describe('model documentation — AI provenance', () => {
+  test('is omitted when no AI provenance is recorded (existing documents unchanged)', () => {
+    const doc = buildModelDocumentation(model);
+    expect(doc.provenance).toBeNull();
+    expect(modelDocumentationMarkdown(doc)).not.toContain('AI provenance');
+    expect(modelDocumentationHtml(doc)).not.toContain('AI provenance');
+  });
+
+  test('lists the summary and tagged items in both Markdown and HTML', () => {
+    const doc = buildModelDocumentation({
+      ...model,
+      provenance: {
+        elements: { s1: { feature: 'describe', basis: 'inferred', review: 'accepted' } },
+        causalLinks: { cl1: { feature: 'mcp', basis: 'unknown', review: 'unreviewed' } },
+      },
+    });
+    expect(doc.provenance.summary).toMatchObject({ total: 2, inferred: 1, unknown: 1, unreviewed: 1 });
+    const md = modelDocumentationMarkdown(doc);
+    expect(md).toContain('## AI provenance');
+    expect(md).toContain('2 AI-generated items: 1 element, 1 causal link.');
+    expect(md).toContain('Capacity');
+    expect(md).toContain('Capacity → Build rate');
+    const html = modelDocumentationHtml(doc);
+    expect(html).toContain('<h2>AI provenance</h2>');
+    expect(html).toContain('2 AI-generated items');
+    expect(html).toContain('unreviewed');
+  });
+});
+
 describe('model documentation, formula parts', () => {
   // A printed page cannot hover a name, so a formula the app would outline
   // gets the same outline here — but only when it is over budget. Listing the

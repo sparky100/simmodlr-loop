@@ -25,7 +25,10 @@ failures are **Unverified relationship** rather than a false inconsistency.
 **Manual relationship** cannot be asserted reliably for existing data;
 there is no ID-prefix heuristic, inferred history or JSON schema change. A future
 provenance feature needs an explicit product/schema decision and an unknown state
-for existing arrows.
+for existing arrows. AI-generated models, edits and imports now carry a separate
+top-level `provenance` map (`src/engine/provenance.js`) recording origin,
+stated/inferred basis and review status; it is independent of this
+formula-support Basis and does not retro-tag existing arrows.
 
 ## Define → Causal Links
 

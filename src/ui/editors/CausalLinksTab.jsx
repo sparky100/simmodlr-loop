@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { causalLinkBasis } from '../../engine/causalLinkBasis.js';
+import { provenanceFor, removeProvenance } from '../../engine/provenance.js';
 import InspectorPanel from '../visual-designer/InspectorPanel.jsx';
+import ProvenanceChip from '../shared/ProvenanceChip.jsx';
 import { backingStatus } from '../visual-designer/panels/EvidenceCoveragePanel.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import { useTheme } from '../shared/ThemeContext.jsx';
@@ -22,6 +24,7 @@ export function causalLinkRows(model) {
     return { link, from: source?.name || 'Missing source', to: destination?.name || 'Missing destination',
       relationship: link.polarity === '+' ? 'Positive' : link.polarity === '-' ? 'Negative' : 'Unspecified',
       basis, canShow: !!source && !!destination,
+      provenance: provenanceFor(model, 'causalLinks', link.id),
       status: basis.consistency === 'check' ? 'Check relationship' : coverage === 'unbacked' ? 'Needs evidence' : 'Supported',
       statusDetail: basis.consistency === 'check' ? basis.explanation
         : coverage === 'unbacked' ? 'No evidence or assumptions are attached. This is separate from equation consistency.'
@@ -37,6 +40,7 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
   const [to, setTo] = useState('');
   const [polarity, setPolarity] = useState('');
   const [status, setStatus] = useState('');
+  const [origin, setOrigin] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [focus, setFocus] = useState(null);
   const [expandedIds, setExpandedIds] = useState(() => new Set(selectedId ? [selectedId] : []));
@@ -54,9 +58,18 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
     return () => cancelAnimationFrame(frame);
   }, [selectedId]);
   const rows = useMemo(() => causalLinkRows(model), [model]);
+  const hasAIProvenance = rows.some(row => row.provenance);
+  const originMatches = row => {
+    if (!origin) return true;
+    if (origin === 'ai-inferred') return row.provenance?.basis === 'inferred';
+    if (origin === 'ai-stated') return row.provenance?.basis === 'stated';
+    if (origin === 'ai-unreviewed') return row.provenance?.review === 'unreviewed';
+    return true;
+  };
   const shown = rows.filter(row => row.from.toLowerCase().includes(from.toLowerCase())
     && row.to.toLowerCase().includes(to.toLowerCase())
-    && (!polarity || row.relationship === polarity) && (!status || row.status === status));
+    && (!polarity || row.relationship === polarity) && (!status || row.status === status)
+    && originMatches(row));
   const pending = rows.find(row => row.link.id === pendingDeleteId);
   const fieldStyle = { width: '100%', boxSizing: 'border-box', minHeight: 44, padding: '6px 8px', color: d.text, background: d.inputBg, border: `1px solid ${d.border}`, borderRadius: t.radius.sm };
   const buttonStyle = { minHeight: 44, padding: '6px 10px', color: d.accent, background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, cursor: 'pointer' };
@@ -70,7 +83,7 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
   }
   return <section aria-label="Causal Links" style={{ minWidth: 0, padding: t.space.sm, color: d.text }}>
     <p style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>Expand a relationship to view its details. Equation consistency and evidence coverage are checked separately.</p>
-    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))', gap: t.space.sm, marginBottom: t.space.sm }}>
+    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : `repeat(${hasAIProvenance ? 5 : 4}, minmax(0, 1fr))`, gap: t.space.sm, marginBottom: t.space.sm }}>
       <label>From<input aria-label="Filter From" placeholder="Source name…" value={from} onChange={e => setFrom(e.target.value)} style={fieldStyle} /></label>
       <label>To<input aria-label="Filter To" placeholder="Destination name…" value={to} onChange={e => setTo(e.target.value)} style={fieldStyle} /></label>
       <label>Relationship<select aria-label="Filter relationship" value={polarity} onChange={e => setPolarity(e.target.value)} style={fieldStyle}>
@@ -79,8 +92,14 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
       <label>Status<select aria-label="Filter status" value={status} onChange={e => setStatus(e.target.value)} style={fieldStyle}>
         <option value="">All statuses</option>{['Supported', 'Needs evidence', 'Check relationship'].map(value => <option key={value}>{value}</option>)}
       </select></label>
+      {hasAIProvenance && <label>Origin<select aria-label="Filter origin" value={origin} onChange={e => setOrigin(e.target.value)} style={fieldStyle}>
+        <option value="">All origins</option>
+        <option value="ai-inferred">AI inferred</option>
+        <option value="ai-stated">AI stated</option>
+        <option value="ai-unreviewed">AI unreviewed</option>
+      </select></label>}
     </div>
-    <button style={buttonStyle} onClick={() => { setFrom(''); setTo(''); setPolarity(''); setStatus(''); }}>Clear filters</button>
+    <button style={buttonStyle} onClick={() => { setFrom(''); setTo(''); setPolarity(''); setStatus(''); setOrigin(''); }}>Clear filters</button>
     <p role="status">{shown.length} of {rows.length} relationships</p>
     {shown.length === 0 ? <p>{rows.length ? 'No relationships match these filters.' : 'No causal links yet.'}</p>
       : <div style={{ display: 'flex', flexDirection: 'column', gap: t.space.sm }}>
@@ -97,6 +116,7 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
                   <span style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.medium, flex: '1 1 220px', minWidth: 0, overflowWrap: 'anywhere' }}>{row.from} → {row.to}</span>
                   <span style={badgeStyle}>{row.relationship}</span>
                   <span style={badgeStyle} title={row.statusDetail}>{row.status}</span>
+                  {row.provenance && <ProvenanceChip entry={row.provenance} />}
                 </span>
               </button>
               <button type="button" title={`Delete ${row.from} to ${row.to}`} aria-label={`Delete ${row.from} to ${row.to}`} onClick={() => setPendingDeleteId(row.link.id)}
@@ -117,8 +137,8 @@ export default function CausalLinksTab({ model, onChange, selectedId, onOpenDefi
       returnFocus={focus.trigger} onClose={() => setFocus(null)} renderFormulaEditor={renderFormulaEditor} />}
     {pending && <ConfirmDialog title="Delete causal link?" confirmLabel="Delete" danger onClose={() => setPendingDeleteId(null)}
       onConfirm={() => {
-        onChange({ ...model, causalLinks: (model.causalLinks || []).filter(link => link.id !== pending.link.id),
-          backingLinks: (model.backingLinks || []).filter(bl => !(bl.targetType === 'causal_link' && bl.targetId === pending.link.id)) });
+        onChange(removeProvenance({ ...model, causalLinks: (model.causalLinks || []).filter(link => link.id !== pending.link.id),
+          backingLinks: (model.backingLinks || []).filter(bl => !(bl.targetType === 'causal_link' && bl.targetId === pending.link.id)) }, 'causalLinks', pending.link.id));
         if (selectedId === pending.link.id) onInspect(null);
       }}>
       <p>Delete the relationship from {pending.from} to {pending.to}?</p>

@@ -6,6 +6,7 @@ import { getInterviewSessions, getInterviewSession, createInterviewSession, upda
 import { backfillCausalLinks } from '../shared/equationCausalLinks.js';
 import { ensureImportedModelLayout } from '../visual-designer/layoutPipeline.js';
 import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt, transcriptLinesOf } from './interviewHelpers.js';
+import { withChangeProvenance, normaliseProvenance } from '../../engine/provenance.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
@@ -238,7 +239,13 @@ export default function InterviewDesigner({ model, onChange, userId, modelId, on
     const merged = { ...model };
     for (const key of EXTRACTED_LIST_KEYS) merged[key] = [...(model[key] || []), ...(remapped[key] || [])];
     // ensureImportedModelLayout (ADR-030): positions only the new elements.
-    onChange(ensureImportedModelLayout({ ...merged, causalLinks: backfillCausalLinks(merged) }));
+    const laidOut = ensureImportedModelLayout({ ...merged, causalLinks: backfillCausalLinks(merged) });
+    // Record accepted provenance for promoted elements and links, stripping
+    // the transient `basis` field the interview draft carries.
+    const promoted = withChangeProvenance({
+      source: model, model: laidOut, feature: 'interview', review: 'accepted', defaultBasis: 'inferred',
+    });
+    onChange(promoted);
 
     const newlyPromotedIds = new Set(promotedIds);
     for (const key of EXTRACTED_LIST_KEYS) for (const item of newOnly[key]) newlyPromotedIds.add(item.id);
@@ -261,6 +268,12 @@ export default function InterviewDesigner({ model, onChange, userId, modelId, on
     }
     if (dropped.causalLinks) notes.push(`${dropped.causalLinks} causal link${dropped.causalLinks === 1 ? '' : 's'} skipped — couldn't resolve both ends`);
     if (dropped.backingLinks) notes.push(`${dropped.backingLinks} evidence/assumption link${dropped.backingLinks === 1 ? '' : 's'} skipped — couldn't resolve ${dropped.backingLinks === 1 ? 'its' : 'their'} target`);
+    const sourceProv = normaliseProvenance(model.provenance);
+    const newEntries = [
+      ...Object.entries(promoted.provenance?.elements || {}).filter(([id, entry]) => !sourceProv.elements[id] && entry.basis !== 'stated'),
+      ...Object.entries(promoted.provenance?.causalLinks || {}).filter(([id, entry]) => !sourceProv.causalLinks[id] && entry.basis !== 'stated'),
+    ];
+    if (newEntries.length) notes.push(`${newEntries.length} inferred item${newEntries.length === 1 ? '' : 's'} flagged for review in the Model panel`);
 
     // Every element should arrive described. The AI is told to write one for
     // each element; when it hasn't, say so at the moment of promotion rather
@@ -309,6 +322,8 @@ export default function InterviewDesigner({ model, onChange, userId, modelId, on
 
   const causalLinks = extractedState.causalLinks || [];
   const backedCount = causalLinks.filter(l => linkBacking(l, extractedState.backingLinks) !== 'unbacked').length;
+  const statedLinks = causalLinks.filter(l => l.basis === 'stated').length;
+  const inferredLinks = causalLinks.length - statedLinks;
   // Descriptions are required of every extracted element (see
   // sharedInstructions). Counting them here makes a gap visible while the
   // interview is still running, which is when it can be closed.
@@ -330,6 +345,9 @@ export default function InterviewDesigner({ model, onChange, userId, modelId, on
           return (
             <li key={i}>
               {fmt(item)}
+              {(item?.basis === 'stated' || item?.basis === 'inferred') && (
+                <span style={{ color: item.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${item.basis}`}</span>
+              )}
               {withDescription && description && (
                 <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2 }}>{description}</div>
               )}
@@ -380,6 +398,8 @@ export default function InterviewDesigner({ model, onChange, userId, modelId, on
       {causalLinks.length > 0 && (
         <div style={{ marginBottom: t.space.md, padding: t.space.sm, borderRadius: t.radius.md, background: d.surfaceAlt, fontSize: t.fontSize.sm, color: d.textMuted }}>
           {`Evidence coverage: ${backedCount}/${causalLinks.length} causal links backed by evidence or an assumption.`}
+          <br />
+          {`Basis: ${statedLinks} of ${causalLinks.length} causal link${causalLinks.length === 1 ? '' : 's'} stated, ${inferredLinks} inferred.`}
         </div>
       )}
       {section(NODE_LABELS.stock.plural, extractedState.stocks || [], s => [s.name, s.initialEquation && `= ${s.initialEquation}`, s.units && `(${s.units})`].filter(Boolean).join(' '), true)}

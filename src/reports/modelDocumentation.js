@@ -19,6 +19,7 @@ import { outlineForFormula, outlineToText, allVariableNames } from '../engine/fo
 import { elementLabel, elementVariableName, getSubscripts, elementsOfSubscripts, constantValueText } from '../engine/subscriptUtils.js';
 import { markdownToHtml } from '../shared/markdown.js';
 import { evidenceSourceParts } from '../shared/evidenceSource.js';
+import { aiProvenanceSummary, aiProvenanceItems } from '../engine/provenance.js';
 
 // The kinds of element a variable can be, in the order a reader wants
 // them: the accumulation backbone first, then what moves it, then what is
@@ -347,6 +348,20 @@ export function buildModelDocumentation(model, { includeEvidence = true, robustn
     }))
     : [];
 
+  const provSummary = aiProvenanceSummary(m);
+  const provItems = provSummary.total > 0 ? aiProvenanceItems(m) : [];
+  const provenance = provSummary.total > 0 ? {
+    summary: provSummary,
+    items: provItems.slice(0, 20).map(item => ({
+      name: item.name,
+      kind: item.kind === 'causalLink' ? 'causal link' : item.elementKind,
+      feature: item.entry.feature,
+      basis: item.entry.basis,
+      review: item.entry.review,
+    })),
+    totalItems: provItems.length,
+  } : null;
+
   return {
     name: m.name || 'Untitled model',
     description: m.description || '',
@@ -370,6 +385,7 @@ export function buildModelDocumentation(model, { includeEvidence = true, robustn
     },
     coverage: { backed: backedTargets, total: totalTargets },
     segmentCoverage: { backed: segmentBacked, total: segmentTotal },
+    provenance,
     variables,
     outputSections,
     causalLinks,
@@ -442,6 +458,22 @@ export function modelDocumentationMarkdown(doc) {
     if (doc.segmentCoverage?.total > 0) out.push(`| Segments with backing evidence | ${doc.segmentCoverage.backed} of ${doc.segmentCoverage.total} (${segPct}%) |`);
   }
   out.push('');
+
+  if (doc.provenance?.summary?.total > 0) {
+    const s = doc.provenance.summary;
+    out.push('## AI provenance');
+    out.push('');
+    out.push(`${s.total} AI-generated item${s.total === 1 ? '' : 's'}: ${s.elements} element${s.elements === 1 ? '' : 's'}, ${s.causalLinks} causal link${s.causalLinks === 1 ? '' : 's'}.`);
+    out.push(`Basis: ${s.inferred} inferred · ${s.stated} stated · ${s.unknown} unknown. Review: ${s.accepted} accepted · ${s.unreviewed} unreviewed · ${s.verified} verified.`);
+    out.push('');
+    for (const item of doc.provenance.items) {
+      out.push(`- **${item.name}** (${item.kind}) — ${item.feature} · ${item.basis} · ${item.review}`);
+    }
+    if (doc.provenance.totalItems > doc.provenance.items.length) {
+      out.push(`_and ${doc.provenance.totalItems - doc.provenance.items.length} more AI-tagged items._`);
+    }
+    out.push('');
+  }
 
   if (doc.robustness) {
     out.push('## Robustness', '', `**${doc.robustness.stateLabel}.** ${doc.robustness.headline}`, '');
@@ -707,6 +739,16 @@ export function modelDocumentationHtml(doc) {
       </div>`);
   }
 
+  const provenanceHtml = doc.provenance?.summary?.total > 0
+    ? `<h2>AI provenance</h2>${(() => {
+      const s = doc.provenance.summary;
+      const items = doc.provenance.items.map(item => `<li><strong>${esc(item.name)}</strong> <span class="sub">(${esc(item.kind)})</span> — ${esc(item.feature)} · ${esc(item.basis)} · ${esc(item.review)}</li>`).join('');
+      const more = doc.provenance.totalItems > doc.provenance.items.length
+        ? `<p class="sub">and ${doc.provenance.totalItems - doc.provenance.items.length} more AI-tagged items.</p>` : '';
+      return `<p>${s.total} AI-generated item${s.total === 1 ? '' : 's'}: ${s.elements} element${s.elements === 1 ? '' : 's'}, ${s.causalLinks} causal link${s.causalLinks === 1 ? '' : 's'}. Basis: ${s.inferred} inferred · ${s.stated} stated · ${s.unknown} unknown. Review: ${s.accepted} accepted · ${s.unreviewed} unreviewed · ${s.verified} verified.</p><ul>${items}</ul>${more}`;
+    })()}`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -758,6 +800,8 @@ export function modelDocumentationHtml(doc) {
   ${ev ? `<tr><th>Evidence records</th><td>${doc.counts.evidence}</td><th>Assumptions</th><td>${doc.counts.assumptions}</td></tr>
   <tr><th>Sub-models</th><td>${doc.counts.subModels}</td><th>Variables backed</th><td>${doc.coverage.backed} of ${doc.coverage.total} (${pct}%)</td></tr>${doc.segmentCoverage?.total > 0 ? `<tr><th>Segments backed</th><td>${doc.segmentCoverage.backed} of ${doc.segmentCoverage.total} (${segPct}%)</td></tr>` : ''}` : `<tr><th>Sub-models</th><td>${doc.counts.subModels}</td><th></th><td></td></tr>`}
 </table>
+
+${provenanceHtml}
 
 ${doc.robustness ? `<h2>Robustness</h2><div style="border-left:4px solid ${doc.robustness.state === 'problem' ? '#b91c1c' : '#b7791f'};padding:6px 10px;margin:8px 0;"><strong>${esc(doc.robustness.stateLabel)}.</strong> ${esc(doc.robustness.headline)}${doc.robustness.messages.slice(0, 3).map(m => `<div class="sub">${esc(m)}</div>`).join('')}<div class="sub">Checked on a single run of the model. This is not the step-size comparison.</div></div>` : ''}
 

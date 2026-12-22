@@ -5,6 +5,7 @@ import { getSimulatorSettings, saveSimulatorSettings } from '../db/publishedSimu
 import { renameOverrideKeys, renameOverrideKeyList } from '../engine/subscriptElements.js';
 import { createModelExport } from '../db/modelTransfer.js';
 import { validateModel } from '../engine/validator.js';
+import { aiProvenanceSummary } from '../engine/provenance.js';
 import { simulationSignature } from '../engine/modelTests.js';
 import { loadLastSavedRun } from './execute/lastSavedRun.js';
 import { normalizeSubModels } from '../engine/modelNormalize.js';
@@ -205,6 +206,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // re-run). VisualDesigner.jsx reads it as a one-shot "focus" signal, same
   // shape as focusVariableId above, just without a per-target id to carry.
   const [focusHealthToken, setFocusHealthToken] = useState(0);
+  const [focusProvenanceToken, setFocusProvenanceToken] = useState(0);
   const [loading, setLoading]       = useState(true);
   // Someone else's model (public, or shared as a viewer) opens view-only:
   // they can explore and run it but nothing is saved, and "Make a copy"
@@ -469,6 +471,15 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     setAuthoringMode('visual');
     setActiveView('model');
     setFocusHealthToken(x => x + 1);
+  }
+
+  // The header's "AI-generated · N to review" chip: same destination and
+  // one-shot token shape as handleReviewHealth, but opens the Model panel's
+  // AI provenance section instead of Health.
+  function handleReviewProvenance() {
+    setAuthoringMode('visual');
+    setActiveView('model');
+    setFocusProvenanceToken(x => x + 1);
   }
 
   // Jump to Define and tell FormsEditor which variable's card to switch to,
@@ -826,6 +837,10 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     () => model ? validateModel(model) : { errors: [], warnings: [] },
     [model]
   );
+  const provenanceSummary = useMemo(
+    () => aiProvenanceSummary(model || {}),
+    [model]
+  );
   const { errors: validationErrors } = validationResult;
 
   if (loading) return React.createElement('div', {
@@ -923,6 +938,18 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
           color: d.accent, border: `1px solid ${d.accent}`, borderRadius: t.radius.sm, padding: '2px 8px', flexShrink: 0,
         },
       }, model.is_public ? 'Public' : 'Private'),
+
+      provenanceSummary.unreviewed > 0 && React.createElement('button', {
+        type: 'button',
+        onClick: handleReviewProvenance,
+        'data-testid': 'review-ai-provenance',
+        title: 'This model contains AI-generated structure that has not been reviewed in Loop. Open the AI provenance section in the Model panel.',
+        style: {
+          fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold, letterSpacing: '0.04em',
+          color: d.warning, border: `1px solid ${d.warning}`, borderRadius: t.radius.sm, padding: '2px 8px',
+          background: 'none', cursor: 'pointer', flexShrink: 0, minHeight: 24,
+        },
+      }, `AI-generated · ${provenanceSummary.unreviewed} to review`),
 
       model.is_locked && React.createElement('span', {
         title: 'This model is locked — edits are disabled until it is unlocked from the library.',
@@ -1151,6 +1178,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
           // this one-shot token tells VisualDesigner to also expand the
           // panel, switch to Model scope, and open+scroll to Health.
           focusHealth: focusHealthToken,
+          focusProvenance: focusProvenanceToken,
         }),
       ),
       activeView === 'model' && authoringMode === 'ai'     && React.createElement(AIDesigner, { model, onChange: handleModelChange, userId, pendingPrompt: describeHandoff, onSwitchMode: setAuthoringMode }),

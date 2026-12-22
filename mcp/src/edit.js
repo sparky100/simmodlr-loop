@@ -23,6 +23,7 @@ import { declareSubModelInterface, removeSubModelInterface, isInterfaceDeclared,
 import { backfillDataBackingLinks } from '../../src/engine/dataBacking.js';
 import { withOutputGroups } from '../../src/engine/outputGroups.js';
 import { applyLoopNameChanges, LoopNameError } from '../../src/engine/loopPaths.js';
+import { PROVENANCE_BASES, changedTargetKeys } from '../../src/engine/provenance.js';
 
 export class EditError extends Error {}
 
@@ -581,13 +582,28 @@ export function applyEdits(model, operations) {
   if (!Array.isArray(operations) || operations.length === 0) throw new EditError('Give `operations`: a list of edits, e.g. [{ "op": "update", "name": "rate", "value": 0.2 }].');
   let m = model;
   const log = [];
+  // Per-item provenance hints for the caller (MCP stamps these as
+  // unreviewed; Describe uses its own accepted stamp). `basis` is optional
+  // on any operation and is not written onto the element itself.
+  const provenance = { elements: {}, causalLinks: {} };
   operations.forEach((op, i) => {
     const fn = op && OPS[op.op];
     if (!fn) throw new EditError(`Operation ${i + 1}: unknown op ${JSON.stringify(op?.op)}. Use one of: ${EDIT_OPERATIONS.join(', ')}.`);
+    if (op.basis !== undefined && !PROVENANCE_BASES.includes(op.basis)) {
+      throw new EditError(`Operation ${i + 1} (${op.op}): basis must be one of ${PROVENANCE_BASES.join(', ')} (got ${JSON.stringify(op.basis)}). Nothing was changed.`);
+    }
     try {
+      const before = m;
       const r = fn(m, op);
       m = r.model;
       log.push(r.log);
+      const changed = changedTargetKeys(before, m);
+      for (const collection of ['elements', 'causalLinks']) {
+        for (const id of Object.keys(changed[collection])) {
+          if (op.basis !== undefined) provenance[collection][id] = op.basis;
+          else if (!(id in provenance[collection])) provenance[collection][id] = 'unknown';
+        }
+      }
     } catch (e) {
       if (e instanceof EditError) throw new EditError(`Operation ${i + 1} (${op.op}${op.name ? ` "${op.name}"` : ''}): ${e.message} Nothing was changed.`);
       throw e;
@@ -596,7 +612,7 @@ export function applyEdits(model, operations) {
   // A variable that reads a series with DATA() is backed by its record.
   const backing = backfillDataBackingLinks(m);
   if (backing !== (m.backingLinks || [])) m = { ...m, backingLinks: backing };
-  return { model: m, log };
+  return { model: m, log, provenance };
 }
 
 // ── What a save would lose ─────────────────────────────────────────────────

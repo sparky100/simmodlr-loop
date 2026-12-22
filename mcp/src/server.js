@@ -385,6 +385,8 @@ server.registerTool('loop_check_step_size', {
 
 const editOp = z.object({
   op: z.enum(EDIT_OPERATIONS),
+  basis: z.enum(['stated', 'inferred', 'unknown']).optional()
+    .describe('For add/update/link operations: whether the person stated this or the assistant inferred it (default unknown). Recorded as AI provenance, unreviewed, not written onto the element.'),
 }).passthrough();
 
 server.registerTool('loop_edit_model', {
@@ -399,6 +401,7 @@ server.registerTool('loop_edit_model', {
 - delete { name, force? } — refused while equations use it, unless force; removes its links, goals and backing links too
 - add_link / remove_link { from, to, polarity? "+" | "-" } — causal links
   For add_link, always supply a polarity established from the target equation, holding other inputs constant and checking valid ranges; omission currently defaults to "+" and is not inference. If the sign cannot reliably be established, use full model JSON with polarity: "unknown" via loop_save_model instead of guessing a sign. Follow the causal-link polarity rules in loop_model_format and review loop_validate_model warnings.
+  Provenance: add/update/link operations may include basis: "stated" | "inferred" | "unknown" (default unknown). Added or changed elements and links are recorded as AI-generated and unreviewed; the person can review them in Loop's Model panel and Inspector.
 - name_loop { stableId OR path: [variable names/IDs in cycle order], name: string | null } — name a verified mechanism, or remove only that name with null. Do not use display labels such as R1 as stableId. Other names and all model structure are preserved; ambiguous or non-closing paths are refused
 - add_evidence { description, type?, source?, strength?, dataPoints? [{time, value}], attachTo? [names], aggregate? "sum" | "mean", seriesName?, unit?, between? "linear" | "step", asOf? "YYYY-MM-DD", expectedUpdate? "daily" | "monthly" | "quarterly" | "yearly" } — with seriesName (and dataPoints) an equation can read the data as DATA(seriesName) or DATA(seriesName, fallbackFormula); the fallback is used where the data does not reach. Data is an input from outside the model: it adds no feedback loop and nothing fetches during a run.
 - add_assumption { text, contested?, confidence?, attachTo? [names], aggregate? "sum" | "mean" }

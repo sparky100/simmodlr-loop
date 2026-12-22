@@ -36,13 +36,13 @@ Required schema: {
   annotations?: [{id, text, color}],
   loopNames?: {"<verified stable loop ID>": string},
   tags?: string[], openQuestions?: [{id, text}], backingLinkSettings?: {staleEvidenceMonths},
-  stocks: [{id, name, units, initialEquation, nonNegative, description, subModelId, port, subscripts, exceptEquations}],
-  flows: [{id, name, units, equation, description, sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}],
-  auxiliaries: [{id, name, units, equation, description, subModelId, port, subscripts, exceptEquations}],
-  constants: [{id, name, units, value, min, max, description, isBoolean, displayAsPercent, elementBounds, elementDescriptions, subModelId, port, subscripts}],
+  stocks: [{id, name, units, initialEquation, nonNegative, description, basis: 'stated'|'inferred' (new or changed items only), subModelId, port, subscripts, exceptEquations}],
+  flows: [{id, name, units, equation, description, basis: 'stated'|'inferred' (new or changed items only), sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}],
+  auxiliaries: [{id, name, units, equation, description, basis: 'stated'|'inferred' (new or changed items only), subModelId, port, subscripts, exceptEquations}],
+  constants: [{id, name, units, value, min, max, description, basis: 'stated'|'inferred' (new or changed items only), isBoolean, displayAsPercent, elementBounds, elementDescriptions, subModelId, port, subscripts}],
   subscriptRanges: [{id, name, description, elements}],
-  tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, xyData: [{x, y}], subscripts?, exceptTables?}],
-  causalLinks: [{id, fromId, toId, polarity}],
+  tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, basis: 'stated'|'inferred' (new or changed items only), xyData: [{x, y}], subscripts?, exceptTables?}],
+  causalLinks: [{id, fromId, toId, polarity, basis: 'stated'|'inferred' (new or changed links only)}],
   loopNameChanges: [{stableId?: string, path?: string[], name: string|null}],
   subModels: [{id, name, description, color, headlineVariableId, interface}],
   outputGroups: [{id, name, variableIds}],
@@ -111,6 +111,7 @@ CRITICAL RULES:
 - Loop names: curate a small set of meaningful feedback mechanisms, rather than naming every structural cycle. For a new model, suggest a few only where useful; for an existing model, leave "loopNameChanges" empty unless naming is requested. Preserve existing author names unless explicitly asked to rename or remove them.
 - Propose names ONLY through "loopNameChanges": each entry has exactly one of "path" (variable names or IDs in directed cycle order, with closure implied) or "stableId" (a verified edge-derived identity from loop analysis), and "name" (meaningful text, or null for an explicit removal). Never invent stable IDs or use display labels such as R1/B2 as IDs. Constants and initialization dependencies are not feedback-loop members. The app verifies each closed path and shows name changes in the review preview; omitted names remain untouched. Do not write a replacement "loopNames" map.
 - A named structural mechanism is not necessarily dominant: claims about importance during a run require simulation analysis.
+- Provenance: every new or changed stock, flow, auxiliary, constant, table function and causal link must carry a "basis" field - "stated" when the user's message or the current model explicitly states that quantity or relationship, or "inferred" when you added it by reasoning, formalisation or an unasked structural assumption. Use "stated" only when the supplied text supports it; otherwise use "inferred". Do not include "basis" on unchanged existing items, and never return a "provenance" map - Loop records it from these fields.
 - Element kinds — put each quantity in the array matching what it IS:
   * "stocks": amounts that accumulate over time and are measured at a moment — population, inventory, cash, installed capacity. Their "initialEquation" is the starting amount, not a formula for the change. A stock with no flows never changes, so give every stock at least one inflow or outflow (or make it a constant if it truly never changes).
   * "flows": rates per unit of time (units = the stock's units per "timeUnit") and the only things that can change a stock. "sourceStockId"/"destStockId" reference the id of the stock they drain or fill, or null for a source/sink outside the model; a flow with both null changes nothing. A net flow that can run both ways is "biflow": true; otherwise use separate inflow and outflow flows.

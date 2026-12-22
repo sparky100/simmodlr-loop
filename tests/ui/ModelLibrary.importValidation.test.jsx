@@ -84,6 +84,61 @@ describe('Importing a model that fails validation', () => {
   });
 });
 
+describe('Importing an AI-generated model', () => {
+  const validAi = {
+    name: 'AI draft',
+    stocks: [{ id: 's1', name: 'S', units: 'u', initialEquation: '1', basis: 'stated' }],
+    flows: [], constants: [], tableFunctions: [], causalLinks: [],
+    auxiliaries: [{ id: 'a1', name: 'A', units: 'u', equation: 'S', basis: 'inferred' }],
+    experimentDefaults: { startTime: 0, stopTime: 10, dt: 0.25, integrationMethod: 'euler', outputVariables: ['s1'] },
+  };
+  async function openPaste(model) {
+    render(<ModelLibrary userId="u1" userEmail="a@b.c" isAdmin={false} onOpenModel={vi.fn()} onSignOut={vi.fn()} />);
+    fireEvent.click(await screen.findByText('+ New Model'));
+    fireEvent.change(await screen.findByPlaceholderText('e.g. SIR Epidemic Model'), { target: { value: model.name } });
+    fireEvent.click(screen.getByText('Paste model'));
+    fireEvent.change(await screen.findByPlaceholderText(/"stocks"/), { target: { value: JSON.stringify(model) } });
+  }
+
+  test('lifts inline basis fields automatically and strips them from the saved model', async () => {
+    await openPaste(validAi);
+    fireEvent.click(screen.getByText('Create'));
+    await waitFor(() => expect(createModel).toHaveBeenCalledTimes(1));
+    const saved = createModel.mock.calls[0][3];
+    expect(saved.stocks[0]).not.toHaveProperty('basis');
+    expect(saved.auxiliaries[0]).not.toHaveProperty('basis');
+    expect(saved.provenance.elements.s1).toEqual({ feature: 'external-ai', basis: 'stated', review: 'unreviewed' });
+    expect(saved.provenance.elements.a1).toEqual({ feature: 'external-ai', basis: 'inferred', review: 'unreviewed' });
+  });
+
+  test('an untagged file is stamped only when the user marks it AI-generated', async () => {
+    const untagged = {
+      ...validAi,
+      stocks: [{ id: 's1', name: 'S', units: 'u', initialEquation: '1' }],
+      auxiliaries: [{ id: 'a1', name: 'A', units: 'u', equation: 'S' }],
+    };
+    await openPaste(untagged);
+    fireEvent.click(screen.getByTestId('import-ai-generated'));
+    fireEvent.click(screen.getByText('Create'));
+    await waitFor(() => expect(createModel).toHaveBeenCalledTimes(1));
+    const saved = createModel.mock.calls[0][3];
+    expect(saved.provenance.elements.s1).toEqual({ feature: 'external-ai', basis: 'unknown', review: 'unreviewed' });
+    expect(saved.stocks[0]).not.toHaveProperty('basis');
+  });
+
+  test('an untagged file left unticked keeps no provenance', async () => {
+    const plain = {
+      ...validAi,
+      stocks: [{ id: 's1', name: 'S', units: 'u', initialEquation: '1' }],
+      auxiliaries: [{ id: 'a1', name: 'A', units: 'u', equation: 'S' }],
+    };
+    await openPaste(plain);
+    fireEvent.click(screen.getByText('Create'));
+    await waitFor(() => expect(createModel).toHaveBeenCalledTimes(1));
+    expect(createModel.mock.calls[0][3].provenance).toBeUndefined();
+  });
+});
+
 describe('Importing a file that carries saved scenarios', () => {
   test('saves inferred signs and shows the import result before opening the model', async () => {
     const onOpenModel = vi.fn();

@@ -44,10 +44,21 @@ describe('Element kinds', () => {
   });
 });
 
+describe('AI provenance', () => {
+  test('both prompts ask for a stated/inferred basis on new or changed items and forbid a model-level map', () => {
+    for (const p of [buildAIDesignerPrompt('Model a population', {}, []), buildPromptPackText()]) {
+      expect(p).toContain('every new or changed stock, flow, auxiliary, constant, table function and causal link must carry a "basis" field');
+      expect(p).toContain('never return a "provenance" map');
+      expect(p).toContain("basis: 'stated'|'inferred' (new or changed items only)");
+      expect(p).toContain("basis: 'stated'|'inferred' (new or changed links only)");
+    }
+  });
+});
+
 describe('Element descriptions', () => {
   test('schema describes flows, subscript ranges and sub-models', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
-    expect(p).toContain('flows: [{id, name, units, equation, description, sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}]');
+    expect(p).toContain("flows: [{id, name, units, equation, description, basis: 'stated'|'inferred' (new or changed items only), sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}]");
     expect(p).toContain('subscriptRanges: [{id, name, description, elements}]');
     expect(p).toContain('subModels: [{id, name, description, color, headlineVariableId, interface}]');
   });
@@ -62,7 +73,7 @@ describe('Element descriptions', () => {
 describe('Boolean & percent-display constants', () => {
   test('constants schema documents isBoolean and displayAsPercent', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
-    expect(p).toContain('constants: [{id, name, units, value, min, max, description, isBoolean, displayAsPercent, elementBounds, elementDescriptions, subModelId, port, subscripts}]');
+    expect(p).toContain("constants: [{id, name, units, value, min, max, description, basis: 'stated'|'inferred' (new or changed items only), isBoolean, displayAsPercent, elementBounds, elementDescriptions, subModelId, port, subscripts}]");
   });
 
   test('grammar rules explain how a boolean switch behaves in equations', () => {
@@ -153,9 +164,9 @@ describe('Sub-models (ADR-024)', () => {
   test('schema block documents subModels and each variable kind\'s subModelId', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
     expect(p).toContain('subModels: [{id, name, description, color, headlineVariableId, interface}]');
-    expect(p).toContain('stocks: [{id, name, units, initialEquation, nonNegative, description, subModelId, port, subscripts, exceptEquations}]');
-    expect(p).toContain('flows: [{id, name, units, equation, description, sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}]');
-    expect(p).toContain('auxiliaries: [{id, name, units, equation, description, subModelId, port, subscripts, exceptEquations}]');
+    expect(p).toContain("stocks: [{id, name, units, initialEquation, nonNegative, description, basis: 'stated'|'inferred' (new or changed items only), subModelId, port, subscripts, exceptEquations}]");
+    expect(p).toContain("flows: [{id, name, units, equation, description, basis: 'stated'|'inferred' (new or changed items only), sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}]");
+    expect(p).toContain("auxiliaries: [{id, name, units, equation, description, basis: 'stated'|'inferred' (new or changed items only), subModelId, port, subscripts, exceptEquations}]");
   });
 
   test('instructs the LLM to propose sub-model groupings for a complex model, and stay flat for a simple one', () => {
@@ -182,7 +193,7 @@ describe('Sub-models (ADR-024)', () => {
 describe('Table functions', () => {
   test('schema documents the full field list, not a bare empty array', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
-    expect(p).toContain('tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, xyData: [{x, y}], subscripts?, exceptTables?}]');
+    expect(p).toContain("tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, basis: 'stated'|'inferred' (new or changed items only), xyData: [{x, y}], subscripts?, exceptTables?}]");
   });
 
   test('grammar explains LOOKUP(tableName, x) references a table function by name, not id', () => {
@@ -206,7 +217,7 @@ describe('Table functions', () => {
 
   test('the exported prompt pack inherits the same table-function schema and rules', () => {
     const p = buildPromptPackText();
-    expect(p).toContain('tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, xyData: [{x, y}], subscripts?, exceptTables?}]');
+    expect(p).toContain("tableFunctions: [{id, name, inputVariableId, outputUnits, interpolation, extrapolation, description, basis: 'stated'|'inferred' (new or changed items only), xyData: [{x, y}], subscripts?, exceptTables?}]");
     expect(p).toContain('LOOKUP(ambient_temp_table, TIME)');
   });
 });
@@ -220,12 +231,12 @@ describe('Subscripts', () => {
   test('schema documents subscriptRanges and each variable kind\'s subscripts/exceptEquations', () => {
     const p = buildAIDesignerPrompt('Model a bathtub', {}, []);
     expect(p).toContain('subscriptRanges: [{id, name, description, elements}]');
-    expect(p).toContain('stocks: [{id, name, units, initialEquation, nonNegative, description, subModelId, port, subscripts, exceptEquations}]');
-    expect(p).toContain('flows: [{id, name, units, equation, description, sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}]');
-    expect(p).toContain('auxiliaries: [{id, name, units, equation, description, subModelId, port, subscripts, exceptEquations}]');
+    expect(p).toContain("stocks: [{id, name, units, initialEquation, nonNegative, description, basis: 'stated'|'inferred' (new or changed items only), subModelId, port, subscripts, exceptEquations}]");
+    expect(p).toContain("flows: [{id, name, units, equation, description, basis: 'stated'|'inferred' (new or changed items only), sourceStockId, destStockId, biflow, subModelId, port, subscripts, exceptEquations}]");
+    expect(p).toContain("auxiliaries: [{id, name, units, equation, description, basis: 'stated'|'inferred' (new or changed items only), subModelId, port, subscripts, exceptEquations}]");
     // Constants get "subscripts" but not "exceptEquations" -- their
     // per-element data lives in "value" itself (see CRITICAL RULES).
-    expect(p).toContain('constants: [{id, name, units, value, min, max, description, isBoolean, displayAsPercent, elementBounds, elementDescriptions, subModelId, port, subscripts}]');
+    expect(p).toContain("constants: [{id, name, units, value, min, max, description, basis: 'stated'|'inferred' (new or changed items only), isBoolean, displayAsPercent, elementBounds, elementDescriptions, subModelId, port, subscripts}]");
   });
 
   test('grammar documents Var[Element] indexing and the bare-reference/aggregation rules', () => {

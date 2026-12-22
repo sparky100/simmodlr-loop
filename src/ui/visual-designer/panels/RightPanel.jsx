@@ -41,6 +41,7 @@ export default function RightPanel({
   // model-health banner's "review in Model panel" link — forwarded
   // straight through to ModelTab, which owns Health's own open state.
   focusHealth,
+  focusProvenance,
   // Pass-through props for the Variable tab (InspectorPanel) — identical to
   // what VisualDesigner used to hand InspectorPanel directly.
   selectedId, selectedType, onClose, onDuplicate, onDelete, onSwitchToForms,
@@ -97,6 +98,7 @@ export default function RightPanel({
             onHoverLoop={onHoverLoop} onSelectLoop={onSelectLoop} selectedLoopId={selectedLoopId}
             nameOf={nameOf} onDeleteLink={onDeleteLink}
             focusHealth={focusHealth}
+            focusProvenance={focusProvenance}
             onAskAboutModel={onAskAboutModel}
             validation={validation}
             fixedConflicts={fixedConflicts}
