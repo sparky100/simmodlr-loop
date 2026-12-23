@@ -2,11 +2,13 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { callLLM } from '../../llm/apiClient.js';
 import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/controller.js';
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
-import { draftElementList, draftLoops } from '../../llm/interview/formalisation.js';
+import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
+import { editDraftElement, removeDraftElement, editDraftLink, removeDraftLink } from '../../llm/interview/draftEdits.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
 import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt } from './interviewHelpers.js';
 import DraftMapPreview from './DraftMapPreview.jsx';
+import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import { canShowFullDraft, defaultReviewFocus, focusedDraftState, isLargeDraft } from './draftMapLayout.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
@@ -83,6 +85,11 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [reviewFocus, setReviewFocus] = useState({ mode: 'all', elementId: null, loopId: null });
   const [elementSearch, setElementSearch] = useState('');
   const [lastTurnIds, setLastTurnIds] = useState([]);
+  const [editingElementId, setEditingElementId] = useState(null);
+  const [editElementDraft, setEditElementDraft] = useState({ name: '', description: '', role: 'factor' });
+  const [editingLinkId, setEditingLinkId] = useState(null);
+  const [editLinkDraft, setEditLinkDraft] = useState({ polarity: 'unknown', delay: 'none' });
+  const [confirmRemove, setConfirmRemove] = useState(null);
   // Mobile-only bottom sheet: the conversation gets the full panel height
   // and the draft opens on demand from the compact header.
   const [mobileDraftOpen, setMobileDraftOpen] = useState(false);
@@ -216,7 +223,88 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     setReviewFocus({ mode: 'all', elementId: null, loopId: null });
     setElementSearch('');
     setLastTurnIds([]);
+    setEditingElementId(null);
+    setEditingLinkId(null);
+    setConfirmRemove(null);
     setMobileDraftOpen(false);
+  }
+
+  // Direct draft edits (correct a name/role, fix link polarity/delay, remove
+  // an item) save to the Interview session immediately and clear formalised_at
+  // so the Draw-map banner can point back if the draft was already formalised.
+  function commitDraftEdit(nextState) {
+    if (!nextState || nextState === extractedState) return;
+    setExtractedState(nextState);
+    setSwitchSuggestion(null);
+    setCompleteDismissed(false);
+    if (sessionId) {
+      Promise.resolve(updateInterviewSession(sessionId, {
+        extracted_state: nextState,
+        formalised_at: null,
+      })).catch(() => { /* next chat turn retries saving the draft */ });
+    }
+  }
+
+  function startEditingElement(el) {
+    setEditingLinkId(null);
+    setEditingElementId(el.id);
+    setEditElementDraft({ name: el.name, description: el.description || '', role: el.role || 'factor' });
+  }
+
+  function saveElementEdit(e, el) {
+    e.preventDefault();
+    if (!editElementDraft.name.trim()) return;
+    commitDraftEdit(editDraftElement(extractedState, el.id, editElementDraft));
+    setEditingElementId(null);
+  }
+
+  function startEditingLink(link) {
+    setEditingElementId(null);
+    setEditingLinkId(link.id);
+    setEditLinkDraft({
+      polarity: link.polarity === '+' || link.polarity === '-' ? link.polarity : 'unknown',
+      delay: link.delay === 'short' || link.delay === 'long' ? link.delay : 'none',
+    });
+  }
+
+  function saveLinkEdit(e, link) {
+    e.preventDefault();
+    commitDraftEdit(editDraftLink(extractedState, link.id, editLinkDraft));
+    setEditingLinkId(null);
+  }
+
+  function requestRemoveElement(el) {
+    const linkCount = (extractedState.causalLinks || [])
+      .filter(link => link?.fromId === el.id || link?.toId === el.id).length;
+    const refCount = (extractedState.referenceModes || []).filter(mode => mode?.variableId === el.id).length
+      + (extractedState.goals || []).filter(goal => goal?.variableId === el.id).length;
+    setConfirmRemove({ kind: 'element', id: el.id, name: el.name, linkCount, refCount });
+  }
+
+  function requestRemoveLink(link) {
+    setConfirmRemove({
+      kind: 'link', id: link.id,
+      label: `${nameOf(link.fromId)} → ${nameOf(link.toId)}`,
+    });
+  }
+
+  function confirmDraftRemoval() {
+    if (!confirmRemove) return;
+    if (confirmRemove.kind === 'element') {
+      const next = removeDraftElement(extractedState, confirmRemove.id);
+      commitDraftEdit(next);
+      if (editingElementId === confirmRemove.id) setEditingElementId(null);
+      const remainingRecent = lastTurnIds.filter(id => id !== confirmRemove.id);
+      if (remainingRecent.length !== lastTurnIds.length) setLastTurnIds(remainingRecent);
+      if (reviewFocus.mode === 'element' && reviewFocus.elementId === confirmRemove.id) {
+        setReviewFocus(defaultReviewFocus(next, remainingRecent));
+      }
+    } else {
+      const next = removeDraftLink(extractedState, confirmRemove.id);
+      commitDraftEdit(next);
+      if (editingLinkId === confirmRemove.id) setEditingLinkId(null);
+    }
+    setConfirmRemove(null);
   }
 
   function openReview() {
@@ -322,32 +410,108 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     <BoundedList title="Loops" items={loops} limit={limit} renderItem={loop => renderLoopItem(loop, interactive)} />
   );
 
-  const renderElement = (el, interactive = false) => (
-    <>
-      <strong>{el.name}</strong>
-      <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.roleLabel}`}</span>
-      {el.basis && <span style={{ color: el.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.basis}`}</span>}
-      {interactive && (
-        <>
-          {' '}
-          <button type="button" onClick={() => setReviewFocus({ mode: 'element', elementId: el.id, loopId: null })}
-            style={{ ...linkBtn, fontSize: t.fontSize.xs }}>Focus</button>
-        </>
-      )}
-      {el.description && <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2 }}>{el.description}</div>}
-    </>
-  );
+  const rowActionBtn = { background: 'none', border: 'none', padding: 0, color: d.accent, cursor: 'pointer', fontSize: t.fontSize.xs, textDecoration: 'underline' };
+  const rowRemoveBtn = { ...rowActionBtn, color: d.danger };
+  const editField = { width: '100%', boxSizing: 'border-box', padding: '4px 6px', background: d.inputBg, color: d.text, border: `1px solid ${d.border}`, borderRadius: t.radius.sm, fontSize: t.fontSize.sm };
+  const editForm = { display: 'flex', flexDirection: 'column', gap: 4, margin: '4px 0', padding: 6, border: `1px solid ${d.border}`, borderRadius: t.radius.sm, background: d.surfaceAlt };
+  const saveCancelRow = { display: 'flex', gap: 8, alignItems: 'center' };
 
-  const renderLink = link => (
-    <>
-      {`${nameOf(link.fromId)} → ${nameOf(link.toId)} (${polaritySign(link.polarity)})`}
-      {basisTag(link, d)}
-      {link.delay && link.delay !== 'none' && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${link.delay} delay`}</span>}
-      {linkBacking(link, extractedState.backingLinks) !== 'unbacked' && (
-        <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${linkBacking(link, extractedState.backingLinks)}`}</span>
-      )}
-    </>
-  );
+  const renderElementItem = (el, { allowFocus = false, canEdit = true } = {}) => {
+    if (canEdit && editingElementId === el.id) {
+      return (
+        <form onSubmit={e => saveElementEdit(e, el)} style={editForm}>
+          <label style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Name
+            <input aria-label="Element name" value={editElementDraft.name} autoFocus
+              onChange={e => setEditElementDraft(v => ({ ...v, name: e.target.value }))} style={editField} />
+          </label>
+          <label style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Description
+            <textarea aria-label="Element description" rows={2} value={editElementDraft.description}
+              onChange={e => setEditElementDraft(v => ({ ...v, description: e.target.value }))}
+              style={{ ...editField, resize: 'vertical', fontFamily: 'inherit' }} />
+          </label>
+          <label style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Role
+            <select aria-label="Element role" value={editElementDraft.role}
+              onChange={e => setEditElementDraft(v => ({ ...v, role: e.target.value }))} style={editField}>
+              {Object.entries(DRAFT_ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <div style={saveCancelRow}>
+            <button type="submit" disabled={!editElementDraft.name.trim()} style={{ ...rowActionBtn, fontWeight: t.fontWeight.semibold }}>Save</button>
+            <button type="button" onClick={() => setEditingElementId(null)} style={{ ...rowActionBtn, color: d.textMuted }}>Cancel</button>
+          </div>
+        </form>
+      );
+    }
+    return (
+      <>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 6px' }}>
+          {allowFocus ? (
+            <button type="button" onClick={() => setReviewFocus({ mode: 'element', elementId: el.id, loopId: null })}
+              style={{ ...linkBtn, textAlign: 'left' }}>
+              <strong>{el.name}</strong>
+            </button>
+          ) : <strong>{el.name}</strong>}
+          <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.role === 'outside' ? 'Outside input' : el.roleLabel}`}</span>
+          {el.basis && <span style={{ color: el.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.basis}`}</span>}
+          {canEdit && (
+            <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
+              <button type="button" aria-label={`Edit ${el.name}`} onClick={() => startEditingElement(el)} style={rowActionBtn}>Edit</button>
+              <button type="button" aria-label={`Remove ${el.name}`} onClick={() => requestRemoveElement(el)} style={rowRemoveBtn}>Remove</button>
+            </span>
+          )}
+        </div>
+        {el.description && <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2 }}>{el.description}</div>}
+      </>
+    );
+  };
+
+  const renderLinkItem = (link, { canEdit = true } = {}) => {
+    const label = `${nameOf(link.fromId)} → ${nameOf(link.toId)}`;
+    if (canEdit && editingLinkId === link.id) {
+      return (
+        <form onSubmit={e => saveLinkEdit(e, link)} style={editForm}>
+          <label style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Polarity
+            <select aria-label="Link polarity" value={editLinkDraft.polarity} autoFocus
+              onChange={e => setEditLinkDraft(v => ({ ...v, polarity: e.target.value }))} style={editField}>
+              <option value="+">+ (more cause, more effect)</option>
+              <option value="-">− (more cause, less effect)</option>
+              <option value="unknown">? (unsure or conditional)</option>
+            </select>
+          </label>
+          <label style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Delay
+            <select aria-label="Link delay" value={editLinkDraft.delay}
+              onChange={e => setEditLinkDraft(v => ({ ...v, delay: e.target.value }))} style={editField}>
+              <option value="none">No delay</option>
+              <option value="short">Short delay</option>
+              <option value="long">Long delay</option>
+            </select>
+          </label>
+          <div style={saveCancelRow}>
+            <button type="submit" style={{ ...rowActionBtn, fontWeight: t.fontWeight.semibold }}>Save</button>
+            <button type="button" onClick={() => setEditingLinkId(null)} style={{ ...rowActionBtn, color: d.textMuted }}>Cancel</button>
+          </div>
+        </form>
+      );
+    }
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 6px' }}>
+        <span>
+          {`${label} (${polaritySign(link.polarity)})`}
+          {basisTag(link, d)}
+          {link.delay && link.delay !== 'none' && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${link.delay} delay`}</span>}
+          {linkBacking(link, extractedState.backingLinks) !== 'unbacked' && (
+            <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${linkBacking(link, extractedState.backingLinks)}`}</span>
+          )}
+        </span>
+        {canEdit && (
+          <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
+            <button type="button" aria-label={`Edit link ${nameOf(link.fromId)} to ${nameOf(link.toId)}`} onClick={() => startEditingLink(link)} style={rowActionBtn}>Edit</button>
+            <button type="button" aria-label={`Remove link ${nameOf(link.fromId)} to ${nameOf(link.toId)}`} onClick={() => requestRemoveLink(link)} style={rowRemoveBtn}>Remove</button>
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const renderReferenceMode = r => `${r.description || r.trendSketch || r.id}${r.variableId ? ` (${nameOf(r.variableId)})` : ''}`;
   const renderAssumption = a => a.name || assumptionNameFromText(a.text, 'Assumption');
@@ -370,8 +534,8 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           <div style={{ color: d.textMuted, fontSize: t.fontSize.sm, marginTop: 2, lineHeight: 1.5 }}>{dynamicHypothesis}</div>
         </div>
       )}
-      <BoundedList title="What we've captured" items={elements} limit={8} renderItem={el => renderElement(el)} />
-      <BoundedList title="Causal links" items={causalLinks} limit={8} renderItem={renderLink} />
+      <BoundedList title="What we've captured" items={elements} limit={8} renderItem={el => renderElementItem(el, { canEdit: !reviewOpen })} />
+      <BoundedList title="Causal links" items={causalLinks} limit={8} renderItem={link => renderLinkItem(link, { canEdit: !reviewOpen })} />
       {loopsSection({ limit: 8 })}
       <BoundedList title="Reference modes" items={referenceModes} limit={6} renderItem={renderReferenceMode} />
       <BoundedList title="Goals" items={goals} limit={6} renderItem={g => g.label} />
@@ -393,6 +557,30 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       </div>
     </>
   );
+
+  const confirmDialog = confirmRemove ? (
+    <ConfirmDialog
+      title={confirmRemove.kind === 'element' ? 'Remove element?' : 'Remove causal link?'}
+      confirmLabel={confirmRemove.kind === 'element' ? 'Remove element' : 'Remove link'}
+      cancelLabel="Cancel" danger
+      onClose={() => setConfirmRemove(null)}
+      onConfirm={confirmDraftRemoval}
+    >
+      {confirmRemove.kind === 'element' ? (
+        <>
+          <p style={{ margin: 0 }}>{`Remove “${confirmRemove.name}” from the interview draft?`}</p>
+          {confirmRemove.linkCount > 0 && (
+            <p style={{ margin: 0 }}>{`${confirmRemove.linkCount} causal link${confirmRemove.linkCount === 1 ? '' : 's'} touching it will also be removed.`}</p>
+          )}
+          {confirmRemove.refCount > 0 && (
+            <p style={{ margin: 0 }}>{`${confirmRemove.refCount} reference mode or goal${confirmRemove.refCount === 1 ? '' : 's'} will stay in the draft but no longer point to it.`}</p>
+          )}
+        </>
+      ) : (
+        <p style={{ margin: 0 }}>{`Remove the causal link “${confirmRemove.label}” from the interview draft?`}</p>
+      )}
+    </ConfirmDialog>
+  ) : null;
 
   const reviewOverlay = reviewOpen && (
     <div
@@ -459,7 +647,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                 Inferred, for you to verify: {inferredElements.length} element{inferredElements.length === 1 ? '' : 's'} and {inferredLinks.length} link{inferredLinks.length === 1 ? '' : 's'}.
               </div>
             )}
-            {largeDraft && (
+            {largeDraft ? (
               <div style={{ marginBottom: t.space.md }}>
                 <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>Focus on an element</strong>
                 <input
@@ -467,15 +655,12 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                   value={elementSearch} onChange={e => setElementSearch(e.target.value)}
                   style={{ width: '100%', margin: '6px 0', padding: '5px 8px', background: d.inputBg, color: d.text, border: `1px solid ${d.border}`, borderRadius: t.radius.sm, fontSize: t.fontSize.sm, boxSizing: 'border-box' }}
                 />
-                <BoundedList title="Elements" items={focusableElements} limit={6} renderItem={el => (
-                  <button type="button" onClick={() => setReviewFocus({ mode: 'element', elementId: el.id, loopId: null })}
-                    style={{ ...linkBtn, textAlign: 'left' }}>
-                    {el.name}
-                    <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{el.role === 'outside' ? ' · Outside input' : ` · ${el.roleLabel}`}</span>
-                  </button>
-                )} />
+                <BoundedList title="Elements" items={focusableElements} limit={6} renderItem={el => renderElementItem(el, { allowFocus: true })} />
               </div>
+            ) : (
+              <BoundedList title="Elements" items={elements} limit={8} renderItem={el => renderElementItem(el)} />
             )}
+            <BoundedList title="Causal links" items={causalLinks} limit={8} renderItem={link => renderLinkItem(link)} />
             {loopsSection({ interactive: true, limit: 8 })}
             <BoundedList title="Reference modes" items={referenceModes} limit={6} renderItem={renderReferenceMode} />
             <BoundedList title="Assumptions" items={assumptions} limit={6} renderItem={renderAssumption} />
@@ -490,6 +675,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           </button>
         </div>
       </div>
+      {confirmDialog}
     </div>
   );
 
@@ -685,6 +871,8 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       )}
 
       {reviewOverlay}
+
+      {!reviewOpen && confirmDialog}
     </div>
   );
 }

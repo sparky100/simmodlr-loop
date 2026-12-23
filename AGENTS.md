@@ -13,6 +13,52 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Interview draft can be corrected directly
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+The Interview builds a visible draft, but the draft pane and review map were
+read-only: correcting an element meant telling the interviewer and hoping the
+AI re-emitted the same id, and there was no way to remove an element or link
+at all. An interviewee watching the picture emerge should be able to fix it.
+
+### What shipped
+- **Pure draft edits** (`src/llm/interview/draftEdits.js`):
+  - `editDraftElement` — name, description and qualitative role; marks the
+    element `basis: 'stated'`; supports new `variables` and legacy stocks/flows.
+  - `removeDraftElement` — removes the element, removes causal links touching
+    it, drops backing links to it/them, and clears `variableId` on reference
+    modes and goals (keeps those records).
+  - `editDraftLink` — polarity and delay, marks the link stated.
+  - `removeDraftLink` — removes the link and its backing links.
+  - All immutable; loops are recomputed from state.
+- **Draft pane + review sidebar** (`InterviewDesigner.jsx`): **Edit / Remove**
+  on every element and causal link. Element edit is an inline form (name,
+  description, role); link edit is polarity/delay. Removal asks for
+  confirmation with the cascade (links removed, reference modes/goals left
+  unattached). Draft pane controls are hidden while the review overlay is open
+  so there is one active editing surface.
+- **Saved immediately**: direct edits persist `extracted_state` to the saved
+  session with `formalised_at: null`, clear stale switch suggestions and update
+  the map/list at once. The live model is untouched until normal Describe
+  formalisation is accepted.
+- **AI respects corrections** (`sharedInstructions.js`): every turn carries a
+  MANUAL CORRECTIONS rule — current "Extracted so far" is authoritative over
+  older transcript wording, and a removed item is not re-emitted unless the
+  latest answer explicitly mentions it again.
+- `USER_GUIDE.md` updated.
+
+### Verification
+New `tests/llm/draftEdits.test.js` (5: element/link edits, basis, cascade,
+legacy stock, immutability); `tests/llm/interview.test.js` (manual-corrections
+prompt contract); extended `tests/ui/InterviewDesigner.test.jsx` (inline
+element correction, removal confirmation/cascade, link edit/removal, review
+sidebar correction). Engine 166 files / 2,896 passing (3 skipped by design);
+UI 307 files / 3,770 passing; production build succeeds. MCP server and Prompt
+Pack unchanged.
+
+---
+
 ## Draw map points back to an unformalised Interview draft
 **Date:** December 2026 | **Status:** Complete
 

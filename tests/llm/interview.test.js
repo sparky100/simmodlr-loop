@@ -817,4 +817,11 @@ describe('goals and unknown polarity in the interview', () => {
     expect(text).toContain('"goals"');
     expect(text).toContain('Never pick a sign just to fill the field');
   });
+
+  test('the response contract treats the current draft as authoritative after manual edits or removals', () => {
+    const text = responseFormatInstructions();
+    expect(text).toContain('MANUAL CORRECTIONS');
+    expect(text).toContain('Treat "Extracted so far" as the authoritative current draft');
+    expect(text).toContain('do not re-emit it unless their latest answer explicitly mentions it again');
+  });
 });

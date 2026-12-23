@@ -276,7 +276,7 @@ describe('InterviewDesigner', () => {
     expect(screen.getByRole('button', { name: 'Whole draft' })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Find an element'), { target: { value: 'Element 12' } });
-    fireEvent.click(screen.getByRole('button', { name: /Element 12/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Element 12' }));
     expect(screen.getByText('Viewing: Focused on Element 12')).toBeTruthy();
     expect(screen.getByTestId('draft-node-v12')).toBeTruthy();
     expect(screen.queryByTestId('draft-node-v0')).toBeNull();
@@ -285,7 +285,113 @@ describe('InterviewDesigner', () => {
     expect(screen.getByText('Viewing: Whole draft')).toBeTruthy();
     expect(screen.getByTestId('draft-node-v1')).toBeTruthy();
   });
-});
+
+  async function captureDraft(delta) {
+    callLLM.mockResolvedValueOnce(turn()).mockResolvedValueOnce(turn({ question: 'Anything else?', extractedDelta: delta }));
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'a description' } });
+    fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+    await waitFor(() => expect(screen.getByLabelText('Your answer').disabled).toBe(false));
+  }
+
+  test('a draft element can be corrected inline and saved to the session', async () => {
+    await captureDraft({
+      variables: [{ id: 'a', name: 'Waiting homes', role: 'accumulates', description: 'Homes awaiting installers.', basis: 'inferred' }],
+    });
+    updateInterviewSession.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Waiting homes' }));
+    fireEvent.change(screen.getByLabelText('Element name'), { target: { value: 'Uninstalled homes' } });
+    fireEvent.change(screen.getByLabelText('Element description'), { target: { value: 'Homes waiting for work.' } });
+    fireEvent.change(screen.getByLabelText('Element role'), { target: { value: 'outside' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Uninstalled homes')).toBeTruthy();
+    expect(screen.getByText('Homes waiting for work.')).toBeTruthy();
+    expect(screen.getByText(/Outside input/)).toBeTruthy();
+    expect(updateInterviewSession).toHaveBeenCalledWith('sess1', expect.objectContaining({
+      formalised_at: null,
+      extracted_state: expect.objectContaining({
+        variables: [expect.objectContaining({ id: 'a', name: 'Uninstalled homes', description: 'Homes waiting for work.', role: 'outside', basis: 'stated' })],
+      }),
+    }));
+  });
+
+  test('removing an element confirms and removes its causal links and references', async () => {
+    await captureDraft({
+      variables: [
+        { id: 'a', name: 'Waiting homes', role: 'accumulates', description: 'Homes awaiting installers.' },
+        { id: 'b', name: 'Installer pressure', role: 'factor', description: 'Pressure from the queue.' },
+      ],
+      causalLinks: [{ id: 'l1', fromId: 'a', toId: 'b', polarity: '+', basis: 'inferred' }],
+      referenceModes: [{ id: 'rm1', variableId: 'a', description: 'Waiting homes curve' }],
+    });
+    updateInterviewSession.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Waiting homes' }));
+    const dialog = screen.getByRole('dialog', { name: 'Remove element?' });
+    expect(dialog.textContent).toContain('Remove “Waiting homes” from the interview draft?');
+    expect(dialog.textContent).toContain('1 causal link touching it will also be removed.');
+    expect(dialog.textContent).toContain('1 reference mode or goal will stay in the draft but no longer point to it.');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove element' }));
+
+    expect(screen.queryByText('Waiting homes')).toBeNull();
+    expect(screen.queryByText(/Waiting homes → Installer pressure/)).toBeNull();
+    expect(screen.getByText('Installer pressure')).toBeTruthy();
+    expect(screen.getByText(/Waiting homes curve/)).toBeTruthy();
+    expect(updateInterviewSession).toHaveBeenCalledWith('sess1', expect.objectContaining({
+      formalised_at: null,
+      extracted_state: expect.objectContaining({
+        variables: [expect.objectContaining({ id: 'b' })],
+        causalLinks: [],
+        referenceModes: [expect.objectContaining({ id: 'rm1', variableId: null })],
+      }),
+    }));
+  });
+
+  test('a causal link can be corrected and removed directly', async () => {
+    await captureDraft({
+      variables: [
+        { id: 'a', name: 'Queue', role: 'accumulates', description: 'Waiting work.' },
+        { id: 'b', name: 'Pressure', role: 'factor', description: 'Pressure to act.' },
+      ],
+      causalLinks: [{ id: 'l1', fromId: 'a', toId: 'b', polarity: '+', delay: 'none', basis: 'inferred' }],
+    });
+    updateInterviewSession.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit link Queue to Pressure' }));
+    fireEvent.change(screen.getByLabelText('Link polarity'), { target: { value: '-' } });
+    fireEvent.change(screen.getByLabelText('Link delay'), { target: { value: 'long' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/long delay/)).toBeTruthy();
+    expect(updateInterviewSession).toHaveBeenCalledWith('sess1', expect.objectContaining({
+      extracted_state: expect.objectContaining({
+        causalLinks: [expect.objectContaining({ id: 'l1', polarity: '-', delay: 'long', basis: 'stated' })],
+      }),
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove link Queue to Pressure' }));
+    expect(screen.getByRole('dialog', { name: 'Remove causal link?' }).textContent).toContain('Remove the causal link “Queue → Pressure” from the interview draft?');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    expect(screen.queryByText(/Queue → Pressure/)).toBeNull();
+    expect(updateInterviewSession.mock.calls.at(-1)[1].extracted_state.causalLinks).toEqual([]);
+  });
+
+  test('the review sidebar also allows correcting an element in place', async () => {
+    await captureDraft({
+      variables: [{ id: 'a', name: 'Queue', role: 'accumulates', description: 'Waiting work.' }],
+      boundary: { outside: 'Demand' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Review structure & formalise/ }));
+    expect(screen.getByTestId('review-structure')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit Queue' })).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Queue' }));
+    fireEvent.change(screen.getByLabelText('Element name'), { target: { value: 'Backlog' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateInterviewSession.mock.calls.at(-1)[1].extracted_state.variables[0].name).toBe('Backlog'));
+    expect(screen.getByTestId('draft-node-a')).toBeTruthy();
+    expect(screen.queryByLabelText('Element name')).toBeNull();
+  });});
 
 describe('InterviewDesigner - mobile layout', () => {
   const originalMatchMedia = window.matchMedia;
@@ -369,4 +475,5 @@ describe('InterviewDesigner - mobile layout', () => {
     fireEvent.change(screen.getByLabelText('Interview style'), { target: { value: 'structural_iceberg' } });
     expect(await screen.findByText('Switched to Structural / iceberg.')).toBeTruthy();
   });
+
 });

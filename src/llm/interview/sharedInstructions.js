@@ -84,7 +84,9 @@ RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown 
   "rationale": "1 short sentence on why this question, shown as a small caption in the UI"
 }
 A unit or rough value is optional: record "units" or "value" only when the person volunteers one, never ask for them, and do not invent a number.
-Only include NEW or CHANGED items in "extractedDelta" — omit a list entirely, or leave it empty, if nothing new was extracted this turn. Reuse an existing id (see "Extracted so far" below) to correct/update an item already captured; use a fresh id only for something genuinely new. Do not repeat unchanged items — the client merges your delta into the running state.`;
+Only include NEW or CHANGED items in "extractedDelta" — omit a list entirely, or leave it empty, if nothing new was extracted this turn. Reuse an existing id (see "Extracted so far" below) to correct/update an item already captured; use a fresh id only for something genuinely new. Do not repeat unchanged items — the client merges your delta into the running state.
+
+MANUAL CORRECTIONS: the person can edit or remove draft items directly. Treat "Extracted so far" as the authoritative current draft over earlier transcript wording. If an element or causal link is absent from "Extracted so far", do not re-emit it unless their latest answer explicitly mentions it again.`;
 }
 
 // Compact text summary of accumulated state for the "what's already known"
