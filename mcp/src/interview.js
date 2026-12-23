@@ -12,6 +12,12 @@ import {
   draftLoops,
   normaliseDraftRole,
 } from '../../src/llm/interview/formalisation.js';
+import {
+  draftGaps,
+  draftNeedsCheck,
+  draftReadiness,
+  loopSentence,
+} from '../../src/llm/interview/draftReading.js';
 import { ToolError, asJson } from './tools.js';
 
 const STRATEGY_LABELS = {
@@ -227,6 +233,13 @@ export function presentInterviewDraft(args = {}) {
     openQuestions: draft.openQuestions.length,
   };
 
+  const reading = {
+    loopSentences: loops.map(loop => ({ id: loop.id, sentence: loopSentence(loop) })),
+    needsCheck: draftNeedsCheck(draft),
+    gaps: draftGaps(draft),
+    readiness: draftReadiness(draft),
+  };
+
   if (args.format === 'json') {
     return asJson({
       ok: true,
@@ -237,6 +250,7 @@ export function presentInterviewDraft(args = {}) {
       draft,
       elements,
       loops,
+      reading,
       summary,
       issues,
     });
@@ -280,7 +294,8 @@ export function presentInterviewDraft(args = {}) {
     const kind = loop.kind === 'unknown' ? 'polarity unresolved' : loop.kind;
     const inferred = loop.inferredCount ? ` · ${loop.inferredCount} inferred link${loop.inferredCount === 1 ? '' : 's'}` : '';
     const sign = loop.unknownSign ? ' · sign unresolved' : '';
-    lines.push(`  - ${loop.id} (${kind}): ${loop.chain}${inferred}${sign}`);
+    lines.push(`  - ${loop.id} (${kind}): ${loop.signedChain}${inferred}${sign}`);
+    lines.push(`      ${loopSentence(loop)}`);
   }
   lines.push('');
   lines.push(`Reference modes (${summary.referenceModes})`);
@@ -305,12 +320,29 @@ export function presentInterviewDraft(args = {}) {
   lines.push('');
   lines.push(`Open questions (${summary.openQuestions})`);
   lines.push(`  ${clipList(draft.openQuestions.map(q => q.text || q.id))}`);
+  lines.push('');
+  lines.push('Needs your check (inferred by the assistant, or sign not settled)');
+  const check = reading.needsCheck;
+  if (!check.count) lines.push('  (nothing)');
+  for (const element of check.elements) lines.push(`  - Element "${element.name}" was inferred, not stated.`);
+  for (const link of check.links) {
+    const why = link.unknownSign ? 'sign not settled' : 'inferred, not stated';
+    lines.push(`  - ${variableName.get(link.fromId) || link.fromId} → ${variableName.get(link.toId) || link.toId}: ${why}.`);
+  }
+  lines.push('');
+  lines.push('Gaps (nudges, never gates)');
+  if (!reading.gaps.length) lines.push('  (none)');
+  for (const gap of reading.gaps) lines.push(`  - ${gap}`);
+  lines.push('');
+  lines.push(`Ready to confirm: ${reading.readiness.coreMet ? 'yes, the core items are there' : 'not yet'}${reading.readiness.open.length ? ` (still open: ${reading.readiness.open.join(', ')})` : ''}`);
   if (issues.length) {
     lines.push('');
     lines.push('Issues to check');
     for (const issue of issues) lines.push(`  - ${issue}`);
   }
   lines.push('');
-  lines.push('Next: show this back to the person and ask them to correct or remove anything. Do not formalise into a model until they confirm this picture.');
+  lines.push(reading.readiness.coreMet
+    ? 'Next: show this back in plain words, then offer to check the picture with the person. Do not formalise into a model until they confirm it.'
+    : 'Next: show this back and ask ONE question that closes the first open gap above (follow up their last answer first). Do not formalise into a model until they confirm this picture.');
   return lines.join('\n');
 }
