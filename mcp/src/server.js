@@ -14,6 +14,7 @@ import { fenceModelContent } from '../../src/llm/prompts.js';
 import { checkForUpdate, updateCheckEnabled, updateNotice, DEFAULT_UPDATE_URL } from './updates.js';
 import { documentModel, diffModels, extremeConditions, monteCarlo, checkUnits, evidenceCoverage, MAX_MONTE_CARLO_RUNS } from './analysis.js';
 import { loadGuideText } from './guide.js';
+import { presentInterviewDraft } from './interview.js';
 import { EDIT_OPERATIONS } from './edit.js';
 import { VERSION, MAX_CHART_POINTS, ToolError, MAX_SCENARIOS, MAX_SWEEP_RUNS, formatGuide, listModels, readModel, validate, run, loopDominance, checkApproach, designReview, critique, explain, assertModel, assess, checkStepSize, statement, checkFit, calibrate, compareScenarios, sensitivity, save, editModel, openInApp, takeNotices } from './tools.js';
 
@@ -31,6 +32,7 @@ const FOLDER = modelsFolder();
 
 const WORKFLOW = `How to build a Loop model with these tools:
 0. Before building or changing a model, read loop_get_guide: Loop's modelling method — the two ways to build (Describe, or one of the three Interview strategies), how to structure stocks, flows and feedback, which tool answers which question, and evidence mode (gather, record and link evidence and assumptions for every element, then check coverage with loop_evidence_coverage) for when the person asks for it. Follow it.
+   If the person wants to think it through first, follow its Interview mode: ask one question at a time, keep a conceptual draft (variables with roles/descriptions, causal links with polarity/delay and stated/inferred basis, boundary, dynamic hypothesis, reference modes, goals, assumptions, evidence, open questions), and call loop_interview_draft to present that picture back after each turn. Do not ask for stocks, flows, units or equations during the interview, and do not save a model until the person confirms the picture; then formalise it with loop_save_model or loop_edit_model.
 1. Read the format first: loop_get_format() gives the schema, the equation rules and a complete example model. Use example "with-data" if the person has data to fit.
 2. Draft the model JSON, then loop_validate_model. Fix every error and re-validate until there are none. Keep numbers out of equations: every meaningful value is a named constant (only trivial numbers such as 0 and 1 belong in an equation), and loop_validate_model lists any hard-coded ones to move into constants. To change an EXISTING model, use loop_edit_model rather than rewriting and re-saving the whole JSON: it changes only what you name and keeps the layout, evidence and tests.
 3. loop_explain tells you how any part of a model works — for a variable, how it is calculated and what it depends on; for a sub-model, what it holds and what crosses its boundary. Use it to understand a model you have been given before you say anything about it.
@@ -115,10 +117,21 @@ function handler(fn) {
 
 server.registerTool('loop_get_guide', {
   title: 'How to model with Loop',
-  description: 'Loop\'s modelling method, the same guidance as Loop\'s in-app AI Designer and Interview: choosing Describe or Interview (reference mode first, causal mapping, structural iceberg), structuring stocks, flows and feedback loops, which tool to use for which question, evidence mode (gather, record and link evidence and assumptions, then check coverage), and how to report results. Read it before building or changing a model.',
+  description: 'Loop\'s modelling method, the same guidance as Loop\'s in-app AI Designer and Interview: choosing Describe or Interview (reference mode first, causal mapping, structural iceberg), how to present a conceptual Interview draft back with loop_interview_draft, structuring stocks, flows and feedback loops, which tool to use for which question, evidence mode (gather, record and link evidence and assumptions, then check coverage), and how to report results. Read it before building or changing a model.',
   inputSchema: {},
   annotations: { readOnlyHint: true },
 }, handler(() => loadGuideText()));
+
+server.registerTool('loop_interview_draft', {
+  title: 'Interview conceptual draft',
+  description: 'Present the conceptual model built so far from an Interview, before it is formalised into a stock-and-flow model. Returns the model boundary (inside/outside/left out), dynamic hypothesis, elements with qualitative roles and descriptions, causal links with polarity/delay and stated/inferred basis, computed feedback loops, reference modes, goals, assumptions, evidence, open questions, counts and issues to check. Use it after each interview turn to show the person the picture and ask them to correct or remove anything; do not formalise into a Loop model until they confirm.',
+  inputSchema: {
+    draft: z.any().describe('The conceptual draft, not a formal model: { variables: [{ id, name, description, role: "accumulates"|"rate"|"outside"|"factor", basis: "stated"|"inferred" }], causalLinks: [{ id, fromId, toId, polarity: "+"|"-"|"unknown", delay?: "none"|"short"|"long", basis: "stated"|"inferred" }], boundary: { inside, outside, leftOut }, dynamicHypothesis, referenceModes?, goals?, evidence?, assumptions?, backingLinks?, openQuestions? }.'),
+    strategy: z.enum(['reference_mode_first', 'causal_mapping', 'structural_iceberg']).optional().describe('The Interview style being used'),
+    format: formatArg,
+  },
+  annotations: { readOnlyHint: true },
+}, handler(args => presentInterviewDraft(args)));
 
 server.registerTool('loop_get_format', {
   title: 'Loop model format',

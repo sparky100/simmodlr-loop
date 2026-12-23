@@ -1,3 +1,3 @@
 {
-  "notes": "Element naming is now one consistent convention across Describe, Add equations, Interview, the Prompt Pack and the MCP skill: human-readable sentence-case names with spaces for new elements (quoted in equations), existing names preserved, and new constants in equations-only patches may use spaced names."
+  "notes": "Interview mode now works conceptually: capture variables with roles, causal links, boundary and dynamic hypothesis, present the draft back with loop_interview_draft, and formalise only after confirmation."
 }
