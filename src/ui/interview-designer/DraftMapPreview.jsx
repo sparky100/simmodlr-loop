@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { draftElementList } from '../../llm/interview/formalisation.js';
-import { layoutDraftMap, primaryRingLoop, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
+import { layoutDraftMap, primaryRingLoop, routeLinkControl, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
 
 
 // Two lines at most, broken at a space, so long interview names stay readable.
@@ -83,11 +83,18 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
     const dy = to.y - from.y;
     const len = Math.hypot(dx, dy) || 1;
     const bend = (total === 1 ? 16 : 12) * (index % 2 === 0 ? 1 : -1) + (index > 1 ? (index - 1) * 4 : 0);
-    const control = { x: mx0 - (dy / len) * bend, y: my0 + (dx / len) * bend };
+    const others = [...positions.entries()].filter(([id]) => id !== link.fromId && id !== link.toId).map(([, p]) => p);
+    const { control } = routeLinkControl(from, to, others, { hw, hh, baseBend: bend });
     const start = boxEdge(from, control, hw, hh);
     const end = boxEdge(to, control, hw, hh);
-    const lx = 0.25 * start.x + 0.5 * control.x + 0.25 * end.x;
-    const ly = 0.25 * start.y + 0.5 * control.y + 0.25 * end.y;
+    // Sign label on the curve, slid along it if another label is already there.
+    let lx = 0;
+    let ly = 0;
+    for (const t of [0.5, 0.35, 0.65, 0.25, 0.75]) {
+      lx = (1 - t) * (1 - t) * start.x + 2 * (1 - t) * t * control.x + t * t * end.x;
+      ly = (1 - t) * (1 - t) * start.y + 2 * (1 - t) * t * control.y + t * t * end.y;
+      if (!drawn.some(o => Math.hypot(o.lx - lx, o.ly - ly) < 20)) break;
+    }
     const inferred = link.basis === 'inferred';
     const color = inferred ? d.warning : d.textMuted;
     const polarity = link.polarity === '+' || link.polarity === '-' ? link.polarity : '?';
@@ -143,9 +150,9 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
 
         {layout.ring && (
           <g data-testid="draft-ring-marker" data-kind={layout.ring.kind}>
-            <circle cx={layout.ring.cx} cy={layout.ring.cy} r={26} fill={d.surface} stroke={d.accent} strokeWidth={1.5} />
-            <text x={layout.ring.cx} y={layout.ring.cy + 5} textAnchor="middle" fontSize={15} fontWeight={700} fill={d.accent}>{layout.ring.id}</text>
-            <text x={layout.ring.cx} y={layout.ring.cy + 42} textAnchor="middle" fontSize={11} fill={d.textMuted}>
+            <circle cx={layout.ring.cx} cy={layout.ring.markerY} r={26} fill={d.surface} stroke={d.accent} strokeWidth={1.5} />
+            <text x={layout.ring.cx} y={layout.ring.markerY + 5} textAnchor="middle" fontSize={15} fontWeight={700} fill={d.accent}>{layout.ring.id}</text>
+            <text x={layout.ring.cx} y={layout.ring.markerY + 42} textAnchor="middle" fontSize={11} fill={d.textMuted}>
               {layout.ring.kind === 'reinforcing' ? 'reinforcing' : layout.ring.kind === 'balancing' ? 'balancing' : 'sign not settled'}
             </text>
           </g>

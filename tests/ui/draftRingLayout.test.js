@@ -49,3 +49,27 @@ describe('draft ring layout', () => {
     expect(primaryRingLoop(ring(10))).toBeNull();
   });
 });
+
+import { routeLinkControl } from '../../src/ui/interview-designer/draftMapLayout.js';
+
+describe('link routing', () => {
+  const sample = (from, c, to, t) => ({
+    x: (1 - t) * (1 - t) * from.x + 2 * (1 - t) * t * c.x + t * t * to.x,
+    y: (1 - t) * (1 - t) * from.y + 2 * (1 - t) * t * c.y + t * t * to.y,
+  });
+  test('a link between two boxes in a row bends round the box between them', () => {
+    const from = { x: 100, y: 100 };
+    const to = { x: 500, y: 100 };
+    const middle = { x: 300, y: 100 };
+    const { control } = routeLinkControl(from, to, [middle]);
+    for (let i = 1; i < 24; i++) {
+      const p = sample(from, control, to, i / 24);
+      const inside = Math.abs(p.x - middle.x) < 80 && Math.abs(p.y - middle.y) < 24;
+      expect(inside).toBe(false);
+    }
+  });
+  test('a clear link keeps the gentle bend', () => {
+    const { bend } = routeLinkControl({ x: 0, y: 0 }, { x: 300, y: 0 }, [{ x: 100, y: 300 }], { baseBend: 16 });
+    expect(bend).toBe(16);
+  });
+});

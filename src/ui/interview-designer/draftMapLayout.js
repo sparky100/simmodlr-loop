@@ -161,7 +161,7 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
     const n = ringNodes.length;
     // Two elements sit side by side so the pair of arrows between them reads
     // as one loop; longer loops go round an ellipse, clockwise from the top.
-    const rx = n === 2 ? Math.min(regionW / 2 - NODE_WIDTH / 2 - 8, 130) : Math.max(60, regionW / 2 - NODE_WIDTH / 2 - 8);
+    const rx = n === 2 ? Math.min(regionW / 2 - NODE_WIDTH / 2 - 8, 160) : Math.max(60, regionW / 2 - NODE_WIDTH / 2 - 8);
     const ry = n === 2 ? 0 : Math.max(40, area.h / 2 - NODE_HEIGHT / 2 - 6);
     ringNodes.forEach((id, i) => {
       if (n === 2) {
@@ -171,7 +171,8 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
         positions.set(id, { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
       }
     });
-    ring = { cx, cy, id: ringLoop.id, kind: ringLoop.kind, nodeIds: ringNodes };
+    // For a pair the arrows run through the middle, so the marker sits below.
+    ring = { cx, cy, markerY: n === 2 ? cy + NODE_HEIGHT / 2 + 44 : cy, id: ringLoop.id, kind: ringLoop.kind, nodeIds: ringNodes };
     if (hasRest) {
       const cols = rest.length > 6 ? 2 : 1;
       const rows = Math.ceil(rest.length / cols);
@@ -211,4 +212,37 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
     ring,
     outsideIds: new Set(outside.map(e => e.id)),
   };
+}
+
+// A link's curve must not run behind another element, where its sign would be
+// hidden and it would look like a duplicate of a neighbouring link. Try the
+// normal gentle bend first, then bend further to alternating sides until the
+// curve (and so its sign label at the middle) clears every other box.
+export function routeLinkControl(from, to, others, { hw = NODE_WIDTH / 2, hh = NODE_HEIGHT / 2, baseBend = 16, margin = 8 } = {}) {
+  const mx = (from.x + to.x) / 2;
+  const my = (from.y + to.y) / 2;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const controlFor = bend => ({ x: mx - (dy / len) * bend, y: my + (dx / len) * bend });
+  const blocked = control => {
+    for (let i = 1; i < 24; i++) {
+      const t = i / 24;
+      const x = (1 - t) * (1 - t) * from.x + 2 * (1 - t) * t * control.x + t * t * to.x;
+      const y = (1 - t) * (1 - t) * from.y + 2 * (1 - t) * t * control.y + t * t * to.y;
+      for (const o of others) {
+        if (Math.abs(x - o.x) < hw + margin && Math.abs(y - o.y) < hh + margin) return true;
+      }
+    }
+    return false;
+  };
+  const tries = [baseBend];
+  for (let step = 1; step <= 8; step++) {
+    tries.push(baseBend + step * 36, baseBend - step * 36);
+  }
+  for (const bend of tries) {
+    const control = controlFor(bend);
+    if (!blocked(control)) return { control, bend };
+  }
+  return { control: controlFor(baseBend), bend: baseBend };
 }
