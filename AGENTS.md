@@ -13,6 +13,70 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Interview improvements (four steps, one branch)
+**Date:** December 2026 | **Status:** Complete (all four steps)
+
+Proposal: `reviews/interview-conceptual-model-review-2026-12-23.md` and
+`proposals/interview-improvements-2026-12-23.md` in the project files; Simon
+approved all four and said to work straight through.
+
+### 1. Prompts (done)
+- New `purpose` field on the Interview draft (state, merge, snapshot, MCP
+  `loop_interview_draft`); the AI asks "what question or decision is this for?"
+  after the first exchange.
+- One priority order for the next question, one numbers rule (only a goal
+  target may be asked for), a behaviour check (does the structure fit the
+  pattern described?) and an optional "what could you change?" question.
+- "Extracted so far" now lists the derived loops with link signs
+  (`draftLoops().signedChain`), so the AI can probe them.
+- Prompt Pack add-on: same rules, plus "list a loop only when every sign is
+  known; count the minus signs".
+- MCP 0.8.113 (0.8.112 for step 1, repacked at the end), Prompt Pack regenerated. Not tried on a real model.
+
+### 2. Plain-English display (done)
+- `src/llm/interview/draftReading.js` (pure): `loopSentence`, `draftNeedsCheck`,
+  `draftGaps`; `confirmDraftElement/Link` in `draftEdits.js` mark an item stated.
+- Draft pane and the review overlay show Purpose, **Needs your check** (guessed
+  elements and links with Confirm/Remove; unsettled signs with Set sign) and
+  **Not in the picture yet** (purpose, boundary, loops, behaviour, signs,
+  hypothesis). Each loop has a one-sentence reading under its chain.
+- Map: role by shape (squared heavy edge = builds up, pill = rate, dashed =
+  outside, amber dashed = guessed), names wrap to two lines at 12px, unsettled
+  signs are amber, a one-line key replaces the 8.5px role text; goals added to
+  the overlay.
+- Buttons renamed: "Check the picture →" and "Build the model from this →".
+- UI only: no MCP change. Tests: `draftReading.test.js`, `wrapName.test.js`,
+  `InterviewDesigner.test.jsx` (+assertions).
+
+
+### 3. Loops drawn as rings (done)
+- `layoutDraftMap` takes a `ringLoop` (`primaryRingLoop`: the longest loop of 2
+  to 8 elements). Its elements go round an ellipse clockwise from the top in
+  causal order (a pair sits side by side); other inside elements go in a column
+  to the right; no loop, or a loop over 8, keeps the grid. The ring carries an
+  R1/B1 marker and "reinforcing/balancing/sign not settled" in the middle.
+- Desktop draft pane now has **The picture so far**, a compact live map
+  beside the chat (main loop when it has 6 or fewer elements, otherwise the
+  whole or last-added draft). Phones unchanged.
+- Test: `draftRingLayout.test.js`. Screenshot: `interview-ring/` in project files.
+
+
+### 4. Ready to review from content (done)
+- `draftReadiness` (`draftReading.js`): core items are a purpose, a closed
+  loop and a behaviour or goal; a boundary and settled signs on loop links are
+  listed as "Still open" but never hold the offer back.
+- The completion card is offered when the core items are covered and the last
+  answer added nothing, or (unchanged) three empty answers in a row. Wording
+  differs and lists what is still open. Still a nudge: "Keep going" dismisses it.
+- Tests: `draftReading.test.js` (+2), `InterviewDesigner.test.jsx` (+1).
+
+### Verification (all four)
+Engine and UI suites, production build, `mcp/check` and mcp e2e 28/28 pass.
+Prompts are not yet tried against a real model; map checked in a headless
+render only.
+
+---
+
 ## Interview draft can be corrected directly
 **Date:** December 2026 | **Status:** Complete
 

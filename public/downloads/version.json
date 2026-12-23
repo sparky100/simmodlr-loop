@@ -1,5 +1,5 @@
 {
-  "version": "0.8.111",
-  "notes": "The Loop AI Prompt Pack now includes an optional Interview-first add-on for building and presenting a conceptual picture before formalising it.",
-  "serverSha256": "ae4cacd0931bf5c5efcb313b36d390a297db32dc33839673a8d0d1fc6a36210d"
+  "version": "0.8.113",
+  "notes": "Interview now asks for the purpose first, shows loops with their signs to the interviewer, and the conceptual draft carries a purpose.",
+  "serverSha256": "fea5fe615c70d36a4643019eb29b6af59c735ff2af4398072cff290cb0de078f"
 }

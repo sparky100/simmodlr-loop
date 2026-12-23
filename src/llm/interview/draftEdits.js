@@ -86,3 +86,24 @@ export function removeDraftLink(state, linkId) {
     backingLinks: (state.backingLinks || []).filter(link => link?.targetId !== linkId),
   };
 }
+
+// "This is right" on an inferred item: the person has checked it, so it is
+// now stated. Nothing else about the item changes.
+export function confirmDraftElement(state, id) {
+  if (!state || !id) return state;
+  let changed = false;
+  const next = { ...state };
+  for (const key of ELEMENT_KEYS) {
+    if (!Array.isArray(state[key])) continue;
+    if (!state[key].some(item => item?.id === id && item.basis !== 'stated')) continue;
+    next[key] = state[key].map(item => (item?.id === id ? { ...item, basis: 'stated' } : item));
+    changed = true;
+  }
+  return changed ? next : state;
+}
+
+export function confirmDraftLink(state, id) {
+  if (!state || !id || !Array.isArray(state.causalLinks)) return state;
+  if (!state.causalLinks.some(link => link?.id === id && link.basis !== 'stated')) return state;
+  return { ...state, causalLinks: state.causalLinks.map(link => (link?.id === id ? { ...link, basis: 'stated' } : link)) };
+}

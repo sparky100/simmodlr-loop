@@ -117,6 +117,7 @@ export function normaliseConceptualDraft(input) {
     leftOut: text(boundaryRaw.leftOut),
   };
   const dynamicHypothesis = text(raw.dynamicHypothesis);
+  const purpose = text(raw.purpose);
 
   const records = (rawValue, prefix, fields) => array(rawValue).filter(isObject).map((item, index) => {
     const entry = { id: text(item.id) || `${prefix}_${index + 1}` };
@@ -170,6 +171,7 @@ export function normaliseConceptualDraft(input) {
     causalLinks,
     boundary,
     dynamicHypothesis,
+    purpose,
     referenceModes,
     goals,
     evidence,
@@ -243,6 +245,9 @@ export function presentInterviewDraft(args = {}) {
   const lines = [];
   lines.push(`Interview conceptual draft${name ? ` — ${name}` : ''}${strategy ? ` — ${strategy}` : ''}`);
   lines.push('This is a conceptual picture, not a runnable model. Review it with the person, correcting or removing anything wrong, before formalising it into Loop.');
+  lines.push('');
+  lines.push('Purpose (the question or decision this is for)');
+  lines.push(`  ${draft.purpose || 'not yet stated'}`);
   lines.push('');
   lines.push('Boundary');
   lines.push(`  Inside: ${draft.boundary.inside || 'not set'}`);

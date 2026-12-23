@@ -13,7 +13,7 @@ export function interviewDraftSummary(state) {
     + count(s.evidence) + count(s.openQuestions);
   const boundary = s.boundary || {};
   const hasBoundary = ['inside', 'outside', 'leftOut'].some(key => typeof boundary[key] === 'string' && boundary[key].trim());
-  const hasHypothesis = typeof s.dynamicHypothesis === 'string' && s.dynamicHypothesis.trim().length > 0;
+  const hasHypothesis = ['dynamicHypothesis', 'purpose'].some(key => typeof s[key] === 'string' && s[key].trim().length > 0);
   return {
     hasDraft: items > 0 || hasBoundary || hasHypothesis,
     elements: elements.length,

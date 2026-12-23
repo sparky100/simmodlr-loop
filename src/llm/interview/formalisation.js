@@ -112,10 +112,13 @@ export function draftLoops(state, { limit = 12 } = {}) {
       kind,
       kindLabel: kind === 'unknown' ? 'polarity unresolved' : kind,
       chain: `${names.join(' → ')} → ${names[0]}`,
+      signedChain: `${names.map((n, i) => `${n} -(${edges[i].link?.polarity === '+' || edges[i].link?.polarity === '-' ? edges[i].link.polarity : '?'})->`).join(' ')} ${names[0]}`,
       nodeIds,
       linkIds: edges.map(e => e.link?.id).filter(Boolean),
       inferredCount: inferred,
       unknownSign: unknown,
+      nodeNames: names,
+      signs: edges.map(e => (e.link?.polarity === '+' || e.link?.polarity === '-' ? e.link.polarity : '?')),
     });
   };
   for (let si = 0; si < elements.length && loops.length < limit; si++) {
@@ -224,6 +227,7 @@ export function draftSnapshot(state, {
       leftOut: state?.boundary?.leftOut || '',
     },
     dynamicHypothesis: state?.dynamicHypothesis || '',
+    purpose: state?.purpose || '',
     elements,
     causalLinks,
     loops,

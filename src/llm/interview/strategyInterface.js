@@ -63,7 +63,7 @@ export function emptyBoundary() {
 export function emptyExtractedState() {
   return {
     variables: [], stocks: [], flows: [], causalLinks: [],
-    boundary: emptyBoundary(), dynamicHypothesis: '',
+    boundary: emptyBoundary(), dynamicHypothesis: '', purpose: '',
     referenceModes: [], goals: [],
     evidence: [], assumptions: [], backingLinks: [], openQuestions: [],
   };
@@ -125,6 +125,13 @@ export function mergeExtractedStateDelta(current, delta) {
     }
     if (changed) {
       merged.boundary = nextBoundary;
+      deltaSize++;
+    }
+  }
+  if (typeof delta?.purpose === 'string') {
+    const value = delta.purpose.trim();
+    if (value && value !== merged.purpose) {
+      merged.purpose = value;
       deltaSize++;
     }
   }

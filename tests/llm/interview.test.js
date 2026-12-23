@@ -825,3 +825,20 @@ describe('goals and unknown polarity in the interview', () => {
     expect(text).toContain('do not re-emit it unless their latest answer explicitly mentions it again');
   });
 });
+
+describe('interview prompt priority', () => {
+  test('every strategy carries purpose-first, behaviour check, one priority order and one numbers rule', async () => {
+    const { buildTurnPrompt: a } = await import('../../src/llm/interview/strategies/causalMapping.js');
+    const { buildTurnPrompt: b } = await import('../../src/llm/interview/strategies/referenceModeFirst.js');
+    const { buildTurnPrompt: c } = await import('../../src/llm/interview/strategies/structuralIceberg.js');
+    for (const build of [a, b, c]) {
+      const prompt = build({ transcript: [], extractedState: {} }, 'hello');
+      expect(prompt).toContain('PURPOSE FIRST');
+      expect(prompt).toContain('BEHAVIOUR CHECK');
+      expect(prompt).toContain('WHICH QUESTION WHEN SEVERAL APPLY');
+      expect(prompt).toContain('the only number you may ask for is a goal target');
+      expect(prompt).not.toContain('ballpark starting value');
+      expect(prompt).toContain('"purpose"');
+    }
+  });
+});

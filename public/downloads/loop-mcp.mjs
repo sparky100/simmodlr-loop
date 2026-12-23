@@ -38127,7 +38127,12 @@ You are running a qualitative System Dynamics Interview before any formal model 
 - Mark every variable and causal link with a basis: "stated" only when the person's own words state it; otherwise "inferred". Never invent sources or citations. Evidence is optional; record a genuine source only if offered, and otherwise treat unsupported choices as assumptions.
 - Use short human-readable names with ordinary spaces (for example "Waiting homes", not "waiting_homes"), and reuse the exact name and id for the same concept.
 - Treat the current draft as authoritative over earlier transcript wording. If the person corrects or removes an item, update the draft and do not add the removed item back unless they explicitly mention it again.
-- Optional records \u2014 reference modes (behaviour over time), goals (what "better" means), assumptions, evidence and open questions \u2014 only when the conversation supplies them. Ask once what "better" looks like if there are variables but no purpose.
+- Optional records \u2014 reference modes (behaviour over time), goals (what "better" means), assumptions, evidence and open questions \u2014 only when the conversation supplies them. Ask once what "better" looks like if there are variables but no goal.
+- Purpose first: after the first exchange, if you do not yet know what question or decision the picture is for, ask that next and record it as one sentence under **Purpose**.
+- Numbers: never ask for units, values or ballpark figures. The only number you may ask for is a goal target, once.
+- Behaviour check: when you have a reference mode and a loop, check that the structure could produce the pattern (swings need a balancing loop with a delay; steady decline with only a balancing loop needs an outside input). If it does not fit, ask about that as your single question and say what does not fit.
+- Which question when several apply, ask only one, in this order: follow up on what they just said if unclear; the behaviour check; close a chain that should feed back; purpose; boundary; time horizon; goal or what they could change; evidence only if they asked.
+- Loops: list a loop only when you can write the sign of every link along it. Write each as A -(+)-> B -(-)-> A, count the minus signs aloud, and call it reinforcing if the count is even and balancing if odd. If any sign is unknown, say the loop's polarity is unresolved.
 - If the person is working on an existing model, use its existing element names verbatim and do not duplicate its concepts.
 
 ## Three interview strategies
@@ -38144,6 +38149,7 @@ Respond in plain, readable Markdown with these four parts, even on the first tur
 
 1. **Restatement** \u2014 one or two sentences of what you heard, so the person can correct it before moving on.
 2. **Picture so far** \u2014 the current conceptual model, kept up to date:
+   - **Purpose:** one sentence
    - **Boundary:** Inside / Outside / Left out
    - **Dynamic hypothesis** \u2014 one sentence
    - **Elements:** each concept with its name, qualitative role, stated/inferred basis and description
@@ -38159,6 +38165,7 @@ Respond in plain, readable Markdown with these four parts, even on the first tur
 When the person confirms the conceptual picture, stop asking interview questions. First show the final **Confirmed conceptual draft** as a JSON block in this shape so it can be moved to a new chat if needed:
 
 {
+  "purpose": "...",
   "boundary": { "inside": "...", "outside": "...", "leftOut": "..." },
   "dynamicHypothesis": "...",
   "variables": [{ "id": "...", "name": "...", "description": "...", "role": "accumulates" | "rate" | "outside" | "factor", "basis": "stated" | "inferred" }],
@@ -46031,7 +46038,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.111";
+var VERSION = "0.8.113";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -48540,10 +48547,13 @@ function draftLoops(state, { limit = 12 } = {}) {
       kind,
       kindLabel: kind === "unknown" ? "polarity unresolved" : kind,
       chain: `${names.join(" \u2192 ")} \u2192 ${names[0]}`,
+      signedChain: `${names.map((n, i) => `${n} -(${edges[i].link?.polarity === "+" || edges[i].link?.polarity === "-" ? edges[i].link.polarity : "?"})->`).join(" ")} ${names[0]}`,
       nodeIds,
       linkIds: edges.map((e) => e.link?.id).filter(Boolean),
       inferredCount: inferred,
-      unknownSign: unknown2
+      unknownSign: unknown2,
+      nodeNames: names,
+      signs: edges.map((e) => e.link?.polarity === "+" || e.link?.polarity === "-" ? e.link.polarity : "?")
     });
   };
   for (let si = 0; si < elements.length && loops.length < limit; si++) {
@@ -48679,6 +48689,7 @@ function normaliseConceptualDraft(input) {
     leftOut: text(boundaryRaw.leftOut)
   };
   const dynamicHypothesis = text(raw.dynamicHypothesis);
+  const purpose = text(raw.purpose);
   const records = (rawValue, prefix, fields) => array2(rawValue).filter(isObject3).map((item, index) => {
     const entry = { id: text(item.id) || `${prefix}_${index + 1}` };
     for (const field of fields) {
@@ -48727,6 +48738,7 @@ function normaliseConceptualDraft(input) {
     causalLinks,
     boundary,
     dynamicHypothesis,
+    purpose,
     referenceModes,
     goals,
     evidence,
@@ -48794,6 +48806,9 @@ function presentInterviewDraft(args = {}) {
   const lines = [];
   lines.push(`Interview conceptual draft${name ? ` \u2014 ${name}` : ""}${strategy ? ` \u2014 ${strategy}` : ""}`);
   lines.push("This is a conceptual picture, not a runnable model. Review it with the person, correcting or removing anything wrong, before formalising it into Loop.");
+  lines.push("");
+  lines.push("Purpose (the question or decision this is for)");
+  lines.push(`  ${draft.purpose || "not yet stated"}`);
   lines.push("");
   lines.push("Boundary");
   lines.push(`  Inside: ${draft.boundary.inside || "not set"}`);
@@ -48951,7 +48966,7 @@ server.registerTool("loop_interview_draft", {
   title: "Interview conceptual draft",
   description: "Present the conceptual model built so far from an Interview, before it is formalised into a stock-and-flow model. Returns the model boundary (inside/outside/left out), dynamic hypothesis, elements with qualitative roles and descriptions, causal links with polarity/delay and stated/inferred basis, computed feedback loops, reference modes, goals, assumptions, evidence, open questions, counts and issues to check. Use it after each interview turn to show the person the picture and ask them to correct or remove anything; do not formalise into a Loop model until they confirm.",
   inputSchema: {
-    draft: external_exports.any().describe('The conceptual draft, not a formal model: { variables: [{ id, name, description, role: "accumulates"|"rate"|"outside"|"factor", basis: "stated"|"inferred" }], causalLinks: [{ id, fromId, toId, polarity: "+"|"-"|"unknown", delay?: "none"|"short"|"long", basis: "stated"|"inferred" }], boundary: { inside, outside, leftOut }, dynamicHypothesis, referenceModes?, goals?, evidence?, assumptions?, backingLinks?, openQuestions? }.'),
+    draft: external_exports.any().describe('The conceptual draft, not a formal model: { variables: [{ id, name, description, role: "accumulates"|"rate"|"outside"|"factor", basis: "stated"|"inferred" }], causalLinks: [{ id, fromId, toId, polarity: "+"|"-"|"unknown", delay?: "none"|"short"|"long", basis: "stated"|"inferred" }], purpose, boundary: { inside, outside, leftOut }, dynamicHypothesis, referenceModes?, goals?, evidence?, assumptions?, backingLinks?, openQuestions? }.'),
     strategy: external_exports.enum(["reference_mode_first", "causal_mapping", "structural_iceberg"]).optional().describe("The Interview style being used"),
     format: formatArg
   },

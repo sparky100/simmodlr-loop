@@ -1,5 +1,6 @@
 import { GOAL_METRICS, GOAL_OPERATORS } from '../../engine/goalsEvaluation.js';
 import { elementNamingRules } from '../elementNaming.js';
+import { draftLoops } from './formalisation.js';
 
 // Prompt fragments shared by every interview strategy — evidence/assumption
 // capture and the per-turn response contract are explicitly "not strategy-
@@ -34,7 +35,7 @@ CROSS-REFERENCE IDS: every "Extracted so far" item below is listed with its exac
 // far" lists the goals captured so the model reuses their ids rather than
 // adding a second one.
 export function leveragePointNudgeInstructions() {
-  return `LEVERAGE, NOT JUST NUMBERS: if the conversation has surfaced a couple of outside inputs or parameter-style causal links but nothing about what the model is actually trying to achieve, ask once — not every turn, and not if the conversation is already heading toward structure or a goal on its own — "what's this trying to achieve, or what would 'better' look like?" A goal is a stronger lever than any single number (use "stock peak" for a maximum; "never" with operator "<" and target 0 for "must never go below zero"), so it's worth naming even loosely. Once the person gives a target ("keep it above 50", "under 10 weeks"), record it in extractedDelta.goals against the variable it measures; if they only describe a direction without a number, ask once for a rough target rather than inventing one.`;
+  return `LEVERAGE, NOT JUST NUMBERS: if the conversation has surfaced a couple of outside inputs or parameter-style causal links but nothing about what the model is actually trying to achieve, ask once — not every turn, and not if the conversation is already heading toward structure or a goal on its own — "what's this trying to achieve, or what would 'better' look like?" A goal is a stronger lever than any single number (use "stock peak" for a maximum; "never" with operator "<" and target 0 for "must never go below zero"), so it's worth naming even loosely. Once the person gives a target ("keep it above 50", "under 10 weeks"), record it in extractedDelta.goals against the variable it measures; if they only describe a direction without a number, ask once for a rough target rather than inventing one. This goal target is the only number you may ask for. Once the structure is clear you may also ask, once, "what could you change or decide here?"; record the answer as a variable with role "outside" only if the person controls it, or as an open question.`;
 }
 
 // Scope and horizon: the questions that make the difference between a model
@@ -42,7 +43,13 @@ export function leveragePointNudgeInstructions() {
 // once each and only when the conversation has not already settled them, so
 // the interview keeps its one-question-per-turn rhythm.
 export function scopeAndHorizonInstructions() {
-  return `SCOPE AND HORIZON: a good model answers a question, so watch for three gaps and ask about each at most once, only when the conversation has not settled it and only as your single question for that turn. (1) Boundary: once the main causal chain is clear, ask what the model should treat as given from outside (an outside input the system does not control), what belongs inside, and what is deliberately left out; record these in extractedDelta.boundary as {"inside": "...", "outside": "...", "leftOut": "..."}. (2) Time horizon: ask over how long the behaviour matters, in the person's own time unit, because it fixes how long the model has to run. (3) Behaviour to explain: if no reference mode has been captured yet, ask what pattern over time the model has to reproduce, even loosely, and connect it to the proposed mechanisms in extractedDelta.dynamicHypothesis. Prefer explaining behaviour with feedback the person described over inventing outside drivers that merely replay the pattern. This is conversation, not a checklist: never block the interview on these.`;
+  return `SCOPE AND HORIZON: a good model answers a question, so watch for three gaps and ask about each at most once, only when the conversation has not settled it and only as your single question for that turn. (1) Boundary: once the main causal chain is clear, ask what the model should treat as given from outside (an outside input the system does not control), what belongs inside, and what is deliberately left out; record these in extractedDelta.boundary as {"inside": "...", "outside": "...", "leftOut": "..."}. (2) Time horizon: ask over how long the behaviour matters, in the person's own time unit, because it fixes how long the model has to run. (3) Behaviour to explain: if no reference mode has been captured yet, ask what pattern over time the model has to reproduce, even loosely, and connect it to the proposed mechanisms in extractedDelta.dynamicHypothesis. Prefer explaining behaviour with feedback the person described over inventing outside drivers that merely replay the pattern. This is conversation, not a checklist: never block the interview on these.
+
+PURPOSE FIRST: the picture is only useful if it answers a question. If extractedState has no purpose after your first exchange, make it your next question: "what question or decision is this picture for?" Record the answer, in their words, in extractedDelta.purpose (one sentence), and refine it if they sharpen it.
+
+BEHAVIOUR CHECK: when a reference mode and at least one loop are captured, compare them before asking anything else about them. If the structure could not produce the described pattern (for example the person describes repeated swings but there is no balancing loop, or no delay anywhere in a balancing loop; or steady decline with only a balancing loop and no outside input), make that your single question for the turn, say what does not fit, and ask what is missing. Do not claim the pattern is explained by structure alone; that needs a simulation run.
+
+WHICH QUESTION WHEN SEVERAL APPLY: ask only one, in this order. (1) Follow up on what they just said if it left a link, sign or name unclear. (2) The behaviour check. (3) Close a chain that looks like it should feed back. (4) Purpose, if none. (5) Boundary. (6) Time horizon. (7) Goal or levers. (8) Evidence, only if they asked for it. Skip any that is already settled.`;
 }
 
 // The per-turn response contract every strategy's buildTurnPrompt ends with.
@@ -70,6 +77,7 @@ RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown 
   "extractedDelta": {
     "variables": [{"id": "...", "name": "...", "description": "...", "role": "accumulates"|"rate"|"outside"|"factor", "basis": "stated"|"inferred", "units"?: "...", "value"?: 0}],
     "causalLinks": [{"id": "...", "fromId": "...", "toId": "...", "polarity": "+"|"-"|"unknown", "delay": "none"|"short"|"long", "confidence": 0, "basis": "stated"|"inferred"}],
+    "purpose": "one sentence: the question or decision this picture is for",
     "boundary": {"inside": "...", "outside": "...", "leftOut": "..."},
     "dynamicHypothesis": "...",
     "referenceModes": [{"id": "...", "variableId": "...", "description": "...", "trendSketch": "..."}],
@@ -83,7 +91,7 @@ RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown 
   "question": "the single next question to ask — never a battery of questions",
   "rationale": "1 short sentence on why this question, shown as a small caption in the UI"
 }
-A unit or rough value is optional: record "units" or "value" only when the person volunteers one, never ask for them, and do not invent a number.
+A unit or rough value is optional: record "units" or "value" only when the person volunteers one, never ask for them (the one exception is a goal target, see LEVERAGE), and do not invent a number.
 Only include NEW or CHANGED items in "extractedDelta" — omit a list entirely, or leave it empty, if nothing new was extracted this turn. Reuse an existing id (see "Extracted so far" below) to correct/update an item already captured; use a fresh id only for something genuinely new. Do not repeat unchanged items — the client merges your delta into the running state.
 
 MANUAL CORRECTIONS: the person can edit or remove draft items directly. Treat "Extracted so far" as the authoritative current draft over earlier transcript wording. If an element or causal link is absent from "Extracted so far", do not re-emit it unless their latest answer explicitly mentions it again.`;
@@ -117,7 +125,9 @@ export function describeExtractedState(state) {
   const boundaryLine = ['inside', 'outside', 'leftOut'].some(k => typeof boundary[k] === 'string' && boundary[k].trim())
     ? [`Boundary: inside=${clip(boundary.inside || 'not set', 120)}; outside=${clip(boundary.outside || 'not set', 120)}; left out=${clip(boundary.leftOut || 'not set', 120)}`]
     : [];
+  const loops = draftLoops(s);
   const lines = [
+    `Purpose: ${s.purpose ? clip(s.purpose, 200) : 'not stated yet'}`,
     ...(s.dynamicHypothesis ? [`Dynamic hypothesis: ${clip(s.dynamicHypothesis, 240)}`] : []),
     ...boundaryLine,
     `Variables: ${list(s.variables, v => `${v.name} [${v.id}] (${v.role || v.type || 'factor'}${detail(v)})`, 80, 'variables')}`,
@@ -128,6 +138,7 @@ export function describeExtractedState(state) {
   if ((s.flows || []).length) lines.push(`Flows: ${list(s.flows, v => `${v.name} [${v.id}]${(v.sourceId || v.destId) ? ` (${v.sourceId ?? 'outside'} -> ${v.destId ?? 'outside'})` : ''} (${v.units ? clip(v.units, 40) : 'units not set'})${v.description ? ` — ${clip(v.description, 80)}` : ''}`, 40, 'flows')}`);
   lines.push(
     `Causal links: ${list(s.causalLinks, l => `${l.fromId}->${l.toId} [${l.id}] (${l.polarity}, ${backingFor('causal_link', l.id)})`, 80, 'causal links')}`,
+    `Loops found so far (derived from the links, hypotheses only): ${loops.length ? loops.slice(0, 10).map(l => `${l.id} ${l.kindLabel}: ${clip(l.signedChain, 200)}`).join('; ') : 'none yet'}${loops.length > 10 ? `; … ${loops.length - 10} more` : ''}`,
     `Reference modes: ${list(s.referenceModes, r => `${r.description} [${r.id}] (variableId: ${r.variableId ?? 'none'}, ${backingFor('reference_mode', r.id)})`, 20, 'reference modes')}`,
     `Goals: ${list(s.goals, g => `${clip(g.label, 60)} [${g.id}] (${g.variableId ?? 'no variable'} ${g.metric} ${g.operator} ${g.target})`, 20, 'goals')}`,
     `Evidence and assumptions recorded: ${(s.evidence || []).length} evidence, ${(s.assumptions || []).length} assumptions`,
@@ -232,5 +243,5 @@ export function existingModelInstructions(model) {
 // Starting values are optional in the interview; units/equations/values are
 // chosen during formalisation in Describe.
 export function roughNumbersInstructions() {
-  return `ROUGH NUMBERS (OPTIONAL): do not ask for units, equations or starting values as part of the interview. If the person volunteers a rough number or a unit, record it ("value" or "units" on that variable) and keep it for formalisation. Once the structure has stopped growing, you MAY offer one final optional question about a ballpark starting value if the person would find it useful, one element at a time; if they don't know or prefer to keep exploring, move on without repeating the request.`;
+  return `ROUGH NUMBERS: do not ask for units, equations or starting values as part of the interview. If the person volunteers a rough number or a unit, record it ("value" or "units" on that variable) and keep it for formalisation. Never ask for a ballpark value or unit; the only number you may ask for is a goal target.`;
 }

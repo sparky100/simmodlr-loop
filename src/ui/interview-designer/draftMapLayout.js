@@ -107,7 +107,17 @@ export function focusedDraftState(state, { mode = 'all', elementId = null, loopI
 
 // Positions elements inside a rounded model boundary, with Outside-input
 // elements in a band above it. Outside arrows cross the boundary naturally.
-export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false } = {}) {
+// The loop the map is built around: the longest loop of 2 to 8 elements, so a
+// ring stays readable. Null when there is none (the grid layout is used).
+export function primaryRingLoop(state) {
+  const loops = draftLoops(state).filter(l => l.nodeIds.length >= 2 && l.nodeIds.length <= RING_MAX_NODES);
+  if (loops.length === 0) return null;
+  return loops.reduce((best, l) => (l.nodeIds.length > best.nodeIds.length ? l : best), loops[0]);
+}
+
+export const RING_MAX_NODES = 8;
+
+export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false, ringLoop = null } = {}) {
   const outside = elements.filter(e => e.role === 'outside');
   const inside = elements.filter(e => e.role !== 'outside');
   const positions = new Map();
@@ -137,7 +147,44 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
     w: boundary.width - 44,
     h: boundary.height - 62,
   };
-  if (inside.length > 0) {
+  const insideIds = new Set(inside.map(e => e.id));
+  const ringNodes = ringLoop ? ringLoop.nodeIds.filter(id => insideIds.has(id)) : [];
+  let ring = null;
+  let rest = inside;
+  if (ringNodes.length >= 2 && ringNodes.length === ringLoop.nodeIds.length) {
+    const ringSet = new Set(ringNodes);
+    rest = inside.filter(e => !ringSet.has(e.id));
+    const hasRest = rest.length > 0;
+    const regionW = hasRest ? area.w * 0.6 : area.w;
+    const cx = area.x + regionW / 2;
+    const cy = area.y + area.h / 2;
+    const n = ringNodes.length;
+    // Two elements sit side by side so the pair of arrows between them reads
+    // as one loop; longer loops go round an ellipse, clockwise from the top.
+    const rx = n === 2 ? Math.min(regionW / 2 - NODE_WIDTH / 2 - 8, 130) : Math.max(60, regionW / 2 - NODE_WIDTH / 2 - 8);
+    const ry = n === 2 ? 0 : Math.max(40, area.h / 2 - NODE_HEIGHT / 2 - 6);
+    ringNodes.forEach((id, i) => {
+      if (n === 2) {
+        positions.set(id, { x: cx + (i === 0 ? -rx : rx), y: cy });
+      } else {
+        const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
+        positions.set(id, { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
+      }
+    });
+    ring = { cx, cy, id: ringLoop.id, kind: ringLoop.kind, nodeIds: ringNodes };
+    if (hasRest) {
+      const cols = rest.length > 6 ? 2 : 1;
+      const rows = Math.ceil(rest.length / cols);
+      const gapX = NODE_WIDTH + 16;
+      const gapY = Math.min(100, area.h / rows);
+      const startX = area.x + area.w * 0.6 + (area.w * 0.4 - gapX * cols) / 2 + gapX / 2;
+      const startY = area.y + (area.h - gapY * rows) / 2 + gapY / 2;
+      rest.forEach((el, i) => {
+        positions.set(el.id, { x: startX + (i % cols) * gapX, y: startY + Math.floor(i / cols) * gapY });
+      });
+    }
+  }
+  if (!ring && inside.length > 0) {
     if (inside.length === 1) {
       positions.set(inside[0].id, { x: width / 2, y: boundary.y + boundary.height / 2 + 10 });
     } else {
@@ -161,6 +208,7 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
     height: boundary.y + boundary.height + 16,
     boundary,
     positions,
+    ring,
     outsideIds: new Set(outside.map(e => e.id)),
   };
 }
