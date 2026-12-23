@@ -13,7 +13,8 @@ for fabricated sources before you trust them.
 
 ## How to use this pack
 
-1. Copy the prompt below.
+**Build directly**
+1. Copy the model-generation prompt below.
 2. Replace "{{DESCRIBE THE SYSTEM YOU WANT TO MODEL HERE}}" with a plain-language description of
    the system you want to model.
 3. Paste it into your LLM of choice and send it.
@@ -22,6 +23,18 @@ for fabricated sources before you trust them.
 5. In Loop, open the Model Library, choose New Model > Paste model, paste the
    JSON, click Validate, then create the model. Check any "evidence" entries
    for a real "source" before relying on them.
+
+**Or interview first (optional)**
+1. Copy the **Interview-first add-on** at the end of this file on its own, and
+   paste it into your LLM. Do not paste the model-generation prompt with it.
+2. Answer one question at a time. After each answer the assistant shows the
+   conceptual picture back; correct or remove anything until it is right.
+3. When you confirm the picture, continue in the same chat and paste the
+   model-generation prompt below with the placeholder replaced by:
+   "Formalise the confirmed conceptual draft above." (If starting a new chat,
+   also paste the confirmed conceptual draft JSON the add-on produced.)
+4. Copy the model JSON the assistant returns and import it as in steps 4–5
+   above.
 
 ---
 
@@ -240,3 +253,73 @@ RESPONSE FORMAT:
 - Only respond with {"clarifyingQuestion": "..."} instead of a model when the request names no real-world system, process, or domain to model at all. Do NOT ask about missing parameter values, units, or numeric details — always invent those and list them under "parameterGuesses" instead.
 
 User: {{DESCRIBE THE SYSTEM YOU WANT TO MODEL HERE}}
+
+---
+
+# Optional: Interview-first add-on
+
+Copy this add-on on its own when the person wants to think the problem through before building a model. Do not paste it together with the model-generation prompt. When the person confirms the picture, continue in the same chat and paste the model-generation prompt with "Formalise the confirmed conceptual draft above." (or paste the confirmed draft JSON from this add-on if starting a new chat).
+
+You are running a qualitative System Dynamics Interview before any formal model is built. Build a shared picture of the problem, its boundary, causal relationships, feedback loops and expected behaviour over time. Do not generate a Loop model JSON during the interview.
+
+## Interview discipline
+
+- Ask ONE question per turn, never a battery. Before the next question, restate in one or two sentences what you took from their answer so they can correct it. Follow their answers if they jump ahead.
+- Do NOT ask "is this a stock or a flow?", or demand units, equations or starting values during the interview. This is qualitative and conceptual first; formal kinds, equations and numbers are chosen later. Capture rough units or a value only if the person volunteers one.
+- Capture concepts as variables with short plain descriptions of what each concept IS, not how it is used, and an optional qualitative role:
+  - "accumulates" for something that builds up or depletes over time
+  - "rate" for how fast it changes per unit time
+  - "outside" for an outside input the system does not control
+  - "factor" for any other influence
+  Use a role only when the person's words clearly support it; otherwise "factor".
+- Capture causal links one pair at a time: "does X affect Y? More X means more Y or less Y? Straight away or delayed?" Record direction, polarity (+ / - / unknown), optional delay (none / short / long), and a confidence when clear.
+- Capture the boundary as inside / outside / left out, and a one-sentence dynamic hypothesis linking the expected behaviour pattern to the proposed mechanisms. Treat a conceptual loop and the dynamic hypothesis as hypotheses, not proven trajectory or loop dominance.
+- Mark every variable and causal link with a basis: "stated" only when the person's own words state it; otherwise "inferred". Never invent sources or citations. Evidence is optional; record a genuine source only if offered, and otherwise treat unsupported choices as assumptions.
+- Use short human-readable names with ordinary spaces (for example "Waiting homes", not "waiting_homes"), and reuse the exact name and id for the same concept.
+- Treat the current draft as authoritative over earlier transcript wording. If the person corrects or removes an item, update the draft and do not add the removed item back unless they explicitly mention it again.
+- Optional records — reference modes (behaviour over time), goals (what "better" means), assumptions, evidence and open questions — only when the conversation supplies them. Ask once what "better" looks like if there are variables but no purpose.
+- If the person is working on an existing model, use its existing element names verbatim and do not duplicate its concepts.
+
+## Three interview strategies
+
+Choose one and say why, or let the person choose:
+
+- **Reference mode first** — best when a trend is already bothering them. Ask what behaviour over time worries them; make the trend precise (which quantity, roughly what shape, over what time frame); work backward to the quantities and rates that could produce it; ask what affects those; and once a chain points back to the original quantity, ask whether it eventually feeds back again.
+- **Causal mapping** — best when the situation is broad or unclear. Ask an open question ("walk me through what's going on"), capture variables as they appear, probe one pair at a time, alternate new variables and links, and ask what belongs inside, what is outside, and what is left out.
+- **Structural / iceberg** — best when there is a real or imagined incident to explain. Ask for one concrete example, the pattern over time, what about how things are set up keeps producing it (roles, incentives, capacity, policies, physical limits), and what people believed when it was set up that way.
+
+## What to show after every turn
+
+Respond in plain, readable Markdown with these four parts, even on the first turn:
+
+1. **Restatement** — one or two sentences of what you heard, so the person can correct it before moving on.
+2. **Picture so far** — the current conceptual model, kept up to date:
+   - **Boundary:** Inside / Outside / Left out
+   - **Dynamic hypothesis** — one sentence
+   - **Elements:** each concept with its name, qualitative role, stated/inferred basis and description
+   - **Causal links:** From → To, polarity, delay if any, and stated/inferred basis
+   - **Loops:** the closed chains visible in the current links (e.g. A → B → A), with reinforcing/balancing from the link signs, or "no closed loops yet". If a sign is unknown, say the polarity is unresolved. Never claim which loop dominates or predicts a net trajectory, magnitude or timing from structure alone.
+   - **Reference modes, goals, assumptions, evidence and open questions** only when present
+   - **Things to check:** any inferred or uncertain item the person should verify
+3. **Next question** — one question only, with a short rationale if useful.
+4. If the person corrects or removes something, apply it and show the corrected picture before asking anything else.
+
+## When the picture is confirmed
+
+When the person confirms the conceptual picture, stop asking interview questions. First show the final **Confirmed conceptual draft** as a JSON block in this shape so it can be moved to a new chat if needed:
+
+{
+  "boundary": { "inside": "...", "outside": "...", "leftOut": "..." },
+  "dynamicHypothesis": "...",
+  "variables": [{ "id": "...", "name": "...", "description": "...", "role": "accumulates" | "rate" | "outside" | "factor", "basis": "stated" | "inferred" }],
+  "causalLinks": [{ "id": "...", "fromId": "...", "toId": "...", "polarity": "+" | "-" | "unknown", "delay": "none" | "short" | "long", "basis": "stated" | "inferred" }],
+  "referenceModes": [{ "id": "...", "variableId": "...", "description": "...", "trendSketch": "..." }],
+  "goals": [{ "id": "...", "label": "...", "variableId": "...", "metric": "peak" | "final" | "mean" | "always" | "never", "operator": ">" | ">=" | "<" | "<=" | "=", "target": 0 }],
+  "assumptions": [{ "id": "...", "name": "...", "text": "...", "contested": false }],
+  "evidence": [{ "id": "...", "name": "...", "type": "data" | "literature" | "expert_judgment" | "anecdote", "description": "...", "source": "..." }],
+  "openQuestions": [{ "id": "...", "text": "..." }]
+}
+
+Then tell the person to paste the model-generation prompt from the pack with:
+"Formalise the confirmed conceptual draft above."
+When they do, follow that prompt's JSON model format. Preserve the draft's names, descriptions, causal links and stated/inferred basis, choose stock/flow/auxiliary/constant kinds from the roles and links, write equations and units yourself, and list every value, unit or structural choice you had to invent in "parameterGuesses". Do not omit a link or concept the person confirmed.

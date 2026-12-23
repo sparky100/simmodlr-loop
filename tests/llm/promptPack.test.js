@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { buildAIDesignerPrompt, buildPromptPackText } from '../../src/llm/prompts.js';
+import { buildInterviewAddonPrompt } from '../../src/llm/interview/promptPackAddon.js';
 
 const EMPTY_ARRAYS_RULE = 'Always return "referenceModes", "evidence", "assumptions", and "backingLinks" as empty arrays';
 
@@ -428,6 +429,52 @@ describe('Element naming', () => {
       expect(p).toContain('Write "Population" * "Birth rate", not "Population" * 0.03');
       expect(p).toContain('"Trainees" / "Training time" gives "-" from "Training time"');
     }
+  });
+});
+
+describe('Interview-first Prompt Pack add-on', () => {
+  test('sits after the model-generation prompt and is separate from it', () => {
+    const pack = buildPromptPackText();
+    const addon = buildInterviewAddonPrompt();
+    expect(pack).toContain(addon);
+    expect(pack.indexOf('# Optional: Interview-first add-on')).toBeGreaterThan(pack.indexOf('Required schema:'));
+    expect(pack).toContain('Do not paste it together with the model-generation prompt');
+    expect(pack).toContain('Formalise the confirmed conceptual draft above.');
+    expect(buildAIDesignerPrompt('Model a bathtub', {}, [])).not.toContain('Optional: Interview-first add-on');
+    expect(buildAIDesignerPrompt('Model a bathtub', {}, [])).not.toContain('Picture so far');
+  });
+
+  test('teaches the conceptual interview without formal stock/flow demands', () => {
+    const addon = buildInterviewAddonPrompt();
+    expect(addon).toContain('Ask ONE question per turn');
+    expect(addon).toContain('Do NOT ask "is this a stock or a flow?"');
+    expect(addon).toContain('accumulates');
+    expect(addon).toContain('rate');
+    expect(addon).toContain('outside');
+    expect(addon).toContain('factor');
+    expect(addon).toContain('Reference mode first');
+    expect(addon).toContain('Causal mapping');
+    expect(addon).toContain('Structural / iceberg');
+    expect(addon).toContain('inside / outside / left out');
+    expect(addon).toContain('dynamic hypothesis');
+    expect(addon).toContain('"stated"');
+    expect(addon).toContain('"inferred"');
+  });
+
+  test('presents the picture back and hands off to formalisation only after confirmation', () => {
+    const addon = buildInterviewAddonPrompt();
+    expect(addon).toContain('What to show after every turn');
+    expect(addon).toContain('**Restatement**');
+    expect(addon).toContain('**Picture so far**');
+    expect(addon).toContain('**Causal links:**');
+    expect(addon).toContain('**Loops:**');
+    expect(addon).toContain('Things to check');
+    expect(addon).toContain('**Next question**');
+    expect(addon).toContain('Confirmed conceptual draft');
+    expect(addon).toContain('When the person confirms the conceptual picture');
+    expect(addon).toContain('Formalise the confirmed conceptual draft above.');
+    expect(addon).toContain('parameterGuesses');
+    expect(addon).toContain('Do not generate a Loop model JSON during the interview.');
   });
 });
 

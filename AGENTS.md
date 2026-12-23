@@ -58,6 +58,62 @@ UI 307 files / 3,770 passing; production build succeeds. MCP server and Prompt
 Pack unchanged.
 ---
 
+## Prompt Pack: optional Interview-first add-on
+**Date:** December 2026 | **Status:** Complete (stacked on the MCP Interview PR)
+
+### Problem
+The Prompt Pack only carried the formal model-generation prompt (strict
+stock/flow JSON), while the app and MCP had moved to a qualitative,
+conceptual Interview first. An external LLM user could not run the same
+picture-building interview, see the conceptual model presented back, and
+correct it before formalising.
+
+### What shipped
+- **`src/llm/interview/promptPackAddon.js`** (`buildInterviewAddonPrompt`, new):
+  a separate optional prompt for external LLMs.
+  - Qualitative Interview discipline: one question per turn; no stock/flow
+    kinds, units, equations or starting values demanded; variables with short
+    descriptions and optional role (`accumulates` / `rate` / `outside` /
+    `factor`); causal links with polarity/delay and stated/inferred basis;
+    boundary (`inside` / `outside` / `leftOut`); one-sentence dynamic
+    hypothesis; optional reference modes, goals, assumptions, evidence and
+    open questions; current draft authoritative over older transcript wording.
+  - Three strategies: reference mode first, causal mapping, structural/iceberg.
+  - **Present the picture back after every turn**: Restatement, Picture so far
+    (boundary, hypothesis, elements, links, loops, optional records, things to
+    check), Next question. Never claims dominance/net trajectory from structure.
+  - **Confirmation handoff**: on confirmation, shows a Confirmed conceptual
+    draft JSON block, then tells the user to paste the model-generation prompt
+    with “Formalise the confirmed conceptual draft above.” Preserve names,
+    descriptions, links and basis; choose kinds from roles; list guesses in
+    `parameterGuesses`.
+- **`buildPromptPackText`** (`src/llm/prompts.js`): keeps the model-generation
+  prompt unchanged and first (strict JSON-only contract), appends the add-on as
+  a clearly separated optional prompt, and updates the how-to instructions for
+  both direct and interview-first flows. Regenerated `PROMPT_PACK.md` and
+  updated `USER_GUIDE.md`.
+- **MCP 0.8.111** repacked because the Prompt Pack generator ships in the
+  bundle; `formatGuide` still slices the schema from the main prompt. Stacked
+  on PR #543 (MCP conceptual Interview draft tool).
+
+### Decisions
+1. Two prompts, not one blended prompt: the model-generation prompt must stay
+   JSON-model-only for paste/import.
+2. The add-on stays plain-chat: it cannot call Loop's deterministic draft
+   presenter; it presents loops from the links and only emits machine-readable
+   draft JSON at confirmation.
+3. The main prompt and Prompt Pack formal model guidance are unchanged.
+
+### Verification
+`tests/llm/promptPack.test.js` (+3: placement/separation, conceptual discipline,
+picture-back/confirmation handoff; 65 passing). Engine 166 files / 2,898
+passing (3 skipped by design); MCP unit 10 files / 183 passing; MCP e2e 28/28;
+`node mcp/check.mjs` current; production build succeeds; targeted UI
+ModelLibrary/WelcomeModal 21 passing. Prompt Pack freshness test checks the
+committed file against `buildPromptPackText()`.
+
+---
+
 ## MCP: Interview conceptual draft and presenter
 **Date:** December 2026 | **Status:** Complete
 

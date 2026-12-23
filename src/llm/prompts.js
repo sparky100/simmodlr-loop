@@ -8,6 +8,7 @@ import { digestResults, digestSweep, modelEquations, formatNumber, timeLabel } f
 import { renderExplanationContext } from '../engine/modelExplanation.js';
 import { GOAL_METRICS, GOAL_OPERATORS } from '../engine/goalsEvaluation.js';
 import { elementNamingRules } from './elementNaming.js';
+import { buildInterviewAddonPrompt } from './interview/promptPackAddon.js';
 
 const SYSTEM_BASE = `You are an expert System Dynamics modeller. You are helping a practitioner using Loop, a browser-based modelling tool. Be precise, grounded in the data provided, and concise.
 
@@ -659,7 +660,9 @@ const PROMPT_PACK_PLACEHOLDER = '{{DESCRIBE THE SYSTEM YOU WANT TO MODEL HERE}}'
 // "generate a new model" case), wrapped with instructions for pasting it
 // into an external LLM and importing the result back into Loop. Built from
 // buildAIDesignerPrompt so the schema/grammar it documents can never drift
-// from what the app itself actually sends.
+// from what the app itself actually sends. An optional Interview-first add-on
+// is appended as a separate prompt for thinking the picture through before
+// building the model; it is not mixed into the model-generation prompt.
 //
 // Unlike the in-app Describe tab, this pack passes allowBackingData: true —
 // the external LLM may populate evidence/assumptions/backingLinks (subject
@@ -671,6 +674,7 @@ const PROMPT_PACK_PLACEHOLDER = '{{DESCRIBE THE SYSTEM YOU WANT TO MODEL HERE}}'
 // > Validate > create flow instead (see docs/decisions/ADR-017).
 export function buildPromptPackText() {
   const generatedPrompt = buildAIDesignerPrompt(PROMPT_PACK_PLACEHOLDER, {}, [], { allowBackingData: true });
+  const interviewAddon = buildInterviewAddonPrompt();
   return `# Loop AI Prompt Pack
 
 This is Loop's model-generation prompt, exported for use with an external LLM
@@ -686,7 +690,8 @@ for fabricated sources before you trust them.
 
 ## How to use this pack
 
-1. Copy the prompt below.
+**Build directly**
+1. Copy the model-generation prompt below.
 2. Replace "${PROMPT_PACK_PLACEHOLDER}" with a plain-language description of
    the system you want to model.
 3. Paste it into your LLM of choice and send it.
@@ -696,9 +701,25 @@ for fabricated sources before you trust them.
    JSON, click Validate, then create the model. Check any "evidence" entries
    for a real "source" before relying on them.
 
+**Or interview first (optional)**
+1. Copy the **Interview-first add-on** at the end of this file on its own, and
+   paste it into your LLM. Do not paste the model-generation prompt with it.
+2. Answer one question at a time. After each answer the assistant shows the
+   conceptual picture back; correct or remove anything until it is right.
+3. When you confirm the picture, continue in the same chat and paste the
+   model-generation prompt below with the placeholder replaced by:
+   "Formalise the confirmed conceptual draft above." (If starting a new chat,
+   also paste the confirmed conceptual draft JSON the add-on produced.)
+4. Copy the model JSON the assistant returns and import it as in steps 4–5
+   above.
+
 ---
 
 ${generatedPrompt}
+
+---
+
+${interviewAddon}
 `;
 }
 
