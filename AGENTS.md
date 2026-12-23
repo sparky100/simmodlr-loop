@@ -13,6 +13,28 @@ short proposal and wait for approval before changing code.
 
 ---
 
+## Interview improvements (four steps, one branch)
+**Date:** December 2026 | **Status:** In progress (step 1 done)
+
+Proposal: `reviews/interview-conceptual-model-review-2026-12-23.md` and
+`proposals/interview-improvements-2026-12-23.md` in the project files; Simon
+approved all four and said to work straight through.
+
+### 1. Prompts (done)
+- New `purpose` field on the Interview draft (state, merge, snapshot, MCP
+  `loop_interview_draft`); the AI asks "what question or decision is this for?"
+  after the first exchange.
+- One priority order for the next question, one numbers rule (only a goal
+  target may be asked for), a behaviour check (does the structure fit the
+  pattern described?) and an optional "what could you change?" question.
+- "Extracted so far" now lists the derived loops with link signs
+  (`draftLoops().signedChain`), so the AI can probe them.
+- Prompt Pack add-on: same rules, plus "list a loop only when every sign is
+  known; count the minus signs".
+- MCP 0.8.112, Prompt Pack regenerated. Not tried on a real model.
+
+---
+
 ## Interview draft can be corrected directly
 **Date:** December 2026 | **Status:** Complete
 

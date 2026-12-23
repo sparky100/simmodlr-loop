@@ -2,6 +2,7 @@ import { describe, test, expect } from 'vitest';
 import { draftElementList, draftLoops, draftSnapshot, mergeDraftExtras } from '../../src/llm/interview/formalisation.js';
 import { buildFillEquationsPrompt } from '../../src/ui/interview-designer/interviewHelpers.js';
 import { describeExtractedState } from '../../src/llm/interview/sharedInstructions.js';
+import { mergeExtractedStateDelta } from '../../src/llm/interview/strategyInterface.js';
 
 describe('draftElementList', () => {
   test('presents qualitative roles and maps legacy stock/flow drafts without schema headings', () => {
@@ -185,5 +186,32 @@ describe('mergeDraftExtras', () => {
     const candidate = { stocks: [{ id: 'S_POP', name: 'Population', initialEquation: '10' }] };
     const merged = mergeDraftExtras(candidate, draft, source);
     expect(merged.stocks[0].basis).toBeUndefined();
+  });
+});
+
+describe('interview prompt: purpose and loops', () => {
+  test('the extracted-state summary shows the purpose and the loops with signs', () => {
+    const state = {
+      purpose: 'Decide how many staff to hire',
+      variables: [
+        { id: 'a', name: 'Backlog', role: 'accumulates' },
+        { id: 'b', name: 'Staff', role: 'factor' },
+      ],
+      causalLinks: [
+        { id: 'l1', fromId: 'a', toId: 'b', polarity: '+' },
+        { id: 'l2', fromId: 'b', toId: 'a', polarity: '-' },
+      ],
+    };
+    const summary = describeExtractedState(state);
+    expect(summary).toContain('Purpose: Decide how many staff to hire');
+    expect(summary).toContain('B1 balancing: Backlog -(+)-> Staff -(-)-> Backlog');
+    expect(describeExtractedState({})).toContain('Purpose: not stated yet');
+  });
+
+  test('purpose merges like the hypothesis and counts as progress once', () => {
+    const first = mergeExtractedStateDelta(null, { purpose: ' Cut waiting ' });
+    expect(first.state.purpose).toBe('Cut waiting');
+    expect(first.deltaSize).toBe(1);
+    expect(mergeExtractedStateDelta(first.state, { purpose: 'Cut waiting' }).deltaSize).toBe(0);
   });
 });
