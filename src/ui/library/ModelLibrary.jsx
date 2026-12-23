@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { getModels, getPublicModels, getSharedModels, getCollaboratedModelIds, createModel, deleteModel, duplicateModel, updateModelField, createScenario } from '../../db/models.js';
+import { getModels, getPublicModels, getSharedModels, getCollaboratedModelIds, createModel, deleteModel, duplicateModel, updateModelField, createScenario, getUnformalisedInterviewSessions } from '../../db/models.js';
+import { interviewDraftSummary } from '../../llm/interview/draftStatus.js';
 import { splitImportedScenarios } from '../../db/scenarioTransfer.js';
 import { referenceModels } from '../../data/referenceModels.js';
 import { validateModel } from '../../engine/validator.js';
@@ -47,7 +48,7 @@ export function allTags(models) {
   return [...new Set(models.flatMap(m => m.tags || []))].sort();
 }
 
-function ModelCard({ model, summary = null, onOpen, onDelete, onDuplicate, onSaveTags, onToggleLock, readOnly = false, sharedByMe = false }) {
+function ModelCard({ model, summary = null, interviewUnfinished = false, onOpen, onDelete, onDuplicate, onSaveTags, onToggleLock, readOnly = false, sharedByMe = false }) {
   const { C: d } = useTheme();
   const [editingTags, setEditingTags] = useState(false);
   const [tagsText, setTagsText] = useState((model.tags || []).join(', '));
@@ -144,6 +145,7 @@ function ModelCard({ model, summary = null, onOpen, onDelete, onDuplicate, onSav
     // Health badge + counts
     React.createElement('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
       React.createElement('span', { style: { fontSize: 10, fontWeight: 600, color: healthColor, background: healthColor + '18', border: `1px solid ${healthColor}33`, borderRadius: 3, padding: '1px 7px' } }, healthLabel),
+      interviewUnfinished && React.createElement('span', { 'data-testid': 'interview-unfinished', title: 'This model has an Interview draft that has not been built into the model yet', style: { fontSize: 10, fontWeight: 600, color: d.accent, background: d.accent + '18', border: `1px solid ${d.accent}33`, borderRadius: 3, padding: '1px 7px' } }, 'Interview unfinished'),
       summary && React.createElement('span', { style: { fontSize: 10, color: d.textMuted, background: d.border + '66', borderRadius: 3, padding: '1px 5px' } }, `${stockCount} ${(stockCount !== 1 ? NODE_LABELS.stock.plural : NODE_LABELS.stock.singular).toLowerCase()}`),
       summary && React.createElement('span', { style: { fontSize: 10, color: d.textMuted, background: d.border + '66', borderRadius: 3, padding: '1px 5px' } }, `${flowCount} flow${flowCount !== 1 ? 's' : ''}`),
       React.createElement('span', { style: { fontSize: 10, color: d.textMuted, marginLeft: 'auto' } }, relativeTime(model.updated_at)),
@@ -249,6 +251,8 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
   const xmileInputRef = useRef(null);
   const nameInputRef = useRef(null);
 
+  const [interviewModelIds, setInterviewModelIds] = useState(() => new Set());
+
   async function load() {
     setLoading(true);
     // All four views load together; each query is individually guarded so a
@@ -257,12 +261,16 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
     // `safe` awaits the raw query result (works whether the client returns a
     // real Promise or a test-chain) and coerces failures to empty data.
     const safe = async p => { try { return await p; } catch { return { data: [] }; } };
-    const [mine, pub, shared, collab] = await Promise.all([
+    const [mine, pub, shared, collab, interviews] = await Promise.all([
       safe(getModels(userId)),
       safe(getPublicModels(userId)),
       safe(getSharedModels(userId)),
       safe(getCollaboratedModelIds()),
+      safe((async () => getUnformalisedInterviewSessions())()),
     ]);
+    setInterviewModelIds(new Set((interviews?.data || [])
+      .filter(sess => interviewDraftSummary(sess.extracted_state).hasDraft)
+      .map(sess => sess.model_id)));
     setModels(mine?.data || []);
     setPublicModels(pub?.data || []);
     setSharedModels(shared?.data || []);
@@ -654,6 +662,7 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
     return React.createElement('div', { style: { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile ? '280px' : '340px'}, 1fr))`, gap: 14 } },
       ...filtered.map(m => React.createElement(ModelCard, {
         key: m.id, model: m, summary: summaries.get(m.id) || null, onOpen: onOpenModel,
+        interviewUnfinished: !readOnly && interviewModelIds.has(m.id),
         ...(readOnly
           ? { readOnly: true, onDuplicate: handleCopyAndOpen }
           : { onDelete: handleDelete, onDuplicate: handleDuplicate, onSaveTags: handleSaveTags, onToggleLock: handleToggleLock, sharedByMe: sharedByMe.has(m.id) }),

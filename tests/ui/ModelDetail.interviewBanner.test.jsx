@@ -85,6 +85,21 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(screen.queryByTestId('draw-map')).toBeNull();
   });
 
+  test('an empty model with an unfinished draft opens on the Interview, not Overview', async () => {
+    latestSession = draftSession();
+    renderDetail({ initialModelView: undefined });
+    expect(await screen.findByTestId('interview-panel')).toBeTruthy();
+  });
+
+  test('an existing model opens on Overview with the banner showing', async () => {
+    modelJson = { ...emptyModel(), stocks: [{ id: 's1', name: 'Population', initialEquation: '10' }] };
+    latestSession = draftSession();
+    renderDetail({ initialModelView: undefined });
+    const banner = await screen.findByTestId('interview-draft-banner');
+    expect(banner.textContent).toContain('Unfinished Interview draft.');
+    expect(screen.queryByTestId('interview-panel')).toBeNull();
+  });
+
   test('an existing model says the unfinished draft hasn’t been added yet', async () => {
     modelJson = { ...emptyModel(), stocks: [{ id: 's1', name: 'Population', initialEquation: '10' }] };
     latestSession = draftSession();

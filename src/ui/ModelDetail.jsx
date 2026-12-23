@@ -385,7 +385,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // draft. RLS means this returns nothing for view-only visitors anyway; the
   // viewOnly guard avoids even asking.
   useEffect(() => {
-    if (!modelLoaded || activeView !== 'model' || authoringMode !== 'visual' || viewOnly) {
+    if (!modelLoaded || viewOnly) {
       setPendingInterview(null);
       return undefined;
     }
@@ -413,6 +413,21 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     checkInterviewDraft();
     return () => { cancelled = true; };
   }, [modelId, modelLoaded, activeView, authoringMode, viewOnly]);
+
+  // An empty model with an unfinished Interview opens on that Interview, not
+  // on an empty Overview. Only when nothing asked for a specific tab, and only
+  // once per model, so leaving the Interview is never undone.
+  const autoOpenedInterviewRef = useRef(null);
+  useEffect(() => {
+    if (!pendingInterview || viewOnly || initialModelView || initialAuthoringMode) return;
+    if (autoOpenedInterviewRef.current === modelId) return;
+    autoOpenedInterviewRef.current = modelId;
+    const hasElements = ['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions']
+      .some(key => (model?.[key] || []).length > 0);
+    if (hasElements) return;
+    setActiveView('model');
+    setAuthoringMode('interview');
+  }, [pendingInterview, modelId, viewOnly, initialModelView, initialAuthoringMode, model]);
 
   // Keyboard undo/redo
   useEffect(() => {
@@ -960,7 +975,8 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   const modelHasElements = ['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions']
     .some(key => (model?.[key] || []).length > 0);
   const pendingInterviewKey = interviewBannerKey(pendingInterview);
-  const showInterviewDraftBanner = !viewOnly && activeView === 'model' && authoringMode === 'visual'
+  const showInterviewDraftBanner = !viewOnly
+    && (activeView === 'overview' || (activeView === 'model' && authoringMode !== 'interview'))
     && !!pendingInterview && dismissedInterviewKey !== pendingInterviewKey;
 
   // 100dvh (not 100vh) — on mobile, the browser's address-bar chrome makes
@@ -1191,6 +1207,24 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     // ADR-045: one comment store for everything in the content area.
     React.createElement(CommentsProvider, { modelId, userId, role: isOwner ? 'owner' : viewOnly ? 'viewer' : 'editor', rowVersion, model },
     React.createElement('div', { style: { flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 0 } },
+      showInterviewDraftBanner && React.createElement('div', {
+          role: 'status', 'data-testid': 'interview-draft-banner',
+          style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.sm, padding: `${t.space.xs} ${t.space.lg}`, background: d.accent + '14', borderBottom: `1px solid ${d.border}`, flexShrink: 0, fontSize: t.fontSize.sm, color: d.text },
+        },
+          React.createElement('span', { style: { flex: '1 1 280px' } },
+            React.createElement('b', null, modelHasElements ? 'Unfinished Interview draft. ' : 'No model yet. '),
+            modelHasElements
+              ? 'It hasn’t been added to this model yet.'
+              : 'Your Interview draft is saved, but it hasn’t been formalised into this model yet.'),
+          React.createElement('button', {
+            type: 'button', onClick: () => setAuthoringMode('interview'),
+            style: { padding: '6px 14px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold, fontSize: t.fontSize.sm },
+          }, 'Continue Interview'),
+          React.createElement('button', {
+            type: 'button', onClick: handleDismissInterviewDraft,
+            style: { padding: '6px 10px', background: 'transparent', color: d.textMuted, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm },
+          }, 'Dismiss'),
+        ),
       activeView === 'overview' && React.createElement(OverviewTab, {
         model, onChange: handleModelChange,
         validation: validationResult, result: simulationResult, resultContext, stepRun, onStepRun: setStepRun,
@@ -1211,24 +1245,6 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
         onSubscriptElementRenamed: handleSubscriptElementRenamed,
       }),
       activeView === 'model' && authoringMode === 'visual' && React.createElement('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
-        showInterviewDraftBanner && React.createElement('div', {
-          role: 'status', 'data-testid': 'interview-draft-banner',
-          style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.sm, padding: `${t.space.xs} ${t.space.lg}`, background: d.accent + '14', borderBottom: `1px solid ${d.border}`, flexShrink: 0, fontSize: t.fontSize.sm, color: d.text },
-        },
-          React.createElement('span', { style: { flex: '1 1 280px' } },
-            React.createElement('b', null, modelHasElements ? 'Unfinished Interview draft. ' : 'No model yet. '),
-            modelHasElements
-              ? 'It hasn’t been added to this model yet.'
-              : 'Your Interview draft is saved, but it hasn’t been formalised into this model yet.'),
-          React.createElement('button', {
-            type: 'button', onClick: () => setAuthoringMode('interview'),
-            style: { padding: '6px 14px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold, fontSize: t.fontSize.sm },
-          }, 'Continue Interview'),
-          React.createElement('button', {
-            type: 'button', onClick: handleDismissInterviewDraft,
-            style: { padding: '6px 10px', background: 'transparent', color: d.textMuted, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm },
-          }, 'Dismiss'),
-        ),
         React.createElement('div', { style: { flex: 1, minHeight: 0 } },
         React.createElement(VisualDesigner, {
           model, onChange: handleModelChange, openOnStocksAndFlows: true,
