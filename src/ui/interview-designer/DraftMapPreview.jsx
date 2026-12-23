@@ -3,10 +3,25 @@ import { useTheme } from '../shared/ThemeContext.jsx';
 import { draftElementList } from '../../llm/interview/formalisation.js';
 import { layoutDraftMap, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
 
-const shortName = (name, max = 22) => {
-  const s = String(name || '');
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
-};
+
+// Two lines at most, broken at a space, so long interview names stay readable.
+export function wrapName(name, perLine = 20) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines = [''];
+  for (const word of words) {
+    const cur = lines[lines.length - 1];
+    if (!cur) lines[lines.length - 1] = word;
+    else if ((cur + ' ' + word).length <= perLine || lines.length >= 2) lines[lines.length - 1] = `${cur} ${word}`;
+    else lines.push(word);
+  }
+  return lines.slice(0, 2).map(l => (l.length > perLine + 2 ? `${l.slice(0, perLine + 1)}…` : l));
+}
+
+// Shape says the role, so no jargon on the box: a level that builds up is a
+// squared box with a heavier edge, a rate is a pill, an outside input is
+// dashed, anything else is a plain rounded box. Amber marks a guess.
+const ROLE_SHAPE = { accumulates: { rx: 3, width: 2.2 }, rate: { rx: 24, width: 1 }, outside: { rx: 8, width: 1 }, factor: { rx: 8, width: 1 } };
 
 const clip = (text, max) => {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
@@ -131,8 +146,8 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
               strokeDasharray={e.inferred ? '5 4' : undefined}
               markerEnd={`url(#${e.markerId})`}
             />
-            <circle cx={e.lx} cy={e.ly} r={8} fill={d.surface} stroke={d.border} />
-            <text x={e.lx} y={e.ly + 3.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={e.color}>{e.polarity}</text>
+            <circle cx={e.lx} cy={e.ly} r={e.polarity === '?' ? 10 : 8} fill={e.polarity === '?' ? d.warning : d.surface} stroke={e.polarity === '?' ? d.warning : d.border} />
+            <text x={e.lx} y={e.ly + 3.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={e.polarity === '?' ? d.surface : e.color}>{e.polarity}</text>
           </g>
         ))}
 
@@ -141,19 +156,30 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           if (!p) return null;
           return (
             <g key={el.id} data-testid={`draft-node-${el.id}`} data-role={el.role}>
-              <rect x={p.x - hw} y={p.y - hh} width={NODE_WIDTH} height={NODE_HEIGHT} rx={8} fill={d.surfaceAlt} stroke={el.role === 'outside' ? d.warning : d.border} strokeWidth={1} strokeDasharray={el.role === 'outside' ? '4 3' : undefined} />
-              <text x={p.x} y={p.y - 1} textAnchor="middle" fontSize={11} fontWeight={600} fill={d.text} fontFamily="inherit">{shortName(el.name)}</text>
-              <text x={p.x} y={p.y + 12} textAnchor="middle" fontSize={8.5} fill={d.textMuted}>{el.roleLabel}{el.basis ? ` · ${el.basis}` : ''}</text>
+              {(() => {
+                const shape = ROLE_SHAPE[el.role] || ROLE_SHAPE.factor;
+                const lines = wrapName(el.name);
+                const guessed = el.basis === 'inferred';
+                return (
+                  <>
+                    <title>{`${el.name} · ${el.roleLabel}${el.basis ? ` · ${el.basis}` : ''}${el.description ? ` — ${el.description}` : ''}`}</title>
+                    <rect x={p.x - hw} y={p.y - hh} width={NODE_WIDTH} height={NODE_HEIGHT} rx={shape.rx} fill={d.surfaceAlt}
+                      stroke={guessed ? d.warning : el.role === 'outside' ? d.textMuted : d.border} strokeWidth={shape.width}
+                      strokeDasharray={el.role === 'outside' ? '4 3' : guessed ? '5 3' : undefined} />
+                    {lines.map((line, i) => (
+                      <text key={i} x={p.x} y={p.y + 4 + (i - (lines.length - 1) / 2) * 14} textAnchor="middle" fontSize={12} fontWeight={600} fill={d.text} fontFamily="inherit">{line}</text>
+                    ))}
+                  </>
+                );
+              })()}
             </g>
           );
         })}
       </svg>
-      {(leftOutText || drawn.some(e => e.inferred)) && (
-        <div style={{ padding: '6px 10px', borderTop: `1px solid ${d.border}`, fontSize: 11, color: d.textMuted, display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
-          {leftOutText && <span>{`Left out (not modelled): ${clip(leftOutText, 180)}`}</span>}
-          {drawn.some(e => e.inferred) && <span>Dashed arrows are inferred links.</span>}
-        </div>
-      )}
+      <div style={{ padding: '6px 10px', borderTop: `1px solid ${d.border}`, fontSize: 11, color: d.textMuted, display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
+        {leftOutText && <span>{`Left out (not modelled): ${clip(leftOutText, 180)}`}</span>}
+        <span data-testid="draft-map-key">Heavy square edge: builds up over time · Pill: rate · Dashed grey: outside input · Amber dashed: guessed, please check · Amber ?: sign not settled</span>
+      </div>
     </div>
   );
 }

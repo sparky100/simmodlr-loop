@@ -70,7 +70,7 @@ describe('InterviewDesigner', () => {
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'food feeds people' } });
     fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
 
-    expect(await screen.findByText(/food supply → Population/)).toBeTruthy();
+    expect((await screen.findAllByText(/food supply → Population/)).length).toBeGreaterThan(0);
     expect(screen.getByText("What we've captured (2)")).toBeTruthy();
     expect(screen.getByText('Food supply limits population growth.')).toBeTruthy();
     expect(screen.getByText('The people living in the region.')).toBeTruthy();
@@ -79,12 +79,12 @@ describe('InterviewDesigner', () => {
     expect(screen.queryByText(/Units:/)).toBeNull();
     expect(screen.queryByText('Descriptions:')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Review structure & formalise/ }));
-    expect(screen.getByRole('dialog', { name: 'Review structure' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Check the picture/ }));
+    expect(screen.getByRole('dialog', { name: 'Check the picture' })).toBeTruthy();
     expect(screen.getByTestId('draft-map-preview')).toBeTruthy();
     expect(screen.getByText(/Inferred, for you to verify: 1 element and 1 link\./)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Formalise model in Describe/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Build the model from this/ }));
     expect(onHandoffToDescribe).toHaveBeenCalledTimes(1);
     const handoff = onHandoffToDescribe.mock.calls[0][0];
     expect(handoff.prompt).toContain('Person: food feeds people');
@@ -124,12 +124,18 @@ describe('InterviewDesigner', () => {
     expect(await screen.findByText('Loops (1)')).toBeTruthy();
     expect(screen.getByText(/Waiting homes → Installer pressure → Installation rate → Waiting homes/)).toBeTruthy();
     expect(screen.getByText(/balancing · 1 inferred link/)).toBeTruthy();
+    expect(screen.getByTestId('loop-sentence-B1').textContent).toContain('More Waiting homes leads to more Installer pressure');
+    expect(screen.getByTestId('loop-sentence-B1').textContent).toContain('So this loop balances');
+    expect(screen.getByTestId('needs-check').textContent).toContain('Needs your check (1)');
+    expect(screen.getByTestId('draft-gaps').textContent).toContain('No purpose yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm link Installer pressure to Installation rate' }));
+    expect(screen.queryByTestId('needs-check')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Review structure & formalise/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Check the picture/ }));
     expect(screen.getByTestId('draft-map-preview')).toBeTruthy();
-    expect(screen.getByText('Dashed arrows are inferred links.')).toBeTruthy();
+    expect(screen.getByTestId('draft-map-key').textContent).toContain('Amber dashed: guessed');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.queryByRole('dialog', { name: 'Review structure' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Check the picture' })).toBeNull();
   });
 
   test('the draft keeps one concept as the person refines it and shows its description without coverage warnings', async () => {
@@ -198,8 +204,8 @@ describe('InterviewDesigner', () => {
       await waitFor(() => expect(screen.getByLabelText('Your answer').disabled).toBe(false));
     }
     expect((await screen.findByTestId('looks-complete')).textContent).toMatch(/Looks complete/);
-    fireEvent.click(screen.getByRole('button', { name: 'Review structure' }));
-    expect(screen.getByRole('dialog', { name: 'Review structure' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Check the picture' }));
+    expect(screen.getByRole('dialog', { name: 'Check the picture' })).toBeTruthy();
   });
 
   test('offers Describe to someone who already knows what they want', async () => {
@@ -230,7 +236,7 @@ describe('InterviewDesigner', () => {
     await screen.findByTestId('interview-turn');
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'race date sets the training plan' } });
     fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('button', { name: /Review structure & formalise/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Check the picture/ }));
 
     expect(screen.getByTestId('draft-boundary')).toBeTruthy();
     expect(screen.getByText('Inside the model')).toBeTruthy();
@@ -269,7 +275,7 @@ describe('InterviewDesigner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show 8 more' }));
     expect(screen.getByText('Description 8')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Review structure & formalise/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Check the picture/ }));
     expect(screen.getByText('Viewing: Last added')).toBeTruthy();
     expect(screen.getByTestId('draft-node-v_new')).toBeTruthy();
     expect(screen.queryByTestId('draft-node-v1')).toBeNull();
@@ -382,7 +388,7 @@ describe('InterviewDesigner', () => {
       variables: [{ id: 'a', name: 'Queue', role: 'accumulates', description: 'Waiting work.' }],
       boundary: { outside: 'Demand' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Review structure & formalise/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Check the picture/ }));
     expect(screen.getByTestId('review-structure')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit Queue' })).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Queue' }));
@@ -457,7 +463,7 @@ describe('InterviewDesigner - mobile layout', () => {
     expect(screen.getByRole('dialog', { name: 'Interview draft' })).toBeTruthy();
     expect(screen.getByText("What we've captured (1)")).toBeTruthy();
     expect(screen.getByText('The people living in the region.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Review structure & formalise/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Check the picture/ })).toBeTruthy();
     expect(screen.getByLabelText('Your answer')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close draft' }));

@@ -117,6 +117,8 @@ export function draftLoops(state, { limit = 12 } = {}) {
       linkIds: edges.map(e => e.link?.id).filter(Boolean),
       inferredCount: inferred,
       unknownSign: unknown,
+      nodeNames: names,
+      signs: edges.map(e => (e.link?.polarity === '+' || e.link?.polarity === '-' ? e.link.polarity : '?')),
     });
   };
   for (let si = 0; si < elements.length && loops.length < limit; si++) {

@@ -3,7 +3,8 @@ import { callLLM } from '../../llm/apiClient.js';
 import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/controller.js';
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
 import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
-import { editDraftElement, removeDraftElement, editDraftLink, removeDraftLink } from '../../llm/interview/draftEdits.js';
+import { editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
+import { loopSentence, draftNeedsCheck, draftGaps } from '../../llm/interview/draftReading.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
 import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt } from './interviewHelpers.js';
@@ -329,6 +330,9 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const strategy = getStrategy(activeStrategy);
   const elements = useMemo(() => draftElementList(extractedState), [extractedState]);
   const loops = useMemo(() => draftLoops(extractedState), [extractedState]);
+  const needsCheck = useMemo(() => draftNeedsCheck(extractedState), [extractedState]);
+  const gaps = useMemo(() => draftGaps(extractedState), [extractedState]);
+  const purposeText = typeof extractedState.purpose === 'string' ? extractedState.purpose.trim() : '';
   const causalLinks = extractedState.causalLinks || [];
   const referenceModes = extractedState.referenceModes || [];
   const assumptions = extractedState.assumptions || [];
@@ -403,6 +407,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         <button type="button" onClick={() => setReviewFocus({ mode: 'loop', elementId: null, loopId: loop.id })}
           style={{ ...linkBtn, fontSize: t.fontSize.xs, marginLeft: 8 }}>Focus</button>
       )}
+      <div data-testid={`loop-sentence-${loop.id}`} style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2, lineHeight: 1.5 }}>{loopSentence(loop)}</div>
     </span>
   );
 
@@ -513,11 +518,66 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     );
   };
 
+  const needsCheckSection = ({ canAct = true } = {}) => needsCheck.count > 0 && (
+    <div data-testid="needs-check" style={{ marginBottom: t.space.md, padding: 8, border: `1px solid ${d.warning}`, borderRadius: t.radius.sm, fontSize: t.fontSize.sm, color: d.text }}>
+      <strong>{`Needs your check (${needsCheck.count})`}</strong>
+      <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, margin: '2px 0 4px', lineHeight: 1.4 }}>
+        The AI worked these out rather than hearing them from you, or a link has no settled sign. Confirm what is right; fix or remove the rest.
+      </div>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {needsCheck.elements.map(el => (
+          <li key={el.id} style={{ marginBottom: 4 }}>
+            <strong>{el.name}</strong><span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}> · guessed element</span>
+            {canAct && (
+              <span style={{ marginLeft: 8, display: 'inline-flex', gap: 6 }}>
+                <button type="button" aria-label={`Confirm ${el.name}`} onClick={() => commitDraftEdit(confirmDraftElement(extractedState, el.id))} style={rowActionBtn}>Confirm</button>
+                <button type="button" aria-label={`Remove ${el.name} from check list`} onClick={() => requestRemoveElement(el)} style={rowRemoveBtn}>Remove</button>
+              </span>
+            )}
+          </li>
+        ))}
+        {needsCheck.links.map(link => (
+          <li key={link.id} style={{ marginBottom: 4 }}>
+            <strong>{`${nameOf(link.fromId)} → ${nameOf(link.toId)}`}</strong>
+            <span style={{ color: link.unknownSign ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{link.unknownSign ? ' · sign not settled' : ' · guessed link'}</span>
+            {canAct && (
+              <span style={{ marginLeft: 8, display: 'inline-flex', gap: 6 }}>
+                {link.unknownSign
+                  ? <button type="button" aria-label={`Set sign for ${nameOf(link.fromId)} to ${nameOf(link.toId)}`} onClick={() => startEditingLink(link)} style={rowActionBtn}>Set sign</button>
+                  : <button type="button" aria-label={`Confirm link ${nameOf(link.fromId)} to ${nameOf(link.toId)}`} onClick={() => commitDraftEdit(confirmDraftLink(extractedState, link.id))} style={rowActionBtn}>Confirm</button>}
+                <button type="button" aria-label={`Remove link ${nameOf(link.fromId)} to ${nameOf(link.toId)} from check list`} onClick={() => requestRemoveLink(link)} style={rowRemoveBtn}>Remove</button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  const gapsSection = () => gaps.length > 0 && (
+    <div data-testid="draft-gaps" style={{ marginBottom: t.space.md, fontSize: t.fontSize.xs, color: d.textMuted, lineHeight: 1.5 }}>
+      <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>Not in the picture yet</strong>
+      <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>
+        {gaps.map(g => <li key={g}>{g}</li>)}
+      </ul>
+    </div>
+  );
+
+  const purposeSection = () => purposeText && (
+    <div style={{ marginBottom: t.space.md, fontSize: t.fontSize.sm, color: d.text }}>
+      <strong>Purpose</strong>
+      <div style={{ color: d.textMuted, fontSize: t.fontSize.sm, marginTop: 2, lineHeight: 1.5 }}>{purposeText}</div>
+    </div>
+  );
+
   const renderReferenceMode = r => `${r.description || r.trendSketch || r.id}${r.variableId ? ` (${nameOf(r.variableId)})` : ''}`;
   const renderAssumption = a => a.name || assumptionNameFromText(a.text, 'Assumption');
 
   const draftPanel = (
     <>
+      {purposeSection()}
+      {needsCheckSection({ canAct: !reviewOpen })}
+      {gapsSection()}
       {hasBoundary && (
         <div style={{ marginBottom: t.space.md, fontSize: t.fontSize.sm, color: d.text }}>
           <strong>Boundary</strong>
@@ -549,10 +609,10 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       <div style={{ marginTop: t.space.lg, display: 'flex', flexDirection: 'column', gap: t.space.xs, alignItems: 'flex-start' }}>
         <button type="button" onClick={openReview} disabled={turnLoading || draftItemCount === 0}
           style={{ padding: '8px 16px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: draftItemCount === 0 ? 'default' : 'pointer', fontWeight: t.fontWeight.semibold, opacity: draftItemCount === 0 ? 0.6 : 1 }}>
-          Review structure &amp; formalise →
+          Check the picture →
         </button>
         <div style={{ fontSize: t.fontSize.xs, maxWidth: '380px', lineHeight: 1.4, color: d.textMuted }}>
-          Review the causal map, then formalise the structure into a model in Describe. Nothing changes in the model until you accept Describe&apos;s proposal.
+          Check the picture, then build a model from it in Describe. Nothing changes in the model until you accept Describe&apos;s proposal.
         </div>
       </div>
     </>
@@ -584,7 +644,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
 
   const reviewOverlay = reviewOpen && (
     <div
-      role="dialog" aria-modal="true" aria-label="Review structure" data-testid="review-structure"
+      role="dialog" aria-modal="true" aria-label="Check the picture" data-testid="review-structure"
       onClick={e => { if (e.target === e.currentTarget) setReviewOpen(false); }}
       style={{
         position: 'fixed', inset: 0, zIndex: (t.zIndex?.modal ?? 60) + 20,
@@ -597,7 +657,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: isMobile ? 14 : 20, boxSizing: 'border-box',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: t.space.sm, marginBottom: t.space.md, flexShrink: 0 }}>
-          <strong style={{ fontSize: t.fontSize.base, color: d.text }}>Review the structure</strong>
+          <strong style={{ fontSize: t.fontSize.base, color: d.text }}>Check the picture</strong>
           <button type="button" onClick={() => setReviewOpen(false)} style={{ ...smallBtn, marginLeft: 'auto' }}>Back to interview</button>
         </div>
         <div style={{
@@ -623,6 +683,9 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             </div>
           </div>
           <div style={{ minWidth: 0, overflowY: isMobile ? 'visible' : 'auto', paddingRight: isMobile ? 0 : 4, paddingTop: isMobile ? t.space.md : 0 }}>
+            {purposeSection()}
+            {needsCheckSection()}
+            {gapsSection()}
             {hasBoundary && (
               <div style={{ marginBottom: t.space.sm, fontSize: t.fontSize.sm, color: d.text }}>
                 <strong>Boundary</strong>
@@ -663,6 +726,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             <BoundedList title="Causal links" items={causalLinks} limit={8} renderItem={link => renderLinkItem(link)} />
             {loopsSection({ interactive: true, limit: 8 })}
             <BoundedList title="Reference modes" items={referenceModes} limit={6} renderItem={renderReferenceMode} />
+            <BoundedList title="Goals" items={goals} limit={6} renderItem={g => g.label} />
             <BoundedList title="Assumptions" items={assumptions} limit={6} renderItem={renderAssumption} />
             <BoundedList title="Open questions" items={openQuestions} limit={6} renderItem={q => q.text} />
           </div>
@@ -671,7 +735,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           <button type="button" onClick={() => setReviewOpen(false)} style={smallBtn}>Back</button>
           <button type="button" onClick={formaliseFromReview} disabled={!onHandoffToDescribe || draftItemCount === 0}
             style={{ padding: '8px 16px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: !onHandoffToDescribe ? 'default' : 'pointer', fontWeight: t.fontWeight.semibold, opacity: !onHandoffToDescribe ? 0.6 : 1 }}>
-            Formalise model in Describe →
+            Build the model from this →
           </button>
         </div>
       </div>
@@ -788,7 +852,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             <div data-testid="looks-complete" style={{ marginTop: t.space.sm, padding: t.space.sm, borderRadius: t.radius.md, border: `1px solid ${d.success}`, background: d.success + '12', fontSize: t.fontSize.sm, color: d.text }}>
               Looks complete - the last few answers didn&apos;t add anything new. Review the structure and formalise it into a model?
               <div style={{ display: 'flex', gap: t.space.sm, marginTop: t.space.xs }}>
-                <button type="button" onClick={openReview} style={{ ...smallBtn, borderColor: d.success, color: d.success }}>Review structure</button>
+                <button type="button" onClick={openReview} style={{ ...smallBtn, borderColor: d.success, color: d.success }}>Check the picture</button>
                 <button type="button" onClick={() => setCompleteDismissed(true)} style={smallBtn}>Keep going</button>
               </div>
             </div>

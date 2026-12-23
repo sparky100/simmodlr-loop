@@ -14,7 +14,7 @@ short proposal and wait for approval before changing code.
 ---
 
 ## Interview improvements (four steps, one branch)
-**Date:** December 2026 | **Status:** In progress (step 1 done)
+**Date:** December 2026 | **Status:** In progress (steps 1 and 2 done)
 
 Proposal: `reviews/interview-conceptual-model-review-2026-12-23.md` and
 `proposals/interview-improvements-2026-12-23.md` in the project files; Simon
@@ -32,6 +32,21 @@ approved all four and said to work straight through.
 - Prompt Pack add-on: same rules, plus "list a loop only when every sign is
   known; count the minus signs".
 - MCP 0.8.112, Prompt Pack regenerated. Not tried on a real model.
+
+### 2. Plain-English display (done)
+- `src/llm/interview/draftReading.js` (pure): `loopSentence`, `draftNeedsCheck`,
+  `draftGaps`; `confirmDraftElement/Link` in `draftEdits.js` mark an item stated.
+- Draft pane and the review overlay show Purpose, **Needs your check** (guessed
+  elements and links with Confirm/Remove; unsettled signs with Set sign) and
+  **Not in the picture yet** (purpose, boundary, loops, behaviour, signs,
+  hypothesis). Each loop has a one-sentence reading under its chain.
+- Map: role by shape (squared heavy edge = builds up, pill = rate, dashed =
+  outside, amber dashed = guessed), names wrap to two lines at 12px, unsettled
+  signs are amber, a one-line key replaces the 8.5px role text; goals added to
+  the overlay.
+- Buttons renamed: "Check the picture →" and "Build the model from this →".
+- UI only: no MCP change. Tests: `draftReading.test.js`, `wrapName.test.js`,
+  `InterviewDesigner.test.jsx` (+assertions).
 
 ---
 
