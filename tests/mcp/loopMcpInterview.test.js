@@ -40,7 +40,7 @@ describe('loop_interview_draft', () => {
     expect(text).toContain('River pollution → Clean-up effort [l1] — polarity + · stated · short delay');
     expect(text).toContain('Clean-up effort → River pollution [l2] — polarity - · inferred');
     expect(text).toContain('Loops (1)');
-    expect(text).toContain('B1 (balancing): River pollution → Clean-up effort → River pollution');
+    expect(text).toContain('B1 (balancing): River pollution -(+)-> Clean-up effort -(-)-> River pollution');
     expect(text).toContain('Reference modes (1)');
     expect(text).toContain('Pollution rises then falls (River pollution)');
     expect(text).toContain('Goals (1)');
@@ -122,5 +122,23 @@ describe('loop_interview_draft', () => {
     const text = presentInterviewDraft({ draft: JSON.stringify({ assumptions: many }) });
     expect(text).toContain('Assumption 0: Text');
     expect(text).toContain('… 2 more');
+  });
+
+  test('shows signed loops with a plain sentence, what needs checking, and gaps', () => {
+    const text = presentInterviewDraft({ draft: draft() });
+    expect(text).toMatch(/-\(\+\)->/);
+    expect(text).toContain('So this loop balances');
+    expect(text).toContain('Needs your check');
+    expect(text).toContain('Gaps');
+    expect(text).toContain('No purpose yet');
+    expect(text).toContain('Ready to confirm: not yet');
+    const json = JSON.parse(presentInterviewDraft({ draft: draft(), format: 'json' }));
+    expect(json.reading.loopSentences).toHaveLength(1);
+    expect(json.reading.readiness.coreMet).toBe(false);
+  });
+
+  test('says the core items are there once purpose, loop and behaviour exist', () => {
+    const text = presentInterviewDraft({ draft: { ...draft(), purpose: 'Decide how much clean-up to fund.' } });
+    expect(text).toContain('Ready to confirm: yes');
   });
 });
