@@ -444,6 +444,16 @@ export async function getLatestInterviewSession(modelId) {
     .maybeSingle();
 }
 
+// The library card's "Interview unfinished" label: every unformalised session
+// of the signed-in owner (RLS keeps this owner-only). The caller decides which
+// have real content, with interviewDraftSummary.
+export async function getUnformalisedInterviewSessions() {
+  return supabase
+    .from('sd_interview_sessions')
+    .select('id, model_id, extracted_state, updated_at')
+    .is('formalised_at', null);
+}
+
 export async function markInterviewSessionFormalised(id) {
   return updateInterviewSession(id, { formalised_at: new Date().toISOString() });
 }
