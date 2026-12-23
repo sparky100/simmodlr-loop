@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { describeDb, connectDb, createDb } from './harness.js';
 
-describeDb('database schema after migrations 001-023', () => {
+describeDb('database schema after migrations 001-024', () => {
   let client;
   let db;
 
@@ -57,6 +57,7 @@ describeDb('database schema after migrations 001-023', () => {
       'sd_published_simulators.results_fingerprint',
       'sd_model_comments.kind',
       'sd_model_comments.anchor_type',
+      'sd_interview_sessions.formalised_at',
     ]) {
       expect(cols.has(name), name).toBe(true);
     }

@@ -157,6 +157,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       await updateInterviewSession(currentSessionId, {
         transcript: finalTranscript,
         extracted_state: newExtractedState,
+        formalised_at: null,
       });
       setSwitchSuggestion(suggestSwitch({ transcript: finalTranscript, extractedState: newExtractedState, recentDeltaSizes: newRecentDeltaSizes }, strategyId));
     } catch (err) {
@@ -231,6 +232,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       prompt: buildFillEquationsPrompt(transcript, model, extractedState),
       protectGiven: true,
       handoffDraft: extractedState,
+      interviewSessionId: sessionId,
     });
     setReviewOpen(false);
   }

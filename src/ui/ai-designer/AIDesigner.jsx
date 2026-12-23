@@ -42,7 +42,7 @@ const CORRECTION_REQUEST = (errors, model) => `The model above has these validat
 // pendingPrompt: optional { id, display, prompt } — sent once, as if the
 // user had typed it (the Interview's "Fill in equations" handoff). `display`
 // is the short text shown in the chat; `prompt` is what the AI receives.
-export default function AIDesigner({ model, onChange, pendingPrompt = null, onSwitchMode = null }) {
+export default function AIDesigner({ model, onChange, pendingPrompt = null, onSwitchMode = null, onInterviewFormalised = null }) {
   const { C: d } = useTheme();
   const isMobile = useMediaQuery(`(max-width: ${t.breakpoints.mobile}px)`);
   const [messages, setMessages] = useState(() => loadChat(model.id));
@@ -50,6 +50,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
   const [phase, setPhase] = useState(null); // null | status text while working
   const [candidate, setCandidate] = useState(null);
   const [candidateSource, setCandidateSource] = useState(null);
+  const [candidateInterviewSessionId, setCandidateInterviewSessionId] = useState(null);
   const [candidateErrors, setCandidateErrors] = useState([]);
   const [testRun, setTestRun] = useState(null);
   const [fillInfo, setFillInfo] = useState(null); // { kept, restored } after an Add equations proposal
@@ -82,6 +83,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     generate(pendingPrompt.display, pendingPrompt.prompt, {
       forceFullModel: true, protectGiven: !!pendingPrompt.protectGiven,
       patch: pendingPrompt.patchTranscript ? { transcriptLines: pendingPrompt.patchTranscript } : null,
+      interviewSessionId: pendingPrompt.interviewSessionId || null,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingPrompt?.id]);
@@ -163,7 +165,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     return best.result;
   }
 
-  async function generate(displayText, promptText = displayText, { forceFullModel = false, protectGiven = false, patch = null } = {}) {
+  async function generate(displayText, promptText = displayText, { forceFullModel = false, protectGiven = false, patch = null, interviewSessionId = null } = {}) {
     const sourceAtRequest = model;
     // The model-summary greeting is UI only: the prompt already carries the
     // whole current model, so it isn't sent again as chat history.
@@ -171,6 +173,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     setMessages(m => [...m, { role: 'user', content: displayText }]);
     setCandidate(null);
     setCandidateSource(null);
+    setCandidateInterviewSessionId(interviewSessionId);
     setCandidateErrors([]);
     setTestRun(null);
     setFillInfo(null);
@@ -410,9 +413,11 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     onChange(newAssumptions.length
       ? { ...reviewedModel, assumptions: [...(reviewedModel.assumptions || []), ...newAssumptions] }
       : reviewedModel);
+    if (candidateInterviewSessionId && onInterviewFormalised) onInterviewFormalised(candidateInterviewSessionId);
     const hadErrors = candidateErrors.length > 0;
     setCandidate(null);
     setCandidateSource(null);
+    setCandidateInterviewSessionId(null);
     setCandidateErrors([]);
     setTestRun(null);
     setFillInfo(null);
@@ -427,6 +432,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
   function reject() {
     setCandidate(null);
     setCandidateSource(null);
+    setCandidateInterviewSessionId(null);
     setCandidateErrors([]);
     setTestRun(null);
     setFillInfo(null);
@@ -444,6 +450,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     setMessages([]);
     setCandidate(null);
     setCandidateSource(null);
+    setCandidateInterviewSessionId(null);
     setCandidateErrors([]);
     setTestRun(null);
     setFillInfo(null);
