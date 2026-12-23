@@ -14,7 +14,7 @@ short proposal and wait for approval before changing code.
 ---
 
 ## Interview improvements (four steps, one branch)
-**Date:** December 2026 | **Status:** In progress (steps 1 and 2 done)
+**Date:** December 2026 | **Status:** In progress (steps 1 to 3 done)
 
 Proposal: `reviews/interview-conceptual-model-review-2026-12-23.md` and
 `proposals/interview-improvements-2026-12-23.md` in the project files; Simon
@@ -47,6 +47,18 @@ approved all four and said to work straight through.
 - Buttons renamed: "Check the picture →" and "Build the model from this →".
 - UI only: no MCP change. Tests: `draftReading.test.js`, `wrapName.test.js`,
   `InterviewDesigner.test.jsx` (+assertions).
+
+
+### 3. Loops drawn as rings (done)
+- `layoutDraftMap` takes a `ringLoop` (`primaryRingLoop`: the longest loop of 2
+  to 8 elements). Its elements go round an ellipse clockwise from the top in
+  causal order (a pair sits side by side); other inside elements go in a column
+  to the right; no loop, or a loop over 8, keeps the grid. The ring carries an
+  R1/B1 marker and "reinforcing/balancing/sign not settled" in the middle.
+- Desktop draft pane now has **The picture so far**, a compact live map
+  beside the chat (main loop when it has 6 or fewer elements, otherwise the
+  whole or last-added draft). Phones unchanged.
+- Test: `draftRingLayout.test.js`. Screenshot: `interview-ring/` in project files.
 
 ---
 

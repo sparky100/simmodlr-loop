@@ -10,7 +10,7 @@ import { getInterviewSessions, getInterviewSession, createInterviewSession, upda
 import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt } from './interviewHelpers.js';
 import DraftMapPreview from './DraftMapPreview.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
-import { canShowFullDraft, defaultReviewFocus, focusedDraftState, isLargeDraft } from './draftMapLayout.js';
+import { canShowFullDraft, defaultReviewFocus, focusedDraftState, isLargeDraft, primaryRingLoop } from './draftMapLayout.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
@@ -361,6 +361,17 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     [extractedState, reviewFocus, lastTurnIds]
   );
   const previewState = focusResult.state;
+  // The live picture beside the chat: the whole draft while it is small, and
+  // the last-added neighbourhood (or a loop) once it is large.
+  const liveRingLoop = useMemo(() => {
+    const loop = primaryRingLoop(extractedState);
+    return loop && loop.nodeIds.length <= 6 ? loop : null;
+  }, [extractedState]);
+  const liveState = useMemo(() => {
+    if (liveRingLoop) return focusedDraftState(extractedState, { mode: 'loop', loopId: liveRingLoop.id }).state;
+    if (!isLargeDraft(extractedState)) return extractedState;
+    return focusedDraftState(extractedState, { ...defaultReviewFocus(extractedState, lastTurnIds), recentIds: lastTurnIds }).state;
+  }, [extractedState, lastTurnIds, liveRingLoop]);
   const recentElementIds = lastTurnIds.filter(id => elements.some(element => element.id === id));
   const normalizedSearch = elementSearch.trim().toLowerCase();
   const focusableElements = normalizedSearch
@@ -576,6 +587,17 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const draftPanel = (
     <>
       {purposeSection()}
+      {!isMobile && !reviewOpen && elements.length >= 2 && (
+        <div data-testid="live-picture" style={{ marginBottom: t.space.md }}>
+          <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>The picture so far</strong>
+          <div style={{ marginTop: 4 }}>
+            <DraftMapPreview state={liveState} compact height={300} testId="live-map-preview" />
+          </div>
+          <div style={{ marginTop: 2, fontSize: t.fontSize.xs, color: d.textMuted }}>
+            {liveRingLoop ? `Showing loop ${liveRingLoop.id}. ` : ''}Check the picture shows everything.
+          </div>
+        </div>
+      )}
       {needsCheckSection({ canAct: !reviewOpen })}
       {gapsSection()}
       {hasBoundary && (

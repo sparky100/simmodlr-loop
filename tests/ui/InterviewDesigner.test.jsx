@@ -74,7 +74,7 @@ describe('InterviewDesigner', () => {
     expect(screen.getByText("What we've captured (2)")).toBeTruthy();
     expect(screen.getByText('Food supply limits population growth.')).toBeTruthy();
     expect(screen.getByText('The people living in the region.')).toBeTruthy();
-    expect(screen.getByText(/Accumulates/)).toBeTruthy();
+    expect(screen.getAllByText(/Accumulates/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Stocks \(/)).toBeNull();
     expect(screen.queryByText(/Units:/)).toBeNull();
     expect(screen.queryByText('Descriptions:')).toBeNull();
@@ -161,7 +161,7 @@ describe('InterviewDesigner', () => {
     fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
     expect(await screen.findByText('The people living in the region.')).toBeTruthy();
     expect(screen.getByText("What we've captured (1)")).toBeTruthy();
-    expect(screen.getByText(/Accumulates/)).toBeTruthy();
+    expect(screen.getAllByText(/Accumulates/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Units:/)).toBeNull();
     expect(screen.queryByTestId('units-coverage')).toBeNull();
 
@@ -185,7 +185,7 @@ describe('InterviewDesigner', () => {
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'people' } });
     fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
     expect(await screen.findByText("What we've captured (1)")).toBeTruthy();
-    expect(screen.getByText(/Accumulates/)).toBeTruthy();
+    expect(screen.getAllByText(/Accumulates/).length).toBeGreaterThan(0);
     expect(screen.getByText('The people living in the region.')).toBeTruthy();
     expect(screen.queryByText(/Stocks \(/)).toBeNull();
   });

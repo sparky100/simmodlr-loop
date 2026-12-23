@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { draftElementList } from '../../llm/interview/formalisation.js';
-import { layoutDraftMap, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
+import { layoutDraftMap, primaryRingLoop, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
 
 
 // Two lines at most, broken at a space, so long interview names stay readable.
@@ -40,7 +40,7 @@ function boxEdge(center, toward, hw, hh) {
 // boundary is drawn around inside elements; Outside-input elements sit in a
 // band above it and arrows cross the boundary. It fills the space its host
 // gives it, like the Draw canvas.
-export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview' }) {
+export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false }) {
   const { C: d } = useTheme();
   const uid = useId().replace(/:/g, '');
   const elements = draftElementList(state);
@@ -54,7 +54,10 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
       </div>
     );
   }
-  const layout = layoutDraftMap(elements, { outsideText: !!outsideText });
+  const ringLoop = primaryRingLoop(state);
+  const layout = compact
+    ? layoutDraftMap(elements, { width: 640, height: 440, outsideText: !!outsideText, ringLoop })
+    : layoutDraftMap(elements, { outsideText: !!outsideText, ringLoop });
   const { positions } = layout;
   const hw = NODE_WIDTH / 2;
   const hh = NODE_HEIGHT / 2;
@@ -137,6 +140,16 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           />
           <text x={layout.boundary.x + 16} y={layout.boundary.y + 22} fontSize={12} fontWeight={700} fill={d.accent}>Inside the model</text>
         </g>
+
+        {layout.ring && (
+          <g data-testid="draft-ring-marker" data-kind={layout.ring.kind}>
+            <circle cx={layout.ring.cx} cy={layout.ring.cy} r={26} fill={d.surface} stroke={d.accent} strokeWidth={1.5} />
+            <text x={layout.ring.cx} y={layout.ring.cy + 5} textAnchor="middle" fontSize={15} fontWeight={700} fill={d.accent}>{layout.ring.id}</text>
+            <text x={layout.ring.cx} y={layout.ring.cy + 42} textAnchor="middle" fontSize={11} fill={d.textMuted}>
+              {layout.ring.kind === 'reinforcing' ? 'reinforcing' : layout.ring.kind === 'balancing' ? 'balancing' : 'sign not settled'}
+            </text>
+          </g>
+        )}
 
         {drawn.map((e, i) => (
           <g key={e.link.id || i}>
