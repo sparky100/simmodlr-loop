@@ -208,6 +208,36 @@ describe('InterviewDesigner', () => {
     expect(screen.getByRole('dialog', { name: 'Check the picture' })).toBeTruthy();
   });
 
+  test('offers review as soon as purpose, a loop and a behaviour are covered and an answer adds nothing', async () => {
+    callLLM
+      .mockResolvedValueOnce(turn())
+      .mockResolvedValueOnce(turn({ extractedDelta: {
+        purpose: 'Decide how many staff to hire',
+        variables: [
+          { id: 'a', name: 'Backlog', role: 'accumulates', description: 'Work waiting.' },
+          { id: 'b', name: 'Staff', role: 'factor', description: 'People working.' },
+        ],
+        causalLinks: [
+          { id: 'l1', fromId: 'a', toId: 'b', polarity: '+', basis: 'stated' },
+          { id: 'l2', fromId: 'b', toId: 'a', polarity: '-', basis: 'stated' },
+        ],
+        referenceModes: [{ id: 'r1', variableId: 'a', description: 'Backlog keeps growing', trendSketch: 'up' }],
+      } }))
+      .mockResolvedValue(turn({ question: 'Anything else?' }));
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    expect(screen.queryByTestId('looks-complete')).toBeNull();
+    for (const answer of ['backlog and staff', 'nothing more']) {
+      fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: answer } });
+      fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+      await waitFor(() => expect(screen.getByLabelText('Your answer').disabled).toBe(false));
+    }
+    const card = await screen.findByTestId('looks-complete');
+    expect(card.textContent).toMatch(/covers a purpose, a closed loop and the behaviour/);
+    expect(screen.getByTestId('looks-complete-open').textContent).toContain('a boundary');
+  });
+
   test('offers Describe to someone who already knows what they want', async () => {
     const onSwitchMode = vi.fn();
     await ready({ onSwitchMode });

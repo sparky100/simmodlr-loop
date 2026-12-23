@@ -60,3 +60,26 @@ export function draftGaps(state) {
   if (elements.length > 0 && links.length > 0 && !has(s.dynamicHypothesis)) gaps.push('No theory yet of what drives the behaviour (the dynamic hypothesis).');
   return gaps;
 }
+
+// Is the picture ready to be checked? Content, not silence: the three core
+// items are a purpose, a closed loop and a behaviour or goal to explain. Two
+// more (a boundary, and every loop link with a settled sign) are listed as
+// still open but never hold the offer back. Always a nudge, never a gate.
+export function draftReadiness(state) {
+  const s = state || {};
+  const has = value => typeof value === 'string' && value.trim().length > 0;
+  const loops = draftLoops(s);
+  const boundary = s.boundary || {};
+  const items = [
+    { key: 'purpose', core: true, label: 'a purpose', met: has(s.purpose) },
+    { key: 'loop', core: true, label: 'a closed loop', met: loops.length > 0 },
+    { key: 'behaviour', core: true, label: 'a behaviour over time or a goal', met: (s.referenceModes || []).length > 0 || (s.goals || []).length > 0 },
+    { key: 'boundary', core: false, label: 'a boundary', met: [boundary.inside, boundary.outside, boundary.leftOut].some(has) },
+    { key: 'signs', core: false, label: 'settled signs on the loop links', met: loops.length === 0 || loops.every(l => !l.unknownSign) },
+  ];
+  return {
+    items,
+    coreMet: items.filter(i => i.core).every(i => i.met),
+    open: items.filter(i => !i.met).map(i => i.label),
+  };
+}

@@ -14,7 +14,7 @@ short proposal and wait for approval before changing code.
 ---
 
 ## Interview improvements (four steps, one branch)
-**Date:** December 2026 | **Status:** In progress (steps 1 to 3 done)
+**Date:** December 2026 | **Status:** Complete (all four steps)
 
 Proposal: `reviews/interview-conceptual-model-review-2026-12-23.md` and
 `proposals/interview-improvements-2026-12-23.md` in the project files; Simon
@@ -59,6 +59,21 @@ approved all four and said to work straight through.
   beside the chat (main loop when it has 6 or fewer elements, otherwise the
   whole or last-added draft). Phones unchanged.
 - Test: `draftRingLayout.test.js`. Screenshot: `interview-ring/` in project files.
+
+
+### 4. Ready to review from content (done)
+- `draftReadiness` (`draftReading.js`): core items are a purpose, a closed
+  loop and a behaviour or goal; a boundary and settled signs on loop links are
+  listed as "Still open" but never hold the offer back.
+- The completion card is offered when the core items are covered and the last
+  answer added nothing, or (unchanged) three empty answers in a row. Wording
+  differs and lists what is still open. Still a nudge: "Keep going" dismisses it.
+- Tests: `draftReading.test.js` (+2), `InterviewDesigner.test.jsx` (+1).
+
+### Verification (all four)
+Engine and UI suites, production build, `mcp/check` and mcp e2e 28/28 pass.
+Prompts are not yet tried against a real model; map checked in a headless
+render only.
 
 ---
 

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { loopSentence, draftNeedsCheck, draftGaps } from '../../src/llm/interview/draftReading.js';
+import { loopSentence, draftNeedsCheck, draftGaps, draftReadiness } from '../../src/llm/interview/draftReading.js';
 import { draftLoops } from '../../src/llm/interview/formalisation.js';
 import { confirmDraftElement, confirmDraftLink } from '../../src/llm/interview/draftEdits.js';
 
@@ -61,5 +61,27 @@ describe('draft reading', () => {
     expect(gaps.join(' ')).not.toContain('No loops yet');
     const full = { ...state(), purpose: 'p', boundary: { inside: 'x' }, referenceModes: [{ id: 'r' }], dynamicHypothesis: 'h' };
     expect(draftGaps(full)).toEqual([]);
+  });
+});
+
+describe('draft readiness', () => {
+  test('core items are purpose, a loop and a behaviour or goal; the rest are listed but do not hold it back', () => {
+    const none = draftReadiness({});
+    expect(none.coreMet).toBe(false);
+    expect(none.open).toContain('a purpose');
+    const s = { ...state(), purpose: 'p', referenceModes: [{ id: 'r' }] };
+    const ready = draftReadiness(s);
+    expect(ready.coreMet).toBe(true);
+    expect(ready.open).toEqual(['a boundary']);
+    const goalOnly = draftReadiness({ ...state(), purpose: 'p', goals: [{ id: 'g' }] });
+    expect(goalOnly.coreMet).toBe(true);
+  });
+
+  test('an unsettled sign on a loop link is listed as open', () => {
+    const s = { ...state(), purpose: 'p', referenceModes: [{ id: 'r' }], boundary: { inside: 'x' } };
+    s.causalLinks[1].polarity = 'unknown';
+    const r = draftReadiness(s);
+    expect(r.coreMet).toBe(true);
+    expect(r.open).toEqual(['settled signs on the loop links']);
   });
 });

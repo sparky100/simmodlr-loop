@@ -4,7 +4,7 @@ import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/c
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
 import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
 import { editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
-import { loopSentence, draftNeedsCheck, draftGaps } from '../../llm/interview/draftReading.js';
+import { loopSentence, draftNeedsCheck, draftGaps, draftReadiness } from '../../llm/interview/draftReading.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
 import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt } from './interviewHelpers.js';
@@ -344,9 +344,14 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const dynamicHypothesis = typeof extractedState.dynamicHypothesis === 'string' ? extractedState.dynamicHypothesis.trim() : '';
 
   const draftItemCount = elements.length + causalLinks.length + referenceModes.length + goals.length + assumptions.length + evidence.length + openQuestions.length;
+  // Offered on content, not silence: the core items are covered and the last
+  // answer added nothing, or (as before) three answers in a row added nothing.
+  const readiness = draftReadiness(extractedState);
+  const lastAnswerAddedNothing = recentDeltaSizes.length > 0 && recentDeltaSizes[recentDeltaSizes.length - 1] === 0;
   const looksComplete = !completeDismissed && !turnLoading && transcript.length > 0
-    && strategy.isConverged({ transcript, extractedState, recentDeltaSizes })
-    && draftItemCount > 0;
+    && draftItemCount > 0
+    && ((readiness.coreMet && lastAnswerAddedNothing)
+      || strategy.isConverged({ transcript, extractedState, recentDeltaSizes }));
 
   const inferredElements = elements.filter(e => e.basis === 'inferred');
   const inferredLinks = causalLinks.filter(l => l.basis === 'inferred');
@@ -872,7 +877,14 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
 
           {looksComplete && (
             <div data-testid="looks-complete" style={{ marginTop: t.space.sm, padding: t.space.sm, borderRadius: t.radius.md, border: `1px solid ${d.success}`, background: d.success + '12', fontSize: t.fontSize.sm, color: d.text }}>
-              Looks complete - the last few answers didn&apos;t add anything new. Review the structure and formalise it into a model?
+              {readiness.coreMet
+                ? 'The picture covers a purpose, a closed loop and the behaviour to explain. Check it, then build a model from it?'
+                : 'Looks complete - the last few answers didn\u2019t add anything new. Check the picture, then build a model from it?'}
+              {readiness.open.length > 0 && (
+                <div data-testid="looks-complete-open" style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: 2 }}>
+                  {`Still open: ${readiness.open.join('; ')}.`}
+                </div>
+              )}
               <div style={{ display: 'flex', gap: t.space.sm, marginTop: t.space.xs }}>
                 <button type="button" onClick={openReview} style={{ ...smallBtn, borderColor: d.success, color: d.success }}>Check the picture</button>
                 <button type="button" onClick={() => setCompleteDismissed(true)} style={smallBtn}>Keep going</button>
