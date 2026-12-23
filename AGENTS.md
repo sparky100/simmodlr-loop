@@ -1,3 +1,12 @@
+## Library card: tags strip no longer swallows taps
+**Date:** December 2026 | **Status:** Complete
+
+On a model card with no tags, the full-width "+ tag" strip stopped every click,
+so tapping that part of the card did nothing. The strip no longer blocks taps;
+the tag chips and "+ tag" button stop propagation themselves.
+
+---
+
 ## Working rule: propose before changing how a feature behaves
 **Date:** December 2026 | **Status:** In force (Simon's rule)
 

@@ -129,14 +129,14 @@ function ModelCard({ model, summary = null, onOpen, onDelete, onDuplicate, onSav
           placeholder: 'tags, comma, separated',
           style: { width: '100%', boxSizing: 'border-box', padding: '4px 8px', background: d.inputBg, border: `1px solid ${d.accent}`, borderRadius: 4, fontSize: 11, color: d.text },
         })
-      : ((model.tags || []).length > 0 || (!readOnly && onSaveTags)) && React.createElement('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }, onClick: e => e.stopPropagation() },
+      : ((model.tags || []).length > 0 || (!readOnly && onSaveTags)) && React.createElement('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' } },
           (model.tags || []).map(tag => React.createElement('span', {
             key: tag, title: readOnly ? '' : 'Click to remove tag',
-            onClick: readOnly ? undefined : () => onSaveTags(model.id, (model.tags || []).filter(t => t !== tag)),
+            onClick: e => { e.stopPropagation(); if (!readOnly) onSaveTags(model.id, (model.tags || []).filter(t => t !== tag)); },
             style: { padding: '2px 8px', borderRadius: 8, border: `1px solid ${d.border}`, background: 'transparent', color: d.textMuted, fontSize: 10, cursor: readOnly ? 'default' : 'pointer', lineHeight: 1.4 },
           }, `${tag} ×`)),
           !readOnly && onSaveTags && React.createElement('button', {
-            onClick: () => setEditingTags(true),
+            onClick: e => { e.stopPropagation(); setEditingTags(true); },
             style: { padding: '2px 8px', borderRadius: 8, border: `1px dashed ${d.border}`, background: 'transparent', color: d.textMuted, fontSize: 10, cursor: 'pointer', lineHeight: 1.4 },
           }, '+ tag'),
         ),
