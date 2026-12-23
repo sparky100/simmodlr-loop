@@ -75,6 +75,16 @@ Engine and UI suites, production build, `mcp/check` and mcp e2e 28/28 pass.
 Prompts are not yet tried against a real model; map checked in a headless
 render only.
 
+
+### Follow-up: links never pass behind a box (2026-12-23)
+Simon's phone screenshot of Check the picture showed two lines between
+Injury and Race performance. The second was Training load → Race performance,
+drawn straight behind the Injury box (row layout), hiding its sign. Fix:
+`routeLinkControl` (`draftMapLayout.js`) bends a link round any box in its way,
+sign labels slide along the curve if they would overlap, and a two-element
+loop's R/B marker sits below the pair so it never covers their arrows.
+Not a duplicate: one link is stored per direction. Test: `draftRingLayout.test.js`.
+
 ---
 
 ## Interview draft can be corrected directly
