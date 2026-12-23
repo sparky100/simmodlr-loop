@@ -46038,7 +46038,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.112";
+var VERSION = "0.8.113";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -48551,7 +48551,9 @@ function draftLoops(state, { limit = 12 } = {}) {
       nodeIds,
       linkIds: edges.map((e) => e.link?.id).filter(Boolean),
       inferredCount: inferred,
-      unknownSign: unknown2
+      unknownSign: unknown2,
+      nodeNames: names,
+      signs: edges.map((e) => e.link?.polarity === "+" || e.link?.polarity === "-" ? e.link.polarity : "?")
     });
   };
   for (let si = 0; si < elements.length && loops.length < limit; si++) {

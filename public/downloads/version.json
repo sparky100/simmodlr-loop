@@ -1,5 +1,5 @@
 {
-  "version": "0.8.112",
+  "version": "0.8.113",
   "notes": "Interview now asks for the purpose first, shows loops with their signs to the interviewer, and the conceptual draft carries a purpose.",
-  "serverSha256": "42a0d5b7a46ae9bae99c571e91d48600242475fc7b08f7ba0ba5418b533144f0"
+  "serverSha256": "fea5fe615c70d36a4643019eb29b6af59c735ff2af4398072cff290cb0de078f"
 }

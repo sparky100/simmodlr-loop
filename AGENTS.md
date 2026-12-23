@@ -31,7 +31,7 @@ approved all four and said to work straight through.
   (`draftLoops().signedChain`), so the AI can probe them.
 - Prompt Pack add-on: same rules, plus "list a loop only when every sign is
   known; count the minus signs".
-- MCP 0.8.112, Prompt Pack regenerated. Not tried on a real model.
+- MCP 0.8.113 (0.8.112 for step 1, repacked at the end), Prompt Pack regenerated. Not tried on a real model.
 
 ### 2. Plain-English display (done)
 - `src/llm/interview/draftReading.js` (pure): `loopSentence`, `draftNeedsCheck`,
