@@ -38,11 +38,11 @@ const call = async (name, args = {}) => {
   return { text: res.content.map(c => c.text).join('\n'), isError: !!res.isError };
 };
 
-test('lists the twenty-eight tools and the build_model prompt, with workflow instructions', async () => {
+test('lists the twenty-nine tools and the build_model prompt, with workflow instructions', async () => {
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(t => t.name).sort(), [
     'loop_assert_model', 'loop_calibrate', 'loop_check_approach', 'loop_check_fit', 'loop_check_step_size', 'loop_check_units', 'loop_compare_scenarios', 'loop_diff_models', 'loop_document',
-    'loop_edit_model', 'loop_evidence_coverage', 'loop_explain', 'loop_extreme_conditions', 'loop_get_format', 'loop_get_guide', 'loop_list_models', 'loop_loop_dominance', 'loop_monte_carlo',
+    'loop_edit_model', 'loop_evidence_coverage', 'loop_explain', 'loop_extreme_conditions', 'loop_get_format', 'loop_get_guide', 'loop_interview_draft', 'loop_list_models', 'loop_loop_dominance', 'loop_monte_carlo',
     'loop_assess_model', 'loop_critique', 'loop_design_review', 'loop_open_in_app', 'loop_read_model', 'loop_run_model', 'loop_save_model', 'loop_sensitivity', 'loop_statement', 'loop_validate_model',
   ].sort());
   const { prompts } = await client.listPrompts();
@@ -51,6 +51,7 @@ test('lists the twenty-eight tools and the build_model prompt, with workflow ins
   assert.match(prompt.messages[0].content.text, /a reservoir/);
   assert.match(prompt.messages[0].content.text, /Evidence mode/, 'the build_model prompt carries the modelling guide');
   assert.match(client.getInstructions(), /loop_get_guide/);
+  assert.match(client.getInstructions(), /loop_interview_draft/);
   assert.match(client.getInstructions(), /loop_validate_model/);
   assert.match(client.getInstructions(), /loop_compare_scenarios/);
   assert.match(client.getInstructions(), /loop_explain/);
@@ -86,6 +87,34 @@ test('add_evidence with a seriesName saves a data series, and refuses a repeated
   assert.match(bad.text, /seriesName/);
   const saved = JSON.parse(await readFile(path.join(folder, 'Series.json'), 'utf8'));
   assert.equal(saved.evidence.find(e => e.seriesName === 'innovation_series').between, 'step');
+});
+
+test('loop_interview_draft presents a conceptual interview picture as text or JSON', async () => {
+  const draft = {
+    variables: [
+      { id: 'v1', name: 'Waiting homes', description: 'Homes waiting for installation.', role: 'accumulates', basis: 'stated' },
+      { id: 'v2', name: 'Installer pressure', description: 'Pressure to install faster.', role: 'factor', basis: 'inferred' },
+    ],
+    causalLinks: [
+      { id: 'l1', fromId: 'v1', toId: 'v2', polarity: '+', delay: 'short', basis: 'stated' },
+      { id: 'l2', fromId: 'v2', toId: 'v1', polarity: '-', basis: 'inferred' },
+    ],
+    boundary: { inside: 'homes and installers', outside: 'grant funding', leftOut: 'weather' },
+    dynamicHypothesis: 'Installer pressure reduces waiting homes with a delay.',
+  };
+  const res = await call('loop_interview_draft', { draft, strategy: 'causal_mapping' });
+  assert.equal(res.isError, false, res.text);
+  assert.match(res.text, /^Interview conceptual draft — Causal mapping/);
+  assert.match(res.text, /Boundary/);
+  assert.match(res.text, /Elements \(2: 1 stated, 1 inferred\)/);
+  assert.match(res.text, /Loops \(1\)/);
+  assert.match(res.text, /B1 \(balancing\): Waiting homes → Installer pressure → Waiting homes/);
+  const jsonRes = await call('loop_interview_draft', { draft, format: 'json' });
+  const data = JSON.parse(jsonRes.text);
+  assert.equal(data.ok, true);
+  assert.equal(data.summary.elements, 2);
+  assert.equal(data.loops.length, 1);
+  assert.equal(data.boundary.outside, 'grant funding');
 });
 
 test('the tools that return model text fence it as data', async () => {

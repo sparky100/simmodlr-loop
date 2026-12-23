@@ -56,6 +56,47 @@ element correction, removal confirmation/cascade, link edit/removal, review
 sidebar correction). Engine 166 files / 2,896 passing (3 skipped by design);
 UI 307 files / 3,770 passing; production build succeeds. MCP server and Prompt
 Pack unchanged.
+---
+
+## MCP: Interview conceptual draft and presenter
+**Date:** December 2026 | **Status:** Complete
+
+### Problem
+The MCP guide had an Interview mode, but it mirrored the old formalising
+interview: ask for stocks, flows, units and equations, then build/save a model.
+It had no equivalent of the app's conceptual Interview: qualitative variables
+with roles/descriptions, causal links, loops, boundary, dynamic hypothesis,
+stated/inferred basis, and presenting the picture back to the person before
+formalising. There was no MCP tool to do that presentation.
+
+### What shipped
+- **`mcp/src/interview.js`** (new, pure): `normaliseConceptualDraft` and
+  `presentInterviewDraft`. Takes the assistant's draft, normalises roles,
+  polarity, delay and basis, reports ignored/dangling items as honest issues,
+  computes loops with the app's shared `draftLoops`, and returns either readable
+  text or `format: "json"` with the normalised draft, elements, loops, summary
+  counts and issues. Saves nothing; explicitly tells the assistant not to
+  formalise until the person confirms.
+- **New MCP tool `loop_interview_draft`** (`mcp/src/server.js`, read-only) with
+  its input schema and workflow note; text is the presentation, JSON the same
+  structure for chaining.
+- **MCP modelling guide** (`mcp/skills/loop-modelling/SKILL.md`): Interview mode
+  rewritten to match the app's conceptual Interview (variants of reference mode
+  first, causal mapping and structural/iceberg), no stock/flow/unit/equation
+  demands during the interview; build the draft, call `loop_interview_draft`
+  after each turn, accept corrections/removals, and formalise with
+  `loop_save_model`/`loop_edit_model` only after confirmation. README tool table
+  and structured-output list updated.
+- **MCP 0.8.110** (package, manifest, VERSION, release note); bundle repacked to
+  `public/downloads/` (29 tools).
+
+### Verification
+New `tests/mcp/loopMcpInterview.test.js` (5: readable presentation, JSON
+normalisation/loops/summary/issues, alias/dangling handling, empty/malformed
+input, string input/clipping); `mcp/test/e2e.test.mjs` (29 tools, conceptual
+draft through the bundled server, 28/28 passing); `tests/mcp` 10 files / 183
+passing. Engine 166 files / 2,895 passing (3 skipped by design); production
+build succeeds; `node mcp/check.mjs` current.
 
 ---
 
