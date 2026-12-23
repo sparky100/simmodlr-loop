@@ -108,7 +108,7 @@ test('loop_interview_draft presents a conceptual interview picture as text or JS
   assert.match(res.text, /Boundary/);
   assert.match(res.text, /Elements \(2: 1 stated, 1 inferred\)/);
   assert.match(res.text, /Loops \(1\)/);
-  assert.match(res.text, /B1 \(balancing\): Waiting homes → Installer pressure → Waiting homes/);
+  assert.match(res.text, /B1 \(balancing\): Waiting homes -\(\+\)-> Installer pressure -\(-\)-> Waiting homes/);
   const jsonRes = await call('loop_interview_draft', { draft, format: 'json' });
   const data = JSON.parse(jsonRes.text);
   assert.equal(data.ok, true);
