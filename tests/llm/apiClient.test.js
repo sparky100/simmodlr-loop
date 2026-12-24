@@ -180,3 +180,41 @@ describe('callLLM without a session', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('streamNarrative — errors and truncation inside the stream', () => {
+  function stream(text) {
+    const encoder = new TextEncoder();
+    let sent = false;
+    return {
+      ok: true, status: 200,
+      body: { getReader: () => ({ read: async () => (sent ? { done: true } : (sent = true, { done: false, value: encoder.encode(text) })) }) },
+    };
+  }
+
+  test('an error event mid-stream is reported through onError, not onComplete', async () => {
+    global.fetch = vi.fn().mockResolvedValue(stream(
+      'data: {"delta":{"text":"Partial"}}\n\nevent: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+    ));
+    const onComplete = vi.fn(); const onError = vi.fn();
+    await streamNarrative({ messages: [{ role: 'user', content: 'q' }] }, { onToken: () => {}, onComplete, onError });
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0].message).toMatch(/Overloaded/);
+  });
+
+  test('a max_tokens stop is flagged as truncated', async () => {
+    global.fetch = vi.fn().mockResolvedValue(stream(
+      'data: {"delta":{"text":"Cut"}}\n\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n',
+    ));
+    const onComplete = vi.fn();
+    await streamNarrative({ messages: [{ role: 'user', content: 'q' }] }, { onToken: () => {}, onComplete, onError: e => { throw e; } });
+    expect(onComplete).toHaveBeenCalledWith({ truncated: true });
+  });
+
+  test('callModelBuilder rejects with a clear message when the reply was cut off', async () => {
+    global.fetch = vi.fn().mockResolvedValue(stream(
+      'data: {"delta":{"text":"{\\"a\\":"}}\n\ndata: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n\n',
+    ));
+    await expect(callModelBuilder('x')).rejects.toThrow(/cut off/);
+  });
+});
