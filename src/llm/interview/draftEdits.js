@@ -136,6 +136,14 @@ export function draftNameTaken(state, name) {
   return ELEMENT_KEYS.some(k => (state?.[k] || []).some(item => nameKey(item?.name) === key));
 }
 
+// True when a DIFFERENT element already has this name (renaming must not
+// merge two variables into one).
+export function draftNameTakenByOther(state, id, name) {
+  const key = nameKey(name);
+  if (!key) return false;
+  return ELEMENT_KEYS.some(k => (state?.[k] || []).some(item => item?.id !== id && nameKey(item?.name) === key));
+}
+
 // A drawn variable is a plain "factor" unless the person says it comes from
 // outside the model; levels and rates are settled later, in Describe.
 export function addDraftElement(state, { name, outside = false } = {}) {
