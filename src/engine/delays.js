@@ -164,14 +164,18 @@ export function createTrendState(input0, avgTime0, initialTrend = 0) {
   let avg = input0 / (1 + initialTrend * avgTime0);
   let currentInput = input0;
   let currentT = avgTime0;
+  let stepInput = input0; // value at the START of the outer step — what step() integrates
+  let stepT = avgTime0;
+  let lastEpoch = -1;
   return {
-    evaluate(args) {
+    evaluate(args, epoch) {
       currentInput = args[0] ?? 0;
       if ((args[1] ?? avgTime0) > 0) currentT = args[1] ?? avgTime0;
+      if (epoch !== lastEpoch) { lastEpoch = epoch; stepInput = currentInput; stepT = currentT; }
       if (avg === 0 || currentT === 0) return 0; // no baseline yet — trend undefined, report 0
       return (currentInput - avg) / (avg * currentT);
     },
-    step(dt) { avg += dt * (currentInput - avg) / currentT; },
+    step(dt) { avg += dt * (stepInput - avg) / stepT; },
   };
 }
 
@@ -182,15 +186,19 @@ export function createForecastState(input0, avgTime0) {
   let avg = input0;
   let currentInput = input0;
   let currentT = avgTime0;
+  let stepInput = input0;
+  let stepT = avgTime0;
+  let lastEpoch = -1;
   return {
-    evaluate(args) {
+    evaluate(args, epoch) {
       currentInput = args[0] ?? 0;
       if ((args[1] ?? avgTime0) > 0) currentT = args[1] ?? avgTime0;
+      if (epoch !== lastEpoch) { lastEpoch = epoch; stepInput = currentInput; stepT = currentT; }
       const horizon = args[2] ?? 0;
       const trend = (avg === 0 || currentT === 0) ? 0 : (currentInput - avg) / (avg * currentT);
       return currentInput * (1 + trend * horizon);
     },
-    step(dt) { avg += dt * (currentInput - avg) / currentT; },
+    step(dt) { avg += dt * (stepInput - avg) / stepT; },
   };
 }
 
@@ -203,15 +211,19 @@ export function createNpvState() {
   let df = 1;
   let currentStream = 0;
   let currentRate = 0;
+  let stepStream = 0;
+  let stepRate = 0;
+  let lastEpoch = -1;
   return {
-    evaluate(args) {
+    evaluate(args, epoch) {
       currentStream = args[0] ?? 0;
       currentRate = args[1] ?? 0;
+      if (epoch !== lastEpoch) { lastEpoch = epoch; stepStream = currentStream; stepRate = currentRate; }
       return acc;
     },
     step(dt) {
-      acc += currentStream * df * dt;
-      df /= (1 + currentRate * dt);
+      acc += stepStream * df * dt;
+      df /= (1 + stepRate * dt);
     },
   };
 }
