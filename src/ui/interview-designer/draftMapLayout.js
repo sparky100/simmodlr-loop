@@ -130,6 +130,8 @@ export function primaryRingLoop(state) {
 }
 
 export const RING_MAX_NODES = 8;
+// The least gap between the two boxes of a pair loop, so both arrows show.
+const PAIR_MIN_GAP = 40;
 
 // `saved` is the draft's `layout`: { [elementId]: { x, y } } with x and y as
 // fractions (0 to 1) of the returned width and height. A variable the person
@@ -202,10 +204,15 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
     const ringSet = new Set(ringNodes);
     rest = inside.filter(e => !ringSet.has(e.id));
     const hasRest = rest.length > 0;
-    const regionW = hasRest ? area.w * 0.6 : area.w;
-    const cx = area.x + regionW / 2;
-    const cy = area.y + area.h / 2;
     const n = ringNodes.length;
+    // A pair needs a visible gap between its boxes for the two arrows. On a
+    // narrow map the 60% left for the ring leaves none, so the other elements
+    // go in a row underneath instead of beside it.
+    const pairNeeds = NODE_WIDTH * 2 + PAIR_MIN_GAP;
+    const restBelow = n === 2 && hasRest && area.w * 0.6 < pairNeeds;
+    const regionW = hasRest && !restBelow ? area.w * 0.6 : area.w;
+    const cx = area.x + regionW / 2;
+    const cy = restBelow ? area.y + area.h * 0.28 : area.y + area.h / 2;
     // Two elements sit side by side so the pair of arrows between them reads
     // as one loop; longer loops go round an ellipse, clockwise from the top.
     const rx = n === 2 ? Math.min(regionW / 2 - NODE_WIDTH / 2 - 8, 160) : Math.max(60, regionW / 2 - NODE_WIDTH / 2 - 8);
@@ -220,7 +227,18 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
     });
     // For a pair the arrows run through the middle, so the marker sits below.
     ring = { cx, cy, markerY: n === 2 ? cy + NODE_HEIGHT / 2 + 44 : cy, id: ringLoop.id, kind: ringLoop.kind, nodeIds: ringNodes };
-    if (hasRest) {
+    if (restBelow) {
+      const perRow = Math.max(1, Math.floor(area.w / (NODE_WIDTH + 16)));
+      const rowsBelow = Math.ceil(rest.length / perRow);
+      const gapX = Math.min(NODE_WIDTH + 16, area.w / Math.min(perRow, rest.length));
+      const rowY = area.y + area.h - NODE_HEIGHT / 2 - 4 - (rowsBelow - 1) * (NODE_HEIGHT + 12);
+      rest.forEach((el, i) => {
+        const row = Math.floor(i / perRow);
+        const inRow = row === rowsBelow - 1 ? rest.length - row * perRow : perRow;
+        const col = i - row * perRow;
+        positions.set(el.id, { x: area.x + area.w / 2 + (col - (inRow - 1) / 2) * gapX, y: rowY + row * (NODE_HEIGHT + 12) });
+      });
+    } else if (hasRest) {
       const cols = rest.length > 6 ? 2 : 1;
       const rows = Math.ceil(rest.length / cols);
       const gapX = NODE_WIDTH + 16;

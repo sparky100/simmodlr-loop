@@ -1,6 +1,7 @@
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { IconCheck, IconCircleX } from '../shared/Icon.jsx';
+import { checkReferenceModes } from '../ai-designer/addEquations.js';
 import {
   goalActualText, goalConditionText, goalGapText, goalNotCheckedReason, goalStatusText,
   headlineExactText, headlineValueText, isAssertionGoal, unitsForVariable,
@@ -29,7 +30,15 @@ export default function ResultsAtAGlance({
   // Before a run on the Run tab the card is still useful: it is where goals
   // and headlines are found and edited, and it says the figures arrive with
   // the run. Other surfaces never render it without a result.
-  if (!hasGoals && !showHeadlineSection && !(canEdit && !result)) return null;
+  // The behaviour the person described (reference modes from the Interview or
+  // Describe), set against this run, so a run that does not show it says so
+  // here and not only in the Describe preview.
+  let behaviour = [];
+  if (result?.timeSeries) {
+    try { behaviour = checkReferenceModes(model, result); } catch { behaviour = []; }
+  }
+  const hasBehaviour = behaviour.length > 0;
+  if (!hasGoals && !showHeadlineSection && !hasBehaviour && !(canEdit && !result)) return null;
 
   return (
     <div
@@ -58,7 +67,7 @@ export default function ResultsAtAGlance({
 
       <div style={{
         display: 'grid',
-        gridTemplateColumns: showHeadlineSection ? 'repeat(auto-fit, minmax(320px, 1fr))' : '1fr',
+        gridTemplateColumns: showHeadlineSection || hasBehaviour ? 'repeat(auto-fit, minmax(320px, 1fr))' : '1fr',
         gap: t.space.lg, alignItems: 'start',
       }}>
       <section aria-label="Goals">
@@ -169,6 +178,33 @@ export default function ResultsAtAGlance({
             ))}
           </div>
         )}
+      </section>
+      )}
+
+      {hasBehaviour && (
+      <section aria-label="Behaviour you described" data-testid="behaviour-described">
+        <div style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text, marginBottom: t.space.sm }}>Behaviour you described</div>
+        <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          {behaviour.map((b, i) => {
+            const color = b.verdict === 'matches' ? d.success : b.verdict === 'differs' ? d.warning : d.textMuted;
+            const status = b.verdict === 'matches' ? 'Matches' : b.verdict === 'differs' ? 'Looks different' : 'Compare by eye';
+            return (
+              <div key={b.id || b.variable} role="listitem" style={{ padding: '7px 0', borderBottom: i === behaviour.length - 1 ? 'none' : `1px solid ${d.border}`, fontSize: t.fontSize.sm }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: t.space.xs }}>
+                  <span style={{ color: d.text }}>{b.variable}</span>
+                  <span style={{
+                    fontSize: '10px', fontWeight: t.fontWeight.semibold, color,
+                    border: `1px solid ${color}55`, background: `${color}14`,
+                    borderRadius: t.radius.full, padding: '1px 7px', whiteSpace: 'nowrap',
+                  }}>{status}</span>
+                </div>
+                <div style={{ color: d.textMuted, fontSize: t.fontSize.xs, marginTop: '2px' }}>
+                  {b.described ? <>You described “{b.described}”; </> : 'You sketched a curve; '}the run {b.shown}.
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
       )}
       </div>
