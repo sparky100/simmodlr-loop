@@ -42,6 +42,13 @@ describe('deploy headers', () => {
     expect(h['content-security-policy']).toContain("frame-ancestors 'none'");
   });
 
+  it('the app may use the microphone (Interview voice) but never camera or location, and no one else gets the microphone', () => {
+    const h = headersFor(rules, '/project/abc');
+    expect(h['permissions-policy']).toContain('microphone=(self)');
+    expect(h['permissions-policy']).toContain('camera=()');
+    expect(h['permissions-policy']).toContain('geolocation=()');
+  });
+
   it('the published simulator can be framed — the embed snippet depends on it', () => {
     const h = headersFor(rules, '/s/abc');
     expect(h['x-frame-options']).toBeUndefined();

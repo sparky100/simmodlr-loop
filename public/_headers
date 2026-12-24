@@ -3,7 +3,7 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: geolocation=(), camera=(), microphone=()
+  Permissions-Policy: geolocation=(), camera=(), microphone=(self)
 
 # The published simulator (/s/{modelId}) is meant to be embedded in other
 # sites — the publish panel hands the owner an <iframe> snippet — so it is
