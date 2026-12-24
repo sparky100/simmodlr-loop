@@ -50,27 +50,60 @@ export function stopSpeaking(win = typeof window !== 'undefined' ? window : unde
 
 // One spoken answer per tap: listens until the person pauses, reporting the
 // words heard so far through onText. Returns { stop }.
-export function listen({ onText, onEnd, onError }, win = typeof window !== 'undefined' ? window : undefined) {
+// onStage reports 'starting' -> 'hearing' (microphone open) -> 'speech' (voice
+// detected), so the screen can say how far it got. If no words arrive within
+// `waitMs` it stops and reports 'nothing-heard' (on some Android phones the
+// microphone stays silent while the phone is still speaking or settling).
+export function listen({ onText, onEnd, onError, onStage, waitMs = 9000, startDelayMs = 0 }, win = typeof window !== 'undefined' ? window : undefined) {
   const Ctor = win && (win.SpeechRecognition || win.webkitSpeechRecognition);
   if (!Ctor) { onError?.('unsupported'); onEnd?.(); return { stop() {} }; }
   const rec = new Ctor();
   rec.lang = win.navigator?.language || 'en-GB';
   rec.interimResults = true;
   rec.continuous = false;
+  rec.maxAlternatives = 1;
+  let gotWords = false;
+  let stopped = false;
+  let timer = null;
+  let starter = null;
+  const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  rec.onaudiostart = () => onStage?.('hearing');
+  rec.onspeechstart = () => onStage?.('speech');
   rec.onresult = event => {
     let heard = '';
-    for (let i = 0; i < event.results.length; i += 1) heard += event.results[i][0].transcript;
+    for (let i = 0; i < event.results.length; i += 1) heard += event.results[i][0]?.transcript || '';
+    if (heard.trim()) { gotWords = true; clear(); }
     onText?.(heard);
   };
   rec.onerror = event => onError?.(event?.error || 'error');
-  rec.onend = () => onEnd?.();
-  try { rec.start(); } catch { onError?.('error'); onEnd?.(); }
-  return { stop() { try { rec.stop(); } catch { /* already stopped */ } } };
+  rec.onend = () => {
+    clear();
+    if (!gotWords && !stopped) onError?.('nothing-heard');
+    onEnd?.();
+  };
+  const begin = () => {
+    starter = null;
+    if (stopped) { onEnd?.(); return; }
+    onStage?.('starting');
+    try { rec.start(); } catch { onError?.('error'); onEnd?.(); return; }
+    timer = setTimeout(() => { if (!gotWords) { onError?.('nothing-heard'); stopped = true; try { rec.abort ? rec.abort() : rec.stop(); } catch { /* already stopped */ } } }, waitMs);
+  };
+  if (startDelayMs > 0) starter = setTimeout(begin, startDelayMs); else begin();
+  return {
+    stop() {
+      stopped = true;
+      if (starter) { clearTimeout(starter); starter = null; onEnd?.(); return; }
+      clear();
+      try { rec.stop(); } catch { /* already stopped */ }
+    },
+  };
 }
 
 export function micErrorMessage(code) {
   if (code === 'not-allowed' || code === 'service-not-allowed') return 'The microphone is blocked. Allow it for this site in the browser, then try again.';
-  if (code === 'no-speech') return "I didn't hear anything. Tap the microphone and try again.";
+  if (code === 'no-speech' || code === 'nothing-heard') return "I didn't hear any words. If a question was being read aloud, turn the speaker off and try again, and check the phone's microphone is not muted.";
+  if (code === 'audio-capture') return 'The microphone could not be opened. Close other apps using it and try again.';
+  if (code === 'network') return 'Speech recognition needs an internet connection. Check your signal and try again.';
   if (code === 'unsupported') return 'This browser cannot listen. You can still type.';
   if (code === 'aborted') return '';
   return 'Listening stopped. Tap the microphone to try again.';
