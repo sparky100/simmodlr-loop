@@ -59,6 +59,13 @@ describe('OverviewTab', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ notes: 'Updated notes' }));
   });
 
+  test('empty notes open for reading, not editing, until the user chooses to edit', () => {
+    render(<OverviewTab model={{ ...baseModel, notes: '' }} onChange={vi.fn()} />);
+    expect(screen.queryByPlaceholderText(/Internal notes/)).toBeNull();
+    fireEvent.click(screen.getByText('Edit'));
+    expect(screen.getByPlaceholderText(/Internal notes/)).toBeTruthy();
+  });
+
   test('is read-only when model is locked', () => {
     render(<OverviewTab model={{ ...baseModel, is_locked: true }} onChange={vi.fn()} />);
     expect(screen.queryByDisplayValue('Test model')).toBeNull();
