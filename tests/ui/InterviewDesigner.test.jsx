@@ -354,6 +354,72 @@ describe('InterviewDesigner', () => {
     }));
   });
 
+  test('a correction made while the AI is thinking is kept when its reply arrives', async () => {
+    await captureDraft({
+      variables: [{ id: 'a', name: 'Waiting homes', role: 'accumulates', description: 'Homes awaiting installers.', basis: 'inferred' }],
+    });
+    // The next turn stays pending until the test releases it.
+    let release;
+    callLLM.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'and installers are scarce' } });
+    fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+
+    // While it thinks, the person renames the variable in the draft.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Waiting homes' }));
+    fireEvent.change(screen.getByLabelText('Element name'), { target: { value: 'Uninstalled homes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Uninstalled homes')).toBeTruthy();
+
+    updateInterviewSession.mockClear();
+    release(turn({
+      question: 'How many installers?',
+      extractedDelta: { variables: [{ id: 'b', name: 'Installers', role: 'factor', description: 'People who fit heat pumps.', basis: 'stated' }] },
+    }));
+    expect((await screen.findAllByText('Installers')).length).toBeGreaterThan(0);
+
+    // The rename is still there on screen and in what was saved; the reply's addition is merged in.
+    expect(screen.getAllByText('Uninstalled homes').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Waiting homes')).toBeNull();
+    const saved = updateInterviewSession.mock.calls.map(c => c[1]).filter(u => u.extracted_state).pop();
+    expect(saved.extracted_state.variables.map(v => v.name).sort()).toEqual(['Installers', 'Uninstalled homes']);
+  });
+
+  test('a failed save of the draft is shown, not swallowed', async () => {
+    await captureDraft({
+      variables: [{ id: 'a', name: 'Waiting homes', role: 'accumulates', description: 'Homes awaiting installers.', basis: 'inferred' }],
+    });
+    updateInterviewSession.mockResolvedValueOnce({ error: { message: 'row-level security' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Waiting homes' }));
+    fireEvent.change(screen.getByLabelText('Element name'), { target: { value: 'Uninstalled homes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/could not be saved.*row-level security/);
+  });
+
+  test('renaming an element to another element\'s name is refused', async () => {
+    await captureDraft({
+      variables: [
+        { id: 'a', name: 'Waiting homes', role: 'accumulates', description: 'Homes awaiting installers.' },
+        { id: 'b', name: 'Installers', role: 'factor', description: 'People who fit heat pumps.' },
+      ],
+    });
+    updateInterviewSession.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Waiting homes' }));
+    fireEvent.change(screen.getByLabelText('Element name'), { target: { value: 'installers' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/already in the picture/);
+    expect(updateInterviewSession).not.toHaveBeenCalled();
+  });
+
+  test('a reply with prose and braces around the JSON is still read', async () => {
+    callLLM.mockResolvedValueOnce(`Sure {as asked}. Here is my turn:\n${turn()}\n\n(Names in {braces} are placeholders.)`);
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    expect((await screen.findByTestId('interview-turn')).textContent).toContain('What worries you?');
+    expect(callLLM).toHaveBeenCalledTimes(1);
+  });
+
   test('removing an element confirms and removes its causal links and references', async () => {
     await captureDraft({
       variables: [

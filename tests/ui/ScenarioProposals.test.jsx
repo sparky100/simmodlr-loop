@@ -100,6 +100,18 @@ describe('proposing a change', () => {
     expect(screen.getByRole('button', { name: 'Submit proposal' })).toBeTruthy();
   });
 
+  test('a failed scenario save keeps the form and says why', async () => {
+    createScenario.mockResolvedValueOnce({ data: null, error: new Error('row-level security') });
+    renderPanel({ role: 'owner' });
+    fireEvent.click(await screen.findByRole('button', { name: '+ New Scenario' }));
+    fireEvent.change(screen.getByPlaceholderText('e.g. Aggressive expansion'), { target: { value: 'Higher collateral' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: '' }));
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '0.2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Scenario' }));
+    expect(await screen.findByText('row-level security')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save Scenario' })).toBeTruthy();
+  });
+
   test('values handed over from the sliders open the form as a proposal', async () => {
     renderPanel({ role: 'viewer', extra: { initialScenario: { kind: 'scenario', proposal: true, name: '', overridesById: { c1: 0.2 }, description: '' } } });
     expect(await screen.findByLabelText('Reason for the proposal')).toBeTruthy();

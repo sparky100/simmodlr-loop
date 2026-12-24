@@ -1,3 +1,47 @@
+## Engine: delays time the same under RK4 as under Euler (engine 0.7.1)
+**Date:** December 2026 | **Status:** Complete
+
+Under RK4 a delay (DELAY1/3, SMOOTH, DELAY_FIXED, TREND, FORECAST, NPV) was fed the
+input of each RK4 sub-step in turn, so it lagged one DT short of the time set. Now the delay
+takes its input once per outer step, as under Euler (ADR-002 still holds: delays advance by
+Euler either way). Found in the 24 December code review. For example SMOOTH(TIME,1) at
+t=10, DT .25 gave 9.25 under RK4 before and 9.0000 now.
+
+**Numbers move.** Models that use delays under RK4 give slightly different results; models
+with no delays do not. Two reference models changed in tests/engine/fixtures/results-baseline.json
+(inventory oscillation, order fulfilment). `ENGINE_VERSION` defaults to 0.7.1 so saved runs
+show an engine change and Reproduce warns correctly. If the deployed site sets
+`VITE_ENGINE_VERSION` itself (Cloudflare Pages, sd-studio project, Settings, Variables and
+Secrets), set it to 0.7.1 there too, or the default is ignored. MCP 0.8.120.
+
+---
+
+## Run: "Behaviour you described" in At a glance; larger map text on phones
+**Date:** December 2026 | **Status:** Complete
+
+When a model has reference modes (from the Interview or Describe), the Run tab's
+At a glance card now has a third block, "Behaviour you described", one row per
+reference mode: Matches, Looks different or Compare by eye, with the words used
+and the shape the run shows. It is the same check Describe's preview runs
+(`checkReferenceModes`), so a run that does not show the behaviour no longer says
+so only in the Describe preview. Separately, the phone Interview map draws its
+names at about 1.6 times the size and wraps them at 13 characters. Both found in
+the 24 December walkthrough (reviews/walkthrough-2026-12-24.md, findings 1 and 2).
+
+---
+
+## Interview map: a pair loop keeps a gap between its two boxes
+**Date:** December 2026 | **Status:** Complete
+
+On the compact Interview map (phone sheet and the desktop side panel, 640 units
+wide) a two-variable loop drawn next to other elements left no gap between its
+boxes, so the two arrows were hidden and only the sign badges showed. When the
+60% left for the ring cannot hold two boxes plus a 40-unit gap, the other
+elements now sit in a row underneath the pair. Wider maps are unchanged.
+Found in the Interview to Run walkthrough, 24 December.
+
+---
+
 ## Draw canvas: tap one variable, then another to link them
 **Date:** December 2026 | **Status:** Complete
 

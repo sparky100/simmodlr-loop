@@ -1,5 +1,5 @@
 {
-  "version": "0.8.117",
-  "notes": "Delays and smooths (DELAY1, DELAY3, SMOOTH, TREND, NPV and the rest) now give the same timing under RK4 as under Euler. Under RK4 they used to run about one DT short, so a one-month delay at DT 0.25 behaved like 0.75 months. Results of RK4 models that use delays move slightly, towards the true value.",
-  "serverSha256": "33a0a168bc274a6f16643858cb36c18cbda41548a1d392bc5cf0ad9c17d5403b"
+  "version": "0.8.120",
+  "notes": "Delays now take the same time under RK4 as under Euler. Before, models using DELAY1, DELAY3, SMOOTH or similar with RK4 could behave as if the delay were one step shorter than set. Results for models that use delays can change slightly (usually well under a step's worth of drift); models without delays are unchanged. Re-run any model whose numbers you have already quoted.",
+  "serverSha256": "d7b351daced1998cc1a352607d417612d5523d43bde9a78f33258253ccfa3f30"
 }

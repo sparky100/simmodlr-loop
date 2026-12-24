@@ -3,7 +3,7 @@ import { callLLM } from '../../llm/apiClient.js';
 import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/controller.js';
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
 import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
-import { addDraftElement, addDraftLink, draftLinkExists, moveDraftElement, clearDraftLayout, editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
+import { addDraftElement, addDraftLink, draftLinkExists, draftNameTakenByOther, moveDraftElement, clearDraftLayout, editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
 import { loopSentence, draftNeedsCheck, draftGaps, draftReadiness } from '../../llm/interview/draftReading.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
@@ -82,11 +82,21 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [activeStrategy, setActiveStrategy] = useState(STRATEGY_LIST[0].id);
   const [transcript, setTranscript] = useState([]);
   const [extractedState, setExtractedState] = useState(emptyExtractedState());
+  // The draft as it is right now. An AI turn takes seconds, and the person can
+  // correct, remove, link or move things in the draft while it thinks; the
+  // turn must merge its reply into THIS, not into the draft as it stood when
+  // the question was sent, or those edits are overwritten and saved over.
+  const extractedRef = useRef(extractedState);
+  function applyDraft(next) { extractedRef.current = next; setExtractedState(next); }
   // Not persisted (ADR-017) - resets on reload, so the convergence and
   // switch signals take a couple of turns to reappear after resuming.
   const [recentDeltaSizes, setRecentDeltaSizes] = useState([]);
   const [input, setInput] = useState('');
   const [turnLoading, setTurnLoading] = useState(false);
+  // Set when saving the interview to the database fails (Supabase reports that
+  // as a returned `error`, not a thrown one), so the person is told rather than
+  // finding the draft gone when they come back.
+  const [saveProblem, setSaveProblem] = useState('');
   const [switchSuggestion, setSwitchSuggestion] = useState(null);
   const [completeDismissed, setCompleteDismissed] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -133,7 +143,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           // An older saved session may still hold the candidate variable a
           // stock was later formalised from; collapse it so the draft shows
           // one element.
-          setExtractedState(collapseFormalisedVariables({ ...emptyExtractedState(), ...stored }));
+          applyDraft(collapseFormalisedVariables({ ...emptyExtractedState(), ...stored }));
         }
       }
       if (!cancelled) setSessionLoading(false);
@@ -144,6 +154,18 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
 
   // One interview turn. `userMsg` null = the opening turn: the AI asks its
   // first question and nothing is shown on the person's side.
+  async function saveSession(id, updates) {
+    try {
+      const res = await updateInterviewSession(id, updates);
+      if (res?.error) throw new Error(res.error.message || 'unknown error');
+      setSaveProblem('');
+      return true;
+    } catch (err) {
+      setSaveProblem(`Your latest changes could not be saved (${err.message}). Keep this tab open and try again in a moment.`);
+      return false;
+    }
+  }
+
   async function runTurn(userMsg, strategyId = activeStrategy) {
     if (turnLoading) return;
     setTurnLoading(true);
@@ -173,18 +195,18 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         parsed = parseTurnJson(await callLLM(`${prompt}\n\n(Your previous reply was not valid JSON. Reply with ONLY the JSON object described above.)`, 1500));
       }
 
-      const { state: newExtractedState, deltaSize } = mergeExtractedStateDelta(extractedState, parsed.extractedDelta || {});
+      const { state: newExtractedState, deltaSize } = mergeExtractedStateDelta(extractedRef.current, parsed.extractedDelta || {});
       const newRecentDeltaSizes = userMsg ? [...recentDeltaSizes, deltaSize].slice(-10) : recentDeltaSizes;
       const finalTranscript = [...newTranscript, assistantTurnMessage(parsed)];
       const addedIds = collectDeltaIds(parsed.extractedDelta || {});
       setTranscript(finalTranscript);
-      setExtractedState(newExtractedState);
+      applyDraft(newExtractedState);
       setUndoStack([]);
       setRecentDeltaSizes(newRecentDeltaSizes);
       if (addedIds.length) setLastTurnIds(addedIds);
       if (readAloudRef.current) speak(spokenText(finalTranscript[finalTranscript.length - 1]));
 
-      await updateInterviewSession(currentSessionId, {
+      await saveSession(currentSessionId, {
         transcript: finalTranscript,
         extracted_state: newExtractedState,
         formalised_at: null,
@@ -262,7 +284,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     setActiveStrategy(newId);
     setSwitchSuggestion(null);
     setTranscript(noteTranscript);
-    if (sessionId) updateInterviewSession(sessionId, { active_strategy: newId, transcript: noteTranscript });
+    if (sessionId) saveSession(sessionId, { active_strategy: newId, transcript: noteTranscript });
   }
 
   async function startNewInterview() {
@@ -271,7 +293,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     setSessionId(null);
     creatingSessionRef.current = null;
     setTranscript([]);
-    setExtractedState(emptyExtractedState());
+    applyDraft(emptyExtractedState());
     setRecentDeltaSizes([]);
     setSwitchSuggestion(null);
     setCompleteDismissed(false);
@@ -290,14 +312,14 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   // so the Draw-map banner can point back if the draft was already formalised.
   function commitDraftEdit(nextState) {
     if (!nextState || nextState === extractedState) return;
-    setExtractedState(nextState);
+    applyDraft(nextState);
     setSwitchSuggestion(null);
     setCompleteDismissed(false);
     if (sessionId) {
-      Promise.resolve(updateInterviewSession(sessionId, {
+      saveSession(sessionId, {
         extracted_state: nextState,
         formalised_at: null,
-      })).catch(() => { /* next chat turn retries saving the draft */ });
+      });
     } else if (modelId && userId) {
       // Drawing before any chat: the draft needs a saved session to live in.
       // One creation at a time, so quick taps don't make several sessions.
@@ -307,7 +329,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         creatingSessionRef.current = null;
         if (!data?.id) return;
         setSessionId(prev => prev || data.id);
-        return updateInterviewSession(data.id, { extracted_state: latestDraftRef.current, formalised_at: null });
+        return saveSession(data.id, { extracted_state: latestDraftRef.current, formalised_at: null });
       }).catch(() => { creatingSessionRef.current = null; });
     }
     latestDraftRef.current = nextState;
@@ -325,6 +347,10 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   function saveElementEdit(e, el) {
     e.preventDefault();
     if (!editElementDraft.name.trim()) return;
+    if (draftNameTakenByOther(extractedState, el.id, editElementDraft.name)) {
+      setSaveProblem(`"${editElementDraft.name.trim()}" is already in the picture. Choose a different name.`);
+      return;
+    }
     commitDraftEdit(editDraftElement(extractedState, el.id, editElementDraft));
     setEditingElementId(null);
   }
@@ -762,7 +788,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             disabled={turnLoading} onAddVariable={drawVariable} onAddLink={drawLink} />
           {isMobile && elements.length >= 2 && (
             <div data-testid="phone-picture" style={{ marginBottom: t.space.md }}>
-              <DraftMapPreview state={tapMapState} compact height={280} testId="phone-map-preview" {...mapTap} />
+              <DraftMapPreview state={tapMapState} compact largeText height={280} testId="phone-map-preview" {...mapTap} />
             </div>
           )}
         </>
@@ -1085,6 +1111,12 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                 <button type="button" onClick={openReview} style={{ ...smallBtn, borderColor: d.success, color: d.success }}>Check the picture</button>
                 <button type="button" onClick={() => setCompleteDismissed(true)} style={smallBtn}>Keep going</button>
               </div>
+            </div>
+          )}
+
+          {saveProblem && (
+            <div role="alert" style={{ marginTop: t.space.sm, padding: t.space.sm, borderRadius: t.radius.md, border: `1px solid ${d.danger || d.border}`, background: d.surfaceAlt, fontSize: t.fontSize.sm, color: d.text }}>
+              {saveProblem}
             </div>
           )}
 

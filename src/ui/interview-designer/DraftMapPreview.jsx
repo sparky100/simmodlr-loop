@@ -32,7 +32,7 @@ function boxEdge(center, toward, hw, hh) {
 // it, tap another to link them, tap a link's sign to change it, tap empty space
 // to cancel. onNodeTap(id), onSignTap(linkId) and onBackgroundTap() are given
 // only when the host wants the map editable.
-export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null, moveMode = false, onMoveEnd = null }) {
+export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null, moveMode = false, onMoveEnd = null, largeText = false }) {
   const editable = !!(onNodeTap || onSignTap || (moveMode && onMoveEnd));
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -220,7 +220,7 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
               style={dragging ? { cursor: drag?.id === el.id ? 'grabbing' : 'grab' } : onNodeTap ? { cursor: 'pointer' } : undefined}>
               {(() => {
                 const shape = ROLE_SHAPE[el.role] || ROLE_SHAPE.factor;
-                const lines = wrapName(el.name);
+                const lines = wrapName(el.name, largeText ? 13 : 20);
                 const guessed = el.basis === 'inferred';
                 return (
                   <>
@@ -233,7 +233,7 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
                         fill="none" stroke={d.accent} strokeWidth={3} pointerEvents="none" />
                     )}
                     {lines.map((line, i) => (
-                      <text key={i} x={p.x} y={p.y + 4 + (i - (lines.length - 1) / 2) * 14} textAnchor="middle" fontSize={12} fontWeight={600} fill={d.text} fontFamily="inherit">{line}</text>
+                      <text key={i} x={p.x} y={p.y + (largeText ? 6 : 4) + (i - (lines.length - 1) / 2) * (largeText ? 21 : 14)} textAnchor="middle" fontSize={largeText ? 19 : 12} fontWeight={600} fill={d.text} fontFamily="inherit">{line}</text>
                     ))}
                   </>
                 );

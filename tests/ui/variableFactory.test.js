@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { createVariable, VARIABLE_LIST_KEY } from '../../src/ui/shared/variableFactory.js';
+import { createVariable, uniqueVariableName, VARIABLE_LIST_KEY } from '../../src/ui/shared/variableFactory.js';
 
 describe('createVariable', () => {
   test('produces the canonical fresh rows addNode used to build', () => {
@@ -37,5 +37,23 @@ describe('VARIABLE_LIST_KEY', () => {
       stock: 'stocks', flow: 'flows', auxiliary: 'auxiliaries', constant: 'constants',
       tableFunction: 'tableFunctions', annotation: 'annotations',
     });
+  });
+});
+
+describe('unique default names', () => {
+  const model = { stocks: [{ id: 's2', name: 'Stock 2' }, { id: 's3', name: 'Stock 3' }], flows: [], auxiliaries: [{ id: 'a1', name: 'Stock 4' }], constants: [], tableFunctions: [] };
+
+  test('a new variable never reuses the name of an existing one, whatever the kind', () => {
+    // Two stocks left after "Stock 1" was deleted: the index-based name would be "Stock 3" again.
+    expect(createVariable('stock', 'x', 2).name).toBe('Stock 3');
+    expect(createVariable('stock', 'x', 2, model).name).toBe('Stock 5');
+    expect(createVariable('stock', 'x', 0, { stocks: [] }).name).toBe('Stock 1');
+  });
+
+  test('uniqueVariableName numbers copies and respects names added in the same batch', () => {
+    const m = { stocks: [{ id: 's', name: 'Cash copy' }], flows: [], auxiliaries: [], constants: [], tableFunctions: [] };
+    expect(uniqueVariableName(m, 'Cash copy')).toBe('Cash copy 2');
+    expect(uniqueVariableName(m, 'Cash copy', new Set(['Cash copy 2']))).toBe('Cash copy 3');
+    expect(uniqueVariableName(m, 'Cash')).toBe('Cash');
   });
 });

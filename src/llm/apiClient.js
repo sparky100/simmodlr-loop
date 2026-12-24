@@ -108,13 +108,28 @@ function extractTokenFromSsePayload(payload) {
 // Assistant answers could be missing words nondeterministically under
 // real network conditions. With `flush: true` (stream end) the tail is
 // processed too instead of carried.
-function consumeSseEvents(buffer, onToken, { flush = false } = {}) {
+function consumeSseEvents(buffer, onToken, { flush = false, onMeta } = {}) {
   const events = buffer.split(/\r?\n\r?\n/);
   const tail = flush ? '' : (events.pop() ?? '');
   for (const event of events) {
     const dataLines = event.split(/\r?\n/).filter(line => line.startsWith('data:')).map(line => line.slice(5).trim());
     if (!dataLines.length) continue;
-    const token = extractTokenFromSsePayload(dataLines.join('\n'));
+    const payload = dataLines.join('\n');
+    // A provider error mid-stream ("event: error", e.g. overloaded) and the
+    // stop reason ("max_tokens" = cut off) used to be dropped here, so a
+    // failed or truncated answer looked like a finished one.
+    if (onMeta && payload && payload !== '[DONE]') {
+      try {
+        const data = JSON.parse(payload);
+        if (data?.type === 'error' || (data?.error && !data?.delta)) {
+          const e = data.error;
+          onMeta({ error: typeof e === 'string' ? e : (e?.message || e?.type || 'The AI service reported an error') });
+        }
+        const stop = data?.delta?.stop_reason || data?.stop_reason || data?.choices?.[0]?.finish_reason;
+        if (stop === 'max_tokens' || stop === 'length') onMeta({ truncated: true });
+      } catch { /* not JSON: token extraction below ignores it too */ }
+    }
+    const token = extractTokenFromSsePayload(payload);
     if (token) onToken(token);
   }
   return tail;
@@ -169,16 +184,21 @@ export async function streamNarrative(prompt, { onToken, onComplete, onError, si
     // multi-byte characters.
     let residual = '';
     let done = false;
+    let streamError = null;
+    let truncated = false;
+    const onMeta = meta => { if (meta.error) streamError = streamError || meta.error; if (meta.truncated) truncated = true; };
     while (!done) {
       const result = await reader.read();
       done = result.done;
       if (result.value) {
         residual += decoder.decode(result.value, { stream: !done });
-        residual = consumeSseEvents(residual, token => onToken?.(token));
+        residual = consumeSseEvents(residual, token => onToken?.(token), { onMeta });
       }
     }
-    if (residual) consumeSseEvents(residual, token => onToken?.(token), { flush: true });
-    onComplete?.();
+    if (residual) consumeSseEvents(residual, token => onToken?.(token), { flush: true, onMeta });
+    if (streamError) throw new Error(`The AI service stopped partway: ${streamError}`);
+    // Callers that ignore the argument behave exactly as before.
+    onComplete?.({ truncated });
   } catch (error) {
     if (error?.name === 'AbortError') return;
     onError?.(error);
@@ -198,7 +218,13 @@ export function callModelBuilder(prompt, maxTokens = 16000) {
     let text = '';
     streamNarrative(
       { kind: LLM_TASKS.MODEL_BUILDER, messages: [{ role: 'user', content: prompt }], maxTokens },
-      { onToken: token => { text += token; }, onComplete: () => resolve(text), onError: reject },
+      {
+        onToken: token => { text += token; },
+        onComplete: info => (info?.truncated
+          ? reject(new Error('The AI reply was cut off before it finished (output limit reached).'))
+          : resolve(text)),
+        onError: reject,
+      },
     );
   });
 }

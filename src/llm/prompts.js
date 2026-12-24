@@ -1,5 +1,6 @@
 // All prompt builder functions for Loop LLM calls.
 
+import { extractJson } from './extractJson.js';
 import { namedMechanisms } from '../engine/loopPaths.js';
 import { MODEL_INTERCHANGE_GUIDE } from '../engine/modelInterchange.js';
 import { FUNCTION_CATALOG } from '../engine/equations.js';
@@ -370,9 +371,10 @@ ${groundingBlockText(grounding)}`;
 
 export function parseExperimentProposals(text) {
   if (!text) return [];
+  // Found by the first '[' that holds valid JSON, so a sentence or code fence
+  // around the list no longer makes the whole reply read as empty.
   try {
-    const clean = text.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
-    const parsed = JSON.parse(clean);
+    const parsed = extractJson(text, { open: '[' });
     return Array.isArray(parsed) ? parsed : [];
   } catch (_) {
     return [];
@@ -734,12 +736,11 @@ ${fenceModelContent(modelSummary(model))}`;
 
 export function parseReportRecommendations(text) {
   if (!text) return [];
+  // Found by the first '[' that holds valid JSON, so a sentence or code fence
+  // around the list no longer makes the whole reply read as empty.
   try {
-    // Strip markdown fences if present
-    const clean = text.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
-    const parsed = JSON.parse(clean);
-    if (Array.isArray(parsed)) return parsed;
-    return [];
+    const parsed = extractJson(text, { open: '[' });
+    return Array.isArray(parsed) ? parsed : [];
   } catch (_) {
     return [];
   }

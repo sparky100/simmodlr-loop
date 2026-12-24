@@ -173,6 +173,15 @@ describe('editModel and save, on files', () => {
     expect(JSON.parse(await readFile(path.join(folder, 'Walk.json'), 'utf8')).evidence).toHaveLength(full.evidence.length);
     const forced = await save({ name: 'Walk', model: stripped, overwrite: true, allowLoss: true }, folder);
     expect(forced).toMatch(/^Saved/);
+    // The version that was replaced is kept, so the overwrite can be undone.
+    expect(forced).toMatch(/previous version is kept as Walk\.json\.bak/);
+    expect(JSON.parse(await readFile(path.join(folder, 'Walk.json.bak'), 'utf8')).evidence).toHaveLength(full.evidence.length);
+  });
+
+  test('a first save, or a save as a copy, makes no .bak', async () => {
+    await save({ name: 'Fresh', model: withExtras() }, folder);
+    await save({ name: 'Fresh', model: withExtras() }, folder);
+    expect((await readdir(folder)).filter(f => f.endsWith('.bak'))).toEqual([]);
   });
 
   test('saving a copy of a model already in the folder says what the copy is missing', async () => {

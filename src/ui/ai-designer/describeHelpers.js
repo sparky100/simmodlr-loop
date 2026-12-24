@@ -3,6 +3,7 @@
 // down to llm/apiClient.js -> db/supabase.js (same reason as
 // preservedFields.js).
 
+import { extractJson } from '../../llm/extractJson.js';
 import { consumeLoopNameChanges, rebaseLoopNames } from '../../engine/loopPaths.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { buildModel } from '../../engine/index.js';
@@ -37,9 +38,7 @@ export function normalizeModelVars(model) {
 }
 
 export function parseModelJson(text) {
-  const jsonMatch = String(text || '').match(/\{[\s\S]*\}/);
-  const cleaned = jsonMatch ? jsonMatch[0] : String(text || '').replace(/```json?\n?/g, '').replace(/```/g, '').trim();
-  return JSON.parse(cleaned); // throws SyntaxError — caller handles it
+  return extractJson(text); // throws SyntaxError — caller handles it
 }
 
 export function isEmptyModel(model) {

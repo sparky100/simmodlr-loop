@@ -46159,7 +46159,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.117";
+var VERSION = "0.8.120";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -46417,6 +46417,9 @@ function withSet(model, set) {
 }
 function changedLine(changes) {
   return changes.length ? [`With: ${changes.join(", ")} (the model file is unchanged).`] : [];
+}
+function runDt(model, config2) {
+  return num2(config2.dt ?? model.experimentDefaults?.dt, 0.25);
 }
 function guardTotalSteps(model, config2, runs) {
   const ed = model.experimentDefaults || {};
@@ -47291,16 +47294,20 @@ async function assertModel(args, folder) {
   );
   const summary = testSummary(outcomes);
   const goalFailed = goalAssertions.filter((g) => g.evaluated && !g.pass).length;
+  const goalPassed = goalAssertions.filter((g) => g.evaluated && g.pass).length;
+  const goalUnevaluated = goalAssertions.length - goalPassed - goalFailed;
   const failed = summary.failed + goalFailed;
+  const passed = summary.passed + goalPassed;
+  const unevaluated2 = summary.unevaluated + goalUnevaluated;
   const total = summary.total + goalAssertions.length;
   if (args.format === "json") {
     return asJson({
       ok: true,
       model: { name: model.name || "model" },
       changes,
-      passed: summary.passed,
+      passed,
       failed,
-      unevaluated: summary.unevaluated,
+      unevaluated: unevaluated2,
       total,
       tests: outcomes.map((o) => ({
         id: o.id,
@@ -47450,7 +47457,7 @@ async function critique(args, folder) {
   try {
     const config2 = runConfig(model, args);
     result = runOnce(model, config2);
-    const dt = model.experimentDefaults?.dt;
+    const dt = runDt(model, config2);
     if (dt > 0) {
       try {
         halved = runOnce(model, { ...config2, dt: dt / 2 });
@@ -47883,12 +47890,22 @@ ${text3}`;
     stampMissing: !exportedFromLoop
   });
   const full = resolveInFolder(folder, file);
+  let backedUp = false;
+  if (overwritesIt) {
+    try {
+      await copyFile(full, `${full}.bak`);
+      backedUp = true;
+    } catch {
+    }
+  }
   await writeFile(full, `${JSON.stringify(savedModel, null, 2)}
 `, "utf8");
   const status = errors.length ? `with ${errors.length} error${errors.length === 1 ? "" : "s"} (Loop will offer to import it anyway, but it won't run until they're fixed)` : warnings.length ? `with ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : "with no errors or warnings";
   const lossNote = lost.length && !overwritesIt ? `
 Note: compared with the existing "${existing.file}", this copy is missing ${lost.join(", ")}. If that was not intended, use loop_edit_model on "${existing.file}" instead, which keeps everything it does not change.` : "";
-  return `Saved "${name}" as ${full} ${status}.
+  const backupNote = backedUp ? `
+The previous version is kept as ${path.basename(full)}.bak.` : "";
+  return `Saved "${name}" as ${full} ${status}.${backupNote}
 To open it in Loop: loop_open_in_app with file "${file}", or Model Library \u2192 + New Model \u2192 Import JSON \u2192 choose "${file}".${lossNote}`;
 }
 var DEFAULT_APP_URL = "https://loop.simmodlr.app";
@@ -48025,7 +48042,7 @@ async function assess(args, folder) {
   const config2 = runConfig(model, args);
   const result = runOnce(model, config2);
   let halved = null;
-  const dt = model.experimentDefaults?.dt;
+  const dt = runDt(model, config2);
   if (dt > 0) {
     try {
       halved = runOnce(model, { ...config2, dt: dt / 2 });

@@ -84,6 +84,9 @@ export default function HistoryPanel({ modelId, model, onSelectRun, comparisonId
   // reproduced. Both are "one at a time" states, so a single id each.
   const [editingNoteId, setEditingNoteId] = useState(null);
   const [reproducingId, setReproducingId] = useState(null);
+  // A failed delete/rename/note/archive used to look as if it had worked: the
+  // row changed on screen and came back on the next load. Say so instead.
+  const [actionError, setActionError] = useState(null);
 
   useEffect(() => {
     setLoading(true);
@@ -149,9 +152,17 @@ export default function HistoryPanel({ modelId, model, onSelectRun, comparisonId
   }
 
   async function deleteSelected() {
-    for (const id of selectedIds) await deleteRun(id);
-    setRuns(prev => prev.filter(r => !selectedIds.has(r.id)));
-    setSelectedIds(new Set());
+    const deleted = new Set();
+    let failure = null;
+    for (const id of selectedIds) {
+      const { error } = (await deleteRun(id)) || {};
+      if (error) failure = error; else deleted.add(id);
+    }
+    setRuns(prev => prev.filter(r => !deleted.has(r.id)));
+    setSelectedIds(new Set([...selectedIds].filter(id => !deleted.has(id))));
+    setActionError(failure
+      ? `Could not delete ${selectedIds.size - deleted.size} of ${selectedIds.size} run${selectedIds.size === 1 ? '' : 's'}: ${failure.message || 'the change was refused'}.`
+      : null);
   }
 
   // E: inline rename — mirrors VersionHistoryPanel.jsx's own
@@ -162,7 +173,9 @@ export default function HistoryPanel({ modelId, model, onSelectRun, comparisonId
   // identical rows differing only by a meaningless seed number, with no way
   // to fix a name after the fact.
   async function handleRename(id, label) {
-    await updateRun(id, { run_label: label });
+    const { error } = (await updateRun(id, { run_label: label })) || {};
+    if (error) { setActionError(`Could not rename the run: ${error.message || 'the change was refused'}.`); return; }
+    setActionError(null);
     setRuns(rs => rs.map(r => r.id === id ? { ...r, run_label: label } : r));
     // Keeps useRunComparison's cache in sync -- without this, a run
     // selected for comparison before being renamed here would keep
@@ -177,7 +190,9 @@ export default function HistoryPanel({ modelId, model, onSelectRun, comparisonId
   // (sd_runs.notes) and nothing ever wrote it, so the field was pure
   // dead weight: every run's note was the empty string.
   async function handleNoteSave(id, notes) {
-    await updateRun(id, { notes });
+    const { error } = (await updateRun(id, { notes })) || {};
+    if (error) { setActionError(`Could not save the note: ${error.message || 'the change was refused'}.`); return; }
+    setActionError(null);
     setRuns(rs => rs.map(r => r.id === id ? { ...r, notes } : r));
     setEditingNoteId(null);
   }
@@ -185,7 +200,9 @@ export default function HistoryPanel({ modelId, model, onSelectRun, comparisonId
   // Archive — files a run away without deleting it. Archived runs stay in
   // the database and can be brought back; they are just out of the way.
   async function handleArchive(id, archived) {
-    await updateRun(id, { archived });
+    const { error } = (await updateRun(id, { archived })) || {};
+    if (error) { setActionError(`Could not ${archived ? 'archive' : 'restore'} the run: ${error.message || 'the change was refused'}.`); return; }
+    setActionError(null);
     setRuns(rs => rs.map(r => r.id === id ? { ...r, archived } : r));
   }
 
@@ -214,6 +231,11 @@ export default function HistoryPanel({ modelId, model, onSelectRun, comparisonId
           guess or hover a tooltip. Only rendered when the Compare affordance
           itself is wired in (onToggleCompare), matching that opt-in prop's
           own convention. */}
+      {actionError && (
+        <div role="alert" style={{ margin: `0 0 ${t.space.md} 0`, padding: '8px 10px', border: `1px solid ${d.danger}`, borderRadius: t.radius.md, background: d.danger + '14', color: d.danger, fontSize: t.fontSize.xs }}>
+          {actionError}
+        </div>
+      )}
       {onToggleCompare && (
         <p style={{ margin: `0 0 ${t.space.md} 0`, fontSize: t.fontSize.xs, color: d.textMuted }}>
           {viewingLabel

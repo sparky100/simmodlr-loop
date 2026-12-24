@@ -4,5 +4,5 @@
 // (ExecutePanel.jsx, FeedbackModal.jsx, AboutModal.jsx) — centralized here
 // so a bump only ever needs to happen once.
 export const ENGINE_VERSION = typeof import.meta !== 'undefined' && import.meta.env
-  ? (import.meta.env.VITE_ENGINE_VERSION || '0.7.0')
-  : '0.7.0';
+  ? (import.meta.env.VITE_ENGINE_VERSION || '0.7.1')
+  : '0.7.1';

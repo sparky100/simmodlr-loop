@@ -282,7 +282,9 @@ export default function ScenarioPanel({ model, modelId, userId, onResults, onOpe
       setProposalError(null);
       setProposalMode(false);
     } else {
-      await createScenario(modelId, userId, name, overrides, description);
+      const { error: err } = (await createScenario(modelId, userId, name, overrides, description)) || {};
+      if (err) { setProposalError(err.message || 'Could not save the scenario.'); return; }
+      setProposalError(null);
     }
     setShowForm(false);
     reload();
@@ -296,13 +298,17 @@ export default function ScenarioPanel({ model, modelId, userId, onResults, onOpe
   }
 
   async function handleUpdate(name, overrides, description) {
-    await updateScenario(editingScenario.id, { name, overrides, description });
+    const { error: err } = (await updateScenario(editingScenario.id, { name, overrides, description })) || {};
+    if (err) { setProposalError(err.message || 'Could not save the scenario.'); return; }
+    setProposalError(null);
     setEditingScenario(null);
     reload();
   }
 
   async function handleDelete(id) {
-    await deleteScenario(id);
+    const { error: err } = (await deleteScenario(id)) || {};
+    if (err) { setProposalError(err.message || 'Could not delete the scenario.'); return; }
+    setProposalError(null);
     setSelected(s => { const n = { ...s }; delete n[id]; return n; });
     if (editingScenario?.id === id) setEditingScenario(null);
     reload();
