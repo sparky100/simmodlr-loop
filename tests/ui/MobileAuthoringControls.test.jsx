@@ -67,10 +67,10 @@ describe('mobile authoring controls', () => {
     expect(toolbar.getByRole('button', { name: 'Diagram' }).textContent).toBe('Diagram');
     expect(toolbar.getByRole('button', { name: /Documentation/ }).textContent).toContain('Documentation');
   });
-  test.each([360, 390, 430])('%ipx Define keeps all categories in a local scroll row and scrolls the active tab into view', width => {
+  test.each([360, 390, 430])('%ipx Details keeps all categories in a local scroll row and scrolls the active tab into view', width => {
     viewport(width);
     render(<FormsEditor model={model} onChange={vi.fn()} />);
-    const row = screen.getByRole('tablist', { name: 'Define categories' });
+    const row = screen.getByRole('tablist', { name: 'Details categories' });
     expect(row.style.flexWrap).toBe('nowrap');
     expect(row.style.overflowX).toBe('auto');
     expect(within(row).getAllByRole('tab').map(tab => tab.textContent)).toEqual([

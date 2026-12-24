@@ -415,16 +415,16 @@ describe('Locate on canvas action', () => {
   });
 });
 
-describe('Edit in Define action', () => {
+describe('Edit in Details action', () => {
   test('absent when the onFocusVariableInDefine prop is not provided', () => {
     render(<TableTab model={baseModel()} onChange={() => {}} />);
-    expect(screen.queryByLabelText('Edit rate in Define')).toBeNull();
+    expect(screen.queryByLabelText('Edit rate in Details')).toBeNull();
   });
 
   test('clicking a row\'s button calls onFocusVariableInDefine with that variable\'s id', () => {
     const onFocusVariableInDefine = vi.fn();
     render(<TableTab model={baseModel()} onChange={() => {}} onFocusVariableInDefine={onFocusVariableInDefine} />);
-    fireEvent.click(screen.getByLabelText('Edit rate in Define'));
+    fireEvent.click(screen.getByLabelText('Edit rate in Details'));
     expect(onFocusVariableInDefine).toHaveBeenCalledTimes(1);
     expect(onFocusVariableInDefine).toHaveBeenCalledWith('a1');
   });
@@ -434,7 +434,7 @@ describe('Edit in Define action', () => {
     const onFocusVariableInDefine = vi.fn();
     render(<TableTab model={baseModel()} onChange={() => {}} onFocusVariableInDefine={onFocusVariableInDefine} />);
     fireEvent.click(screen.getByLabelText('Expand kappa'));
-    fireEvent.click(screen.getByLabelText('Edit kappa in Define'));
+    fireEvent.click(screen.getByLabelText('Edit kappa in Details'));
     expect(onFocusVariableInDefine).toHaveBeenCalledWith('c1');
   });
 });

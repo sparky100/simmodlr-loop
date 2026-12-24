@@ -171,4 +171,21 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(await screen.findByTestId('draw-map')).toBeTruthy();
     expect(screen.queryByTestId('interview-draft-banner')).toBeNull();
   });
+
+  test('Design sub-tabs read Describe, Draw, Variables, Details, Ask', async () => {
+    latestSession = null;
+    renderDetail();
+    await screen.findByTestId('draw-map');
+    const labels = ['Describe', 'Draw', 'Variables', 'Details', 'Ask'];
+    const buttons = screen.getAllByRole('button').filter(b => labels.includes(b.textContent));
+    expect(buttons.map(b => b.textContent)).toEqual(labels);
+  });
+
+  test('an empty model entered through the Design tab opens on Describe', async () => {
+    latestSession = null;
+    renderDetail({ initialModelView: undefined });
+    fireEvent.click(await screen.findByRole('tab', { name: /Design/ }));
+    expect(await screen.findByTestId('describe-panel')).toBeTruthy();
+    expect(screen.queryByTestId('draw-map')).toBeNull();
+  });
 });

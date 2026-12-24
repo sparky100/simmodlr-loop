@@ -21,8 +21,8 @@ export default function CausalLinkBasis({ model, link, onOpenFormula }) {
         <div>{location.destinationName} · {location.label}</div>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: t.fontMono, margin: '6px 0' }}>{parts}</pre>
         {onOpenFormula && <button type="button" onClick={() => onOpenFormula(location.destinationId, location)}
-          aria-label={`Open ${location.destinationName}: ${location.label} in Define`}
-          style={{ background: 'none', color: d.accent, border: `1px solid ${d.border}`, borderRadius: t.radius.sm, minHeight: 44, padding: '6px 8px', cursor: 'pointer' }}>Open formula in Define</button>}
+          aria-label={`Open ${location.destinationName}: ${location.label} in Details`}
+          style={{ background: 'none', color: d.accent, border: `1px solid ${d.border}`, borderRadius: t.radius.sm, minHeight: 44, padding: '6px 8px', cursor: 'pointer' }}>Open formula in Details</button>}
       </div>;
     })}
   </div>;

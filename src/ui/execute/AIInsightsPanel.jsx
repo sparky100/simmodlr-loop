@@ -137,7 +137,7 @@ export default function AIInsightsPanel({ model, result, sensitivityResults = nu
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', fontFamily: t.fontFamily }}>
       {/* Wraps rather than horizontally scrolling — same flexWrap pattern
-          FormsEditor.jsx's Define sub-tabs use. */}
+          FormsEditor.jsx's Details sub-tabs use. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', borderBottom: `1px solid ${d.border}`, flexShrink: 0 }}>
         <Tab label="Narrative" active={activeTab === 'Narrative'} onClick={() => setActiveTab('Narrative')} disabled={!result} d={d} />
         {/* Display label only ("Dominance", not "Loops") -- the internal

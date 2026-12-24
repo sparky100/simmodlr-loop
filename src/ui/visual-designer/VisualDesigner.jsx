@@ -4325,7 +4325,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
         </ReactFlow>
         {nodes.length === 0 && (
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', color: d.textMuted, fontSize: t.fontSize.sm, textAlign: 'center', padding: t.space.lg }}>
-            {isMobile ? `Use the + buttons in Variables to add ${NODE_LABELS.stock.plural.toLowerCase()}, ${NODE_LABELS.flow.plural.toLowerCase()}, and other variables, or use Define` : `Click + to add your first ${NODE_LABELS.stock.singular}, or drag from the Variables panel — or use Define`}
+            {isMobile ? `Use the + buttons in Variables to add ${NODE_LABELS.stock.plural.toLowerCase()}, ${NODE_LABELS.flow.plural.toLowerCase()}, and other variables, or use Details` : `Click + to add your first ${NODE_LABELS.stock.singular}, or drag from the Variables panel — or use Details`}
           </div>
         )}
 

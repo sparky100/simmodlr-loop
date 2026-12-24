@@ -110,9 +110,9 @@ describe('TableTab — formula names', () => {
 });
 
 describe("TableTab", () => {
-test('heading reads "Edit", not "Table"', () => {
+test('heading reads "Variables", not "Table"', () => {
     render(<TableTab model={baseModel()} onChange={() => {}} />);
-    expect(screen.getByText('Edit')).toBeTruthy();
+    expect(screen.getByText('Variables')).toBeTruthy();
     expect(screen.queryByText('Table')).toBeNull();
   });
 

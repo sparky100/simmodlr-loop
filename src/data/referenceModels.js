@@ -179,7 +179,7 @@ Both start as rough guesses (0.015 and 0.1), and they are wrong. The market size
 
 **How the model works.** It is a Bass diffusion model with one flow, **adoption** = (advertising_effect + word_of_mouth x customers / market_size) x potential_customers, moving households from **potential_customers** to **customers**. Two feedback loops shape the curve: word of mouth is **reinforcing** (more customers bring in more customers, giving the steep middle of the S), and running out of potential customers is **balancing** (each sign-up leaves fewer households to sign up, flattening the top). Nobody cancels, so customers only rise.
 
-The sales figures live in **Design → Define → Evidence** ("Quarterly sales records"), attached to **customers**. That attachment is what Fit to data compares against.
+The sales figures live in **Design → Details → Evidence** ("Quarterly sales records"), attached to **customers**. That attachment is what Fit to data compares against.
 
 ## Step 1: Run the model
 
@@ -208,7 +208,7 @@ Press **Apply these values to the model**, then **Re-run and check the fit**. Th
 - **A good fit is not proof.** It shows these rates are consistent with this data. Before relying on them, check they are believable: is 0.4% of households a month signing up from advertising alone plausible?
 - **Only fit what you don't know.** Fixing market_size from outside knowledge keeps the search honest. Fitting everything at once can find odd combinations that match the data for the wrong reasons.
 - **The data only covers what happened.** The fitted model is most trustworthy inside the range it was fitted to: three years, one region.
-- **To try it again**, set the two rates back to 0.015 and 0.1 in Define, or change them to anything you like, and repeat steps 1–4.
+- **To try it again**, set the two rates back to 0.015 and 0.1 in Details, or change them to anything you like, and repeat steps 1–4.
 
 *The sales figures are illustrative, generated from known rates plus a little noise, so you can see calibration recover them.*`,
     stocks: [
@@ -279,7 +279,7 @@ The workbook is **streaming-subscribers.xlsx**, at **/samples/streaming-subscrib
 
 ## Step 2: Look at the data the model already holds
 
-Open **Design → Define → Evidence**. There are two data records: **Monthly subscribers** (attached to the **subscribers** stock) and **Monthly cancellations** (attached to the **cancellations** flow). Each is a table of time and value. The time is in months from 1 January 2024: the first of each month is 0, about 1.02, about 1.97 and so on, because months are not all the same length.
+Open **Design → Details → Evidence**. There are two data records: **Monthly subscribers** (attached to the **subscribers** stock) and **Monthly cancellations** (attached to the **cancellations** flow). Each is a table of time and value. The time is in months from 1 January 2024: the first of each month is 0, about 1.02, about 1.97 and so on, because months are not all the same length.
 
 ## Step 3: Import it yourself
 
@@ -303,7 +303,7 @@ In **Improve the fit** tick **advertising_effect**, **word_of_mouth** and **chur
 
 ## Step 6: Read the data inside the model with DATA()
 
-The two records are also **data series**. Open one in **Design → Define → Evidence** and look under **Use in equations**: the first is named **monthly_subscribers** (unit households, joined with a line between points), the second **monthly_cancellations**, and both say where they came from (**Imported from streaming-subscribers.xlsx, sheet Monthly data**, with the date and a fingerprint of the numbers) and that the **data runs to** 1 December 2025. If you set **Updated** to monthly, Loop warns once that date has passed with no newer import.
+The two records are also **data series**. Open one in **Design → Details → Evidence** and look under **Use in equations**: the first is named **monthly_subscribers** (unit households, joined with a line between points), the second **monthly_cancellations**, and both say where they came from (**Imported from streaming-subscribers.xlsx, sheet Monthly data**, with the date and a fingerprint of the numbers) and that the **data runs to** 1 December 2025. If you set **Updated** to monthly, Loop warns once that date has passed with no newer import.
 
 Any equation can read a series by name with **DATA(series)**. Here two auxiliaries do:
 
@@ -1033,12 +1033,12 @@ A segmented model should not become one copy of the model per segment. This temp
 - **Differences are parameters.** \`initial_customers\` and \`growth_rate\` are subscripted constants with one value per region. To change West's growth, change its value — not the equation.
 - **The opening balance is a named step.** The stock starts from \`opening_customers\`, a helper auxiliary with its own description, rather than from a bare constant. The starting formula reads as a step, and each step can carry its own description and evidence.
 - **The total is computed once.** \`total_customers = SUM(customers)\` is a scalar auxiliary. Reports and goals reference it; no segment equation recomputes the total.
-- **The model proves the total.** The Tests tab carries a conservation check, **Total = sum of segments**, and a per-element goal for East. Add a second segment with Define → Subscripts and the editor asks how to seed its values instead of leaving them at 0.
+- **The model proves the total.** The Tests tab carries a conservation check, **Total = sum of segments**, and a per-element goal for East. Add a second segment with Details → Subscripts and the editor asks how to seed its values instead of leaving them at 0.
 - **Evidence lives with the segment.** The East and West customer series are attached to \`customers[East]\` and \`customers[West]\`, so Run → Fit to data scores each region separately. A whole-variable record on a subscripted variable is reported as ambiguous, not merged.
 
 **How the model works.** Each region's customers grow at a fixed rate on their own base, a single **reinforcing** loop (more customers, more new customers), so both grow exponentially with nothing to slow them. Over 10 years East grows from 1,200 to about 2,670 and West from 800 to about 1,320, a total of about 3,990, so both goals are met.
 
-Try: open Run → Tests to see the conservation check and the per-element goal; change West's \`growth_rate\` in Define; run again. The total and the segment chart move together.`,
+Try: open Run → Tests to see the conservation check and the per-element goal; change West's \`growth_rate\` in Details; run again. The total and the segment chart move together.`,
     subscriptRanges: [{ id: 'region', name: 'Region', elements: ['East', 'West'] }],
     stocks: [
       {

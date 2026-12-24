@@ -97,7 +97,7 @@ export default function ExecuteShell({ model, modelId, validationErrors, userId,
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       {/* Wraps rather than horizontally scrolling on a narrow screen —
-          same flexWrap pattern FormsEditor.jsx's Define sub-tabs use. */}
+          same flexWrap pattern FormsEditor.jsx's Details sub-tabs use. */}
       {!zenMode && (
         <div
           data-testid="run-subtabs"

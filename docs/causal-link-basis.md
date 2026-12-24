@@ -5,7 +5,7 @@ historical origin of an arrow. Equation dependencies list all supported formula
 locations: flow/auxiliary equations, stock initial equations and their per-element
 overrides. The engine parser establishes the dependency; tokenizer offsets
 highlight exact variable references, excluding function names and subscript labels.
-Open formula in Define expands the destination card and focuses the relevant
+Open formula in Details expands the destination card and focuses the relevant
 editor, selecting its first source reference. All occurrences are highlighted in
 the inspector.
 
@@ -30,9 +30,9 @@ top-level `provenance` map (`src/engine/provenance.js`) recording origin,
 stated/inferred basis and review status; it is independent of this
 formula-support Basis and does not retro-tag existing arrows.
 
-## Define → Causal Links
+## Details → Causal Links
 
-The Define category lists existing arrows; opening it never synchronises or
+The Details category lists existing arrows; opening it never synchronises or
 regenerates links. From/To searches, relationship polarity and status filters
 combine independently. Desktop and mobile use collapsed, expandable form entries,
 with named endpoints, relationship type and status in the header. Only expanded

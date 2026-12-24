@@ -375,7 +375,7 @@ describe('InspectorPanel — Evidence/Assumptions stay editable across re-render
 });
 
 describe('InspectorPanel — evidence and assumption text boxes', () => {
-  test('are multi-line, like the Define cards', () => {
+  test('are multi-line, like the Details cards', () => {
     const model = {
       ...baseModel,
       constants: [{ id: 'c1', name: 'total_population' }],
@@ -473,11 +473,11 @@ describe('InspectorPanel — evidence source', () => {
   });
 });
 
-// BackingSection's reciprocal "Open in Define" jump icon (IconLink) — lets
+// BackingSection's reciprocal "Open in Details" jump icon (IconLink) — lets
 // an evidence/assumption chip shown here open that same record's own card
-// on the Define tab's Evidence/Assumptions list (FormsEditor.jsx), instead
+// on the Details tab's Evidence/Assumptions list (FormsEditor.jsx), instead
 // of only being editable inline from wherever it happens to be attached.
-describe('InspectorPanel — BackingSection "Open in Define" jump icon', () => {
+describe('InspectorPanel — BackingSection "Open in Details" jump icon', () => {
   afterEach(() => onChange.mockClear());
 
   function modelWithEvidence() {
@@ -491,13 +491,13 @@ describe('InspectorPanel — BackingSection "Open in Define" jump icon', () => {
 
   test('absent when onSwitchToForms is not provided', () => {
     render(<InspectorPanel selectedId="c1" selectedType="constant" model={modelWithEvidence()} onChange={onChange} />);
-    expect(screen.queryByLabelText('Open evidence in Define')).toBeNull();
+    expect(screen.queryByLabelText('Open evidence in Details')).toBeNull();
   });
 
   test('clicking it calls onSwitchToForms with the evidence record\'s id', () => {
     const onSwitchToForms = vi.fn();
     render(<InspectorPanel selectedId="c1" selectedType="constant" model={modelWithEvidence()} onChange={onChange} onSwitchToForms={onSwitchToForms} />);
-    fireEvent.click(screen.getByLabelText('Open evidence in Define'));
+    fireEvent.click(screen.getByLabelText('Open evidence in Details'));
     expect(onSwitchToForms).toHaveBeenCalledWith('ev1');
   });
 
@@ -510,7 +510,7 @@ describe('InspectorPanel — BackingSection "Open in Define" jump icon', () => {
       backingLinks: [{ id: 'bl1', recordType: 'assumption', recordId: 'as1', targetType: 'variable', targetId: 'c1' }],
     };
     render(<InspectorPanel selectedId="c1" selectedType="constant" model={model} onChange={onChange} onSwitchToForms={onSwitchToForms} />);
-    fireEvent.click(screen.getByLabelText('Open assumption in Define'));
+    fireEvent.click(screen.getByLabelText('Open assumption in Details'));
     expect(onSwitchToForms).toHaveBeenCalledWith('as1');
   });
 });

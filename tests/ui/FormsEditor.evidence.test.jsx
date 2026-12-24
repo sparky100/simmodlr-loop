@@ -117,7 +117,7 @@ describe('FormsEditor — Evidence/Assumptions tabs', () => {
     expect(latest.backingLinks).toHaveLength(0);
   });
 
-  test('jump icons on a linked chip: "Locate on canvas" fires onFocusVariable, "Edit in Define" switches tabs locally', () => {
+  test('jump icons on a linked chip: "Locate on canvas" fires onFocusVariable, "Edit in Details" switches tabs locally', () => {
     const model = {
       ...modelWithBackables(),
       evidence: [{ id: 'ev1', type: 'data', description: 'Census figure' }],
@@ -131,7 +131,7 @@ describe('FormsEditor — Evidence/Assumptions tabs', () => {
     fireEvent.click(screen.getByLabelText('Locate reservoir on canvas'));
     expect(onFocusVariable).toHaveBeenCalledWith('s1');
 
-    fireEvent.click(screen.getByLabelText('Edit reservoir in Define'));
+    fireEvent.click(screen.getByLabelText('Edit reservoir in Details'));
     expect(screen.getByRole('tab', { name: 'Stocks' }).getAttribute('aria-selected')).toBe('true');
   });
 
@@ -147,7 +147,7 @@ describe('FormsEditor — Evidence/Assumptions tabs', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Assumptions' }));
     expandRecords();
     expect(screen.getByLabelText(/^Locate .* on canvas$/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText(/^Edit .* in Define$/));
+    fireEvent.click(screen.getByLabelText(/^Edit .* in Details$/));
     expect(screen.getByRole('tab', { name: 'Causal Links' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('region', { name: 'Details reservoir to outflow' })).toBeTruthy();
   });
@@ -248,14 +248,14 @@ describe('FormsEditor evidence and assumption cards', () => {
     expect(screen.queryByLabelText('Evidence')).toBeNull();
   });
 
-  test('"Open in Define" from a variable lands on the record, expanded', () => {
+  test('"Open in Details" from a variable lands on the record, expanded', () => {
     render(<Live initial={{ ...baseModel(), evidence: [{ id: 'e1', name: 'A study name', type: 'literature', description: 'A study' }], assumptions: [],
       backingLinks: [{ id: 'bl1', recordType: 'evidence', recordId: 'e1', targetType: 'stock', targetId: 's1' }] }} />);
-    // The stock card's Evidence & assumptions section, from Define itself.
+    // The stock card's Evidence & assumptions section, from Details itself.
     fireEvent.click(screen.getAllByText('▸')[0]);
     fireEvent.click(screen.getByRole('button', { name: /Evidence & assumptions/ }));
     expect(screen.getByRole('button', { name: /Evidence & assumptions/ }).textContent).toContain('1 evidence, 0 assumptions');
-    fireEvent.click(screen.getByLabelText('Open evidence in Define'));
+    fireEvent.click(screen.getByLabelText('Open evidence in Details'));
     expect(screen.getByRole('tab', { name: 'Evidence' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('Evidence').value).toBe('A study');
   });

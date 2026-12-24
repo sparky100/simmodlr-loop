@@ -172,12 +172,12 @@ export function BackingSection({ model, onChange, d, inStyle, Field, targetType,
                     <option value="expert_judgment">Expert judgment</option>
                     <option value="anecdote">Anecdote</option>
                   </select>
-                  {/* Opens this record's own card on the Define tab's Evidence
+                  {/* Opens this record's own card on the Details tab's Evidence
                       list — reuses the same onSwitchToForms path the
-                      tableFunction "Edit in Define" button already takes;
+                      tableFunction "Edit in Details" button already takes;
                       FormsEditor's focusVariableId now resolves evidence/
                       assumption ids too (see FormsEditor.jsx's tabForVariable). */}
-                  {onSwitchToForms && <button onClick={() => onSwitchToForms(ev.id)} title="Open in Define" aria-label="Open evidence in Define" style={{ background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.textMuted, cursor: 'pointer', padding: '6px 8px', display: 'flex' }}><IconLink size={14} /></button>}
+                  {onSwitchToForms && <button onClick={() => onSwitchToForms(ev.id)} title="Open in Details" aria-label="Open evidence in Details" style={{ background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.textMuted, cursor: 'pointer', padding: '6px 8px', display: 'flex' }}><IconLink size={14} /></button>}
                   <button onClick={() => detach(bl.id)} title="Detach" aria-label="Detach evidence" style={{ background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.danger, cursor: 'pointer', padding: '6px 10px' }}><IconX size={14} /></button>
                 </div>
                 {ev.type === 'data' && (
@@ -218,7 +218,7 @@ export function BackingSection({ model, onChange, d, inStyle, Field, targetType,
                 <div style={{ display: 'flex', gap: t.space.xs, marginTop: t.space.xs }}>
                   <button onClick={() => detach(bl.id)} title="Detach" style={{ background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.danger, cursor: 'pointer', padding: '4px 10px', fontSize: t.fontSize.xs }}>Detach</button>
                   {/* Same onSwitchToForms reuse as the evidence chip's IconLink above. */}
-                  {onSwitchToForms && <button onClick={() => onSwitchToForms(as.id)} title="Open in Define" aria-label="Open assumption in Define" style={{ background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.textMuted, cursor: 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center' }}><IconLink size={12} /></button>}
+                  {onSwitchToForms && <button onClick={() => onSwitchToForms(as.id)} title="Open in Details" aria-label="Open assumption in Details" style={{ background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.textMuted, cursor: 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center' }}><IconLink size={12} /></button>}
                 </div>
                 {backCount > 1 && <div style={{ fontSize: '10px', color: d.textMuted, marginTop: '2px' }}>Also backs {backCount - 1} other element{backCount - 1 === 1 ? '' : 's'}</div>}
               </div>
@@ -570,7 +570,7 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
   if (!item) return null;
 
   // Routes through the same updateVariableField every other editor uses
-  // (Define, Table) — critically, a `name` patch goes through
+  // (Details, Table) — critically, a `name` patch goes through
   // renameVariableEverywhere instead of a bare merge, so retyping a
   // variable's name here propagates to every equation that references it
   // instead of silently orphaning them. Equation edits still get their
@@ -806,7 +806,7 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
                     </table>
                   </div>,
                 )}
-                <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, marginTop: `-${t.space.sm}` }}>Per-element values are edited on the Design tab's Define → Constants form.</p>
+                <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, marginTop: `-${t.space.sm}` }}>Per-element values are edited on the Design tab's Details → Constants form.</p>
               </>
             ) : item.isBoolean ? (
               Field({ label: 'Value' },
@@ -823,11 +823,11 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
       })()}
 
       {/* Every stock/flow/auxiliary/constant/table-function row carries
-          description/subModelId fields, editable here as well as from Define →
+          description/subModelId fields, editable here as well as from Details →
           FormsEditor.jsx, so a quick canvas edit doesn't need a tab switch.
           Annotations don't have these fields in the data model, so this is
           intentionally gated to the five variable kinds. Subscript
-          assignment is Define-only — a subscripted constant's value editor
+          assignment is Details-only — a subscripted constant's value editor
           (one input per element) doesn't have a compact form that fits this
           panel. */}
       {(selectedType === 'stock' || selectedType === 'flow' || selectedType === 'auxiliary' || selectedType === 'constant' || selectedType === 'tableFunction') &&
@@ -895,7 +895,7 @@ export default function InspectorPanel({ selectedId, selectedType, selectedLoop 
             <button
               onClick={() => onSwitchToForms(selectedId)}
               style={{ marginTop: t.space.sm, width: '100%', padding: '7px 10px', background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.accent, fontSize: t.fontSize.xs, cursor: 'pointer', fontWeight: t.fontWeight.medium }}
-            >Edit in Define → Table Functions</button>
+            >Edit in Details → Table Functions</button>
           )}
         </div>
       )}
