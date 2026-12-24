@@ -1,3 +1,15 @@
+## Interview map: a pair loop keeps a gap between its two boxes
+**Date:** December 2026 | **Status:** Complete
+
+On the compact Interview map (phone sheet and the desktop side panel, 640 units
+wide) a two-variable loop drawn next to other elements left no gap between its
+boxes, so the two arrows were hidden and only the sign badges showed. When the
+60% left for the ring cannot hold two boxes plus a 40-unit gap, the other
+elements now sit in a row underneath the pair. Wider maps are unchanged.
+Found in the Interview to Run walkthrough, 24 December.
+
+---
+
 ## Draw canvas: tap one variable, then another to link them
 **Date:** December 2026 | **Status:** Complete
 

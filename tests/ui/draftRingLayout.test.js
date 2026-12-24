@@ -73,3 +73,16 @@ describe('link routing', () => {
     expect(bend).toBe(16);
   });
 });
+
+describe('a pair loop on a narrow map', () => {
+  test('keeps a visible gap between the two boxes and puts the others underneath', () => {
+    const state = ring(2);
+    state.variables.push({ id: 'x', name: 'Customers', role: 'factor' }, { id: 'y', name: 'Footfall', role: 'outside' });
+    const layout = layoutDraftMap(draftElementList(state), { width: 640, height: 440, ringLoop: primaryRingLoop(state) });
+    const [a, b] = ['v0', 'v1'].map(id => layout.positions.get(id));
+    expect(Math.abs(a.x - b.x) - NODE_WIDTH).toBeGreaterThanOrEqual(40);
+    const x = layout.positions.get('x');
+    expect(x.y).toBeGreaterThan(a.y + 48);
+    expect(x.y).toBeLessThan(layout.boundary.y + layout.boundary.height);
+  });
+});
