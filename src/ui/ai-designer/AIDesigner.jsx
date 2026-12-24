@@ -50,6 +50,7 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
   const [input, setInput] = useState('');
   const [phase, setPhase] = useState(null); // null | status text while working
   const [candidate, setCandidate] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [candidateSource, setCandidateSource] = useState(null);
   const [candidateInterviewSessionId, setCandidateInterviewSessionId] = useState(null);
   const [candidateErrors, setCandidateErrors] = useState([]);
@@ -457,6 +458,9 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     setBehaviour([]);
   }
 
+  // On phones a new proposal opens its review sheet straight away; the banner reopens it.
+  useEffect(() => { setPreviewOpen(!!candidate); }, [candidate]);
+
   const staleProposal = !!candidateSource && JSON.stringify(model) !== JSON.stringify(candidateSource);
   const diff = useMemo(() => (candidate ? diffModels(hasExistingModel ? candidateSource : {}, candidate) : null), [candidate, candidateSource, hasExistingModel]);
   const diagramModel = useMemo(() => {
@@ -479,88 +483,8 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
   const linkBtn = { background: 'none', border: 'none', padding: 0, color: d.accent, cursor: 'pointer', fontSize: 'inherit', textDecoration: 'underline' };
   const box = { marginBottom: t.space.md, padding: t.space.sm, borderRadius: t.radius.md, fontSize: t.fontSize.sm, lineHeight: 1.5 };
 
-  return (
-    <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: '100%', minHeight: 0, fontFamily: t.fontFamily }}>
-      {/* Chat */}
-      <div style={isMobile
-        ? { flex: '0 0 50%', minHeight: 0, display: 'flex', flexDirection: 'column', borderBottom: `1px solid ${d.border}` }
-        : { width: '50%', display: 'flex', flexDirection: 'column', borderRight: `1px solid ${d.border}` }}>
-        <div style={{ flex: 1, overflowY: 'auto', padding: t.page.gutter, boxSizing: 'border-box', width: '100%', maxWidth: t.page.prose, margin: '0 auto' }}>
-          {messages.length === 0 && (
-            <div style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>
-              <p style={{ marginTop: 0 }}>Describe a system in plain language — a sentence or several paragraphs, e.g. “Model a simple SIR epidemic with 10,000 people.”</p>
-              {onSwitchMode && (
-                <p data-testid="describe-chooser">Know what you want? Describe it here. Exploring a problem? Let the{' '}
-                  <button type="button" style={linkBtn} onClick={() => onSwitchMode('interview')}>Interview</button> guide you.</p>
-              )}
-            </div>
-          )}
-          {messages.map((m, i) => isModelSummaryMessage(m) ? (
-            <div key={i} style={{ marginBottom: t.space.md, padding: '10px 12px', borderRadius: t.radius.md, background: d.surfaceAlt, border: `1px solid ${d.border}`, maxWidth: '85%' }}>
-              <ModelSummaryCard model={model} d={d} />
-            </div>
-          ) : (
-            <div key={i} style={{
-              marginBottom: t.space.md, padding: '8px 12px', borderRadius: t.radius.md,
-              background: m.role === 'user' ? d.accent : d.surfaceAlt, color: m.role === 'user' ? d.accentText : d.text,
-              marginLeft: m.role === 'user' ? 'auto' : 0, maxWidth: '85%', width: 'fit-content',
-              fontSize: t.fontSize.sm, lineHeight: 1.5, whiteSpace: 'pre-line',
-            }}>{m.content}</div>
-          ))}
-          {loading && <div role="status" style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>{phase}</div>}
-          {hasExistingModel && !loading && (
-            <div style={{ marginTop: t.space.sm }}>
-              <div style={{ marginBottom: t.space.sm }}>
-                <button type="button" data-testid="add-equations" onClick={() => addEquations()}
-                  title="Fill in the equations, starting values and units that are still empty. Values you already gave stay as they are."
-                  style={placeholders.length
-                    ? { ...pill, background: d.accent, color: d.accentText, borderColor: d.accent, fontWeight: t.fontWeight.semibold }
-                    : pill}>
-                  {placeholders.length ? `Add equations (${placeholders.length} still empty)` : 'All equations filled in'}
-                </button>
-                <button type="button" data-testid="add-units" onClick={addUnits}
-                  title="Fill in only the units that are empty. The AI's choices are listed as guesses for you to confirm; units you already set are never changed."
-                  style={{ ...pill, marginLeft: t.space.sm }}>
-                  Add units{missingUnits.length ? ` (${missingUnits.length} missing)` : ''}
-                </button>
-                {placeholders.length > 0 && (
-                  <button type="button" data-testid="add-equations-structure" onClick={() => addEquations({ structure: true })}
-                    title="Let the AI rewrite the whole model, including stocks, flows and links, as well as filling in the equations."
-                    style={{ ...linkBtn, marginLeft: t.space.sm, color: d.textMuted, fontSize: t.fontSize.xs }}>
-                    or let the AI change the structure too
-                  </button>
-                )}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: t.space.sm, marginBottom: t.space.sm }}>
-                {suggestions.map((s, i) => <button key={i} type="button" style={pill} onClick={() => setInput(s)}>{s}</button>)}
-              </div>
-              <button type="button" onClick={fetchTailoredSuggestions} disabled={suggestLoading}
-                style={{ ...pill, background: 'transparent', color: d.textMuted, borderRadius: t.radius.md }}>
-                {suggestLoading ? 'Thinking of ideas…' : <><IconSparkles size={12} style={{ marginRight: 4 }} />Suggest tailored ideas</>}
-              </button>
-            </div>
-          )}
-        </div>
-        <form onSubmit={handleSubmit} style={{ padding: t.space.md, borderTop: `1px solid ${d.border}`, display: 'flex', gap: t.space.sm, alignItems: 'flex-end' }}>
-          <textarea
-            aria-label="Describe the system" rows={3} value={input} disabled={loading}
-            placeholder="Describe the system… (Enter to send, Shift+Enter for a new line)"
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(); } }}
-            style={{ flex: 1, padding: '8px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, fontSize: t.fontSize.base, background: d.inputBg, color: d.text, resize: 'vertical', minHeight: '3.5em', fontFamily: 'inherit' }}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: t.space.xs }}>
-            <button type="submit" disabled={loading || !input.trim()}
-              style={{ padding: '8px 16px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold }}>Send</button>
-            {messages.length > 0 && !loading && (
-              <button type="button" onClick={clearChat} style={{ ...linkBtn, color: d.textMuted, fontSize: t.fontSize.xs }}>Clear chat</button>
-            )}
-          </div>
-        </form>
-      </div>
-
-      {/* Preview */}
-      <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: t.space.lg }}>
+  const previewPanel = (
+    <>
         {!candidate ? (
           <p style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>The proposed model will appear here for review — what it adds, changes and removes.</p>
         ) : (
@@ -697,7 +621,115 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
             </div>
           </div>
         )}
+    </>
+  );
+
+  return (
+    <div style={{ position: isMobile ? 'relative' : undefined, display: 'flex', flexDirection: isMobile ? 'column' : 'row', height: '100%', minHeight: 0, minWidth: 0, fontFamily: t.fontFamily }}>
+      {/* Chat */}
+      <div style={isMobile
+        ? { flex: '1 1 0%', minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }
+        : { width: '50%', display: 'flex', flexDirection: 'column', borderRight: `1px solid ${d.border}` }}>
+        {isMobile && candidate && (
+          <button type="button" data-testid="open-proposal" onClick={() => setPreviewOpen(true)}
+            style={{ margin: `${t.space.sm} ${t.space.md} 0`, padding: '10px 12px', minHeight: 44, borderRadius: t.radius.md, border: `1px solid ${d.accent}`, background: d.accent + '14', color: d.accent, fontWeight: t.fontWeight.semibold, fontSize: t.fontSize.sm, cursor: 'pointer', textAlign: 'left', flexShrink: 0 }}>
+            {`Review the proposed model · ${hasExistingModel && diff ? `${diff.totals.added} added, ${diff.totals.changed} changed, ${diff.totals.removed} removed` : 'new model'}`}
+          </button>
+        )}
+        <div style={{ flex: 1, overflowY: 'auto', padding: isMobile ? '12px' : t.page.gutter, boxSizing: 'border-box', width: '100%', maxWidth: t.page.prose, margin: '0 auto' }}>
+          {messages.length === 0 && (
+            <div style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>
+              <p style={{ marginTop: 0 }}>Describe a system in plain language — a sentence or several paragraphs, e.g. “Model a simple SIR epidemic with 10,000 people.”</p>
+              {onSwitchMode && (
+                <p data-testid="describe-chooser">Know what you want? Describe it here. Exploring a problem? Let the{' '}
+                  <button type="button" style={linkBtn} onClick={() => onSwitchMode('interview')}>Interview</button> guide you.</p>
+              )}
+            </div>
+          )}
+          {messages.map((m, i) => isModelSummaryMessage(m) ? (
+            <div key={i} style={{ marginBottom: t.space.md, padding: '10px 12px', borderRadius: t.radius.md, background: d.surfaceAlt, border: `1px solid ${d.border}`, maxWidth: '85%' }}>
+              <ModelSummaryCard model={model} d={d} />
+            </div>
+          ) : (
+            <div key={i} style={{
+              marginBottom: t.space.md, padding: '8px 12px', borderRadius: t.radius.md,
+              background: m.role === 'user' ? d.accent : d.surfaceAlt, color: m.role === 'user' ? d.accentText : d.text,
+              marginLeft: m.role === 'user' ? 'auto' : 0, maxWidth: '85%', width: 'fit-content',
+              fontSize: t.fontSize.sm, lineHeight: 1.5, whiteSpace: 'pre-line',
+            }}>{m.content}</div>
+          ))}
+          {loading && <div role="status" style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>{phase}</div>}
+          {hasExistingModel && !loading && (
+            <div style={{ marginTop: t.space.sm }}>
+              <div style={{ marginBottom: t.space.sm }}>
+                <button type="button" data-testid="add-equations" onClick={() => addEquations()}
+                  title="Fill in the equations, starting values and units that are still empty. Values you already gave stay as they are."
+                  style={placeholders.length
+                    ? { ...pill, background: d.accent, color: d.accentText, borderColor: d.accent, fontWeight: t.fontWeight.semibold }
+                    : pill}>
+                  {placeholders.length ? `Add equations (${placeholders.length} still empty)` : 'All equations filled in'}
+                </button>
+                <button type="button" data-testid="add-units" onClick={addUnits}
+                  title="Fill in only the units that are empty. The AI's choices are listed as guesses for you to confirm; units you already set are never changed."
+                  style={{ ...pill, marginLeft: t.space.sm }}>
+                  Add units{missingUnits.length ? ` (${missingUnits.length} missing)` : ''}
+                </button>
+                {placeholders.length > 0 && (
+                  <button type="button" data-testid="add-equations-structure" onClick={() => addEquations({ structure: true })}
+                    title="Let the AI rewrite the whole model, including stocks, flows and links, as well as filling in the equations."
+                    style={{ ...linkBtn, marginLeft: t.space.sm, color: d.textMuted, fontSize: t.fontSize.xs }}>
+                    or let the AI change the structure too
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: t.space.sm, marginBottom: t.space.sm }}>
+                {suggestions.map((s, i) => <button key={i} type="button" style={pill} onClick={() => setInput(s)}>{s}</button>)}
+              </div>
+              <button type="button" onClick={fetchTailoredSuggestions} disabled={suggestLoading}
+                style={{ ...pill, background: 'transparent', color: d.textMuted, borderRadius: t.radius.md }}>
+                {suggestLoading ? 'Thinking of ideas…' : <><IconSparkles size={12} style={{ marginRight: 4 }} />Suggest tailored ideas</>}
+              </button>
+            </div>
+          )}
+        </div>
+        <form onSubmit={handleSubmit} style={{ padding: t.space.md, borderTop: `1px solid ${d.border}`, display: 'flex', gap: t.space.sm, alignItems: 'flex-end' }}>
+          <textarea
+            aria-label="Describe the system" rows={3} value={input} disabled={loading}
+            placeholder="Describe the system… (Enter to send, Shift+Enter for a new line)"
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(); } }}
+            style={{ flex: 1, padding: '8px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, fontSize: t.fontSize.base, background: d.inputBg, color: d.text, resize: 'vertical', minHeight: '3.5em', fontFamily: 'inherit' }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: t.space.xs }}>
+            <button type="submit" disabled={loading || !input.trim()}
+              style={{ padding: '8px 16px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold }}>Send</button>
+            {messages.length > 0 && !loading && (
+              <button type="button" onClick={clearChat} style={{ ...linkBtn, color: d.textMuted, fontSize: t.fontSize.xs }}>Clear chat</button>
+            )}
+          </div>
+        </form>
       </div>
+
+      {/* Preview: side panel on desktop, bottom sheet on phones */}
+      {!isMobile && (
+        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: t.space.lg }}>
+          {previewPanel}
+        </div>
+      )}
+      {isMobile && previewOpen && (
+        <div data-testid="mobile-proposal-overlay" role="presentation"
+          onClick={e => { if (e.target === e.currentTarget) setPreviewOpen(false); }}
+          style={{ position: 'absolute', inset: 0, zIndex: t.zIndex?.modal ?? 50, background: d.overlay || 'rgba(0,0,0,0.45)', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
+          <div role="dialog" aria-modal="true" aria-label="Proposed model"
+            style={{ maxHeight: '88%', minHeight: '40%', background: d.surface, borderTop: `1px solid ${d.border}`, borderTopLeftRadius: t.radius.lg || t.radius.md, borderTopRightRadius: t.radius.lg || t.radius.md, display: 'flex', flexDirection: 'column', boxShadow: t.shadow?.lg || '0 -4px 24px rgba(0,0,0,0.3)', overflow: 'hidden' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: t.space.xs, padding: `10px ${t.space.md}`, borderBottom: `1px solid ${d.border}`, flexShrink: 0 }}>
+              <strong style={{ fontSize: t.fontSize.base, color: d.text }}>Proposed model</strong>
+              <button type="button" onClick={() => setPreviewOpen(false)} aria-label="Close proposal" style={{ ...pill, marginLeft: 'auto', minHeight: '36px' }}>Close</button>
+            </div>
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: t.space.md }}>{previewPanel}</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

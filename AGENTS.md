@@ -1,3 +1,15 @@
+## Describe: phone layout works like Interview
+**Date:** December 2026 | **Status:** Complete
+
+On phones the Describe chat now uses the full height with the text box at the
+bottom, instead of a half-height scroll box over an empty "proposed model" area.
+When the AI proposes a model, a bottom sheet opens with the review (changes,
+diagram, Accept/Reject), as Interview's Draft does. Closing it leaves a
+"Review the proposed model" banner at the top of the chat to reopen it.
+Desktop keeps the side-by-side layout.
+
+---
+
 ## Interview: Try again after a failed turn; links to unknown variables are dropped
 **Date:** December 2026 | **Status:** Complete
 
