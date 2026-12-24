@@ -26,25 +26,25 @@ function StartChecklist({ d }) {
   if (dismissed) return null;
 
   const steps = [
-    `Add ${NODE_LABELS.stock.article} ${NODE_LABELS.stock.singular.toLowerCase()} — something that accumulates over time`,
-    `Connect ${NODE_LABELS.flow.article} ${NODE_LABELS.flow.singular.toLowerCase()} to fill or drain it`,
-    'Run it, on the Run tab, to see it change over time',
+    'Interview: answer a few questions to work out the problem first',
+    'Design → Describe: say what you want in plain words and let AI draft it',
+    `Design → Draw: add ${NODE_LABELS.stock.article} ${NODE_LABELS.stock.singular.toLowerCase()}, then connect ${NODE_LABELS.flow.article} ${NODE_LABELS.flow.singular.toLowerCase()} to fill or drain it`,
   ];
 
   return (
     <div style={{ border: `1px solid ${t.alpha(d.accent, 0.3)}`, background: t.alpha(d.accent, 0.08), borderRadius: t.radius.md, padding: t.page.gutter }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: t.space.sm, marginBottom: t.space.sm }}>
-        <div style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.bold, color: d.text }}>New model — three things to try first</div>
+        <div style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.bold, color: d.text }}>New model — three ways to start</div>
         <button
           onClick={() => { markSeen('startChecklist'); setDismissed(true); }}
           title="Got it, don't show this again" aria-label="Dismiss checklist"
           style={{ flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer', color: d.textMuted, padding: '2px', display: 'flex', borderRadius: t.radius.sm }}
         >✕</button>
       </div>
-      <ol style={{ margin: 0, paddingLeft: '20px', fontSize: t.fontSize.sm, color: d.textMuted, lineHeight: 1.8 }}>
+      <ul style={{ margin: 0, paddingLeft: '20px', fontSize: t.fontSize.sm, color: d.textMuted, lineHeight: 1.8 }}>
         {steps.map((s, i) => <li key={i}>{s}</li>)}
-      </ol>
-      <div style={{ fontSize: t.fontSize.xs, color: d.textMuted, marginTop: t.space.xs }}>Stuck? The Help button in the top bar can walk you through it.</div>
+      </ul>
+      <div style={{ fontSize: t.fontSize.xs, color: d.textMuted, marginTop: t.space.xs }}>Then use the Run tab to see it change over time. Stuck? The Help button in the top bar can walk you through it.</div>
     </div>
   );
 }
