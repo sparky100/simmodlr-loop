@@ -40,7 +40,12 @@ function boxEdge(center, toward, hw, hh) {
 // boundary is drawn around inside elements; Outside-input elements sit in a
 // band above it and arrows cross the boundary. It fills the space its host
 // gives it, like the Draw canvas.
-export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false }) {
+// Optional tap editing (the same on phone and desktop): tap a variable to pick
+// it, tap another to link them, tap a link's sign to change it, tap empty space
+// to cancel. onNodeTap(id), onSignTap(linkId) and onBackgroundTap() are given
+// only when the host wants the map editable.
+export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null }) {
+  const editable = !!(onNodeTap || onSignTap);
   const { C: d } = useTheme();
   const uid = useId().replace(/:/g, '');
   const elements = draftElementList(state);
@@ -120,7 +125,8 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
         height={fill ? '100%' : height}
         preserveAspectRatio="xMidYMid meet"
         role="img" aria-label="Causal map preview"
-        style={{ display: 'block', width: '100%', height: fill ? '100%' : height, flex: fill ? 1 : undefined, minHeight: 0 }}
+        style={{ display: 'block', width: '100%', height: fill ? '100%' : height, flex: fill ? 1 : undefined, minHeight: 0, touchAction: editable ? 'manipulation' : undefined }}
+        onClick={editable && onBackgroundTap ? () => onBackgroundTap() : undefined}
       >
         <defs>
           <marker id={`arrow-${uid}-stated`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -162,12 +168,12 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           <g key={e.link.id || i}>
             <path
               d={`M ${e.start.x} ${e.start.y} Q ${e.control.x} ${e.control.y} ${e.end.x} ${e.end.y}`}
-              fill="none" stroke={e.color} strokeWidth={1.5}
+              fill="none" stroke={selectedLinkId === e.link.id ? d.accent : e.color} strokeWidth={selectedLinkId === e.link.id ? 3 : 1.5}
               strokeDasharray={e.inferred ? '5 4' : undefined}
               markerEnd={`url(#${e.markerId})`}
             />
             <circle cx={e.lx} cy={e.ly} r={e.polarity === '?' ? 10 : 8} fill={e.polarity === '?' ? d.warning : d.surface} stroke={e.polarity === '?' ? d.warning : d.border} />
-            <text x={e.lx} y={e.ly + 3.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={e.polarity === '?' ? d.surface : e.color}>{e.polarity}</text>
+            <text x={e.lx} y={e.ly + 3.5} textAnchor="middle" fontSize={11} fontWeight={700} fill={e.polarity === '?' ? d.surface : e.color} pointerEvents="none">{e.polarity}</text>
           </g>
         ))}
 
@@ -175,7 +181,9 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           const p = positions.get(el.id);
           if (!p) return null;
           return (
-            <g key={el.id} data-testid={`draft-node-${el.id}`} data-role={el.role}>
+            <g key={el.id} data-testid={`draft-node-${el.id}`} data-role={el.role}
+              onClick={onNodeTap ? e => { e.stopPropagation(); onNodeTap(el.id); } : undefined}
+              style={onNodeTap ? { cursor: 'pointer' } : undefined}>
               {(() => {
                 const shape = ROLE_SHAPE[el.role] || ROLE_SHAPE.factor;
                 const lines = wrapName(el.name);
@@ -186,6 +194,10 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
                     <rect x={p.x - hw} y={p.y - hh} width={NODE_WIDTH} height={NODE_HEIGHT} rx={shape.rx} fill={d.surfaceAlt}
                       stroke={guessed ? d.warning : el.role === 'outside' ? d.textMuted : d.border} strokeWidth={shape.width}
                       strokeDasharray={el.role === 'outside' ? '4 3' : guessed ? '5 3' : undefined} />
+                    {selectedId === el.id && (
+                      <rect data-testid="draft-node-selected" x={p.x - hw - 4} y={p.y - hh - 4} width={NODE_WIDTH + 8} height={NODE_HEIGHT + 8} rx={shape.rx + 3}
+                        fill="none" stroke={d.accent} strokeWidth={3} pointerEvents="none" />
+                    )}
                     {lines.map((line, i) => (
                       <text key={i} x={p.x} y={p.y + 4 + (i - (lines.length - 1) / 2) * 14} textAnchor="middle" fontSize={12} fontWeight={600} fill={d.text} fontFamily="inherit">{line}</text>
                     ))}
@@ -195,7 +207,23 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
             </g>
           );
         })}
+
+        {onSignTap && drawn.map((e, i) => (
+          <g key={`sign-${e.link.id || i}`} data-testid={`draft-sign-${e.link.id}`} role="button"
+            aria-label={`Change sign of link, now ${e.polarity === '?' ? 'not settled' : e.polarity}`}
+            onClick={ev => { ev.stopPropagation(); onSignTap(e.link.id); }} style={{ cursor: 'pointer' }}>
+            <circle cx={e.lx} cy={e.ly} r={22} fill="transparent" />
+            <circle cx={e.lx} cy={e.ly} r={13} fill={e.polarity === '?' ? d.warning : d.surface} stroke={e.polarity === '?' ? d.warning : d.accent} strokeWidth={1.5} />
+            <text x={e.lx} y={e.ly + 5} textAnchor="middle" fontSize={15} fontWeight={700} fill={e.polarity === '?' ? d.surface : d.text} pointerEvents="none">{e.polarity}</text>
+          </g>
+        ))}
       </svg>
+      {hint && (
+        <div data-testid="draft-map-hint" role="status" style={{ padding: '6px 10px', borderTop: `1px solid ${d.border}`, fontSize: 12, color: d.text, background: d.surfaceAlt, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 8px' }}>
+          <span style={{ flex: '1 1 160px' }}>{hint}</span>
+          {hintActions}
+        </div>
+      )}
       <div style={{ padding: '6px 10px', borderTop: `1px solid ${d.border}`, fontSize: 11, color: d.textMuted, display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
         {leftOutText && <span>{`Left out (not modelled): ${clip(leftOutText, 180)}`}</span>}
         <span data-testid="draft-map-key">Heavy square edge: builds up over time · Pill: rate · Dashed grey: outside input · Amber dashed: guessed, please check · Amber ?: sign not settled</span>

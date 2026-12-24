@@ -554,4 +554,85 @@ describe('voice', () => {
     await waitFor(() => expect(spoken).toHaveLength(2));
     expect(spoken[1]).toBe('Training adds load. What limits recovery?');
   });
+  test('drawing by hand: add variables and signed links with no chat, a loop appears, and it is saved as stated', async () => {
+    await ready();
+    const add = async name => {
+      fireEvent.change(screen.getByLabelText('New variable name'), { target: { value: name } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
+    };
+    await add('Waiting list');
+    await add('Complaints');
+    const pick = (label, text) => {
+      const select = screen.getByLabelText(label);
+      const option = [...select.options].find(o => o.textContent === text);
+      fireEvent.change(select, { target: { value: option.value } });
+    };
+    pick('Link from', 'Waiting list');
+    pick('Link to', 'Complaints');
+    fireEvent.change(screen.getByLabelText('Link sign'), { target: { value: '+' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+    pick('Link from', 'Complaints');
+    pick('Link to', 'Waiting list');
+    fireEvent.change(screen.getByLabelText('Link sign'), { target: { value: '-' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+
+    expect(await screen.findByTestId('live-map-preview')).toBeTruthy();
+    expect(screen.getByText(/more Waiting list leads to more Complaints/i)).toBeTruthy();
+    expect(screen.getByText(/this loop balances/i)).toBeTruthy();
+    // A session was created for the drawing, and the last save carries both links as stated.
+    await waitFor(() => expect(updateInterviewSession).toHaveBeenCalled());
+    const last = updateInterviewSession.mock.calls.at(-1);
+    expect(last[0]).toBe('sess1');
+    expect(last[1].extracted_state.causalLinks).toHaveLength(2);
+    expect(last[1].extracted_state.causalLinks.every(l => l.basis === 'stated')).toBe(true);
+    expect(callLLM).not.toHaveBeenCalled();
+  });
+
+  test('a duplicate variable name is refused with a message', async () => {
+    await ready();
+    const input = screen.getByLabelText('New variable name');
+    fireEvent.change(input, { target: { value: 'Funding' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
+    fireEvent.change(input, { target: { value: 'funding' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
+    expect(await screen.findByText(/already in the picture/)).toBeTruthy();
+  });
+  test('tapping the map: prompt and cancel, link by tapping two variables, set the sign or remove from the link, undo', async () => {
+    await ready();
+    for (const name of ['Waiting list', 'Complaints']) {
+      fireEvent.change(screen.getByLabelText('New variable name'), { target: { value: name } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
+    }
+    await screen.findByTestId('live-map-preview');
+    const nodes = () => screen.getAllByTestId(/^draft-node-hand_v/);
+    const hint = () => screen.getByTestId('draft-map-hint').textContent;
+    fireEvent.click(nodes()[0]);
+    expect(hint()).toMatch(/Now tap what Waiting list affects/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(hint()).toMatch(/Tap a variable, then the one it affects/);
+    fireEvent.click(nodes()[0]);
+    fireEvent.click(nodes()[1]);
+    const sign = () => screen.getByTestId(/^draft-sign-hand_l/);
+    expect(sign().getAttribute('aria-label')).toMatch(/not settled/);
+    // Tap the sign: choose +, then -.
+    fireEvent.click(sign());
+    expect(hint()).toMatch(/Waiting list → Complaints: choose its sign/);
+    fireEvent.click(screen.getByRole('button', { name: 'Set sign plus' }));
+    expect(sign().getAttribute('aria-label')).toMatch(/now \+/);
+    fireEvent.click(screen.getByRole('button', { name: 'Set sign minus' }));
+    expect(sign().getAttribute('aria-label')).toMatch(/now -/);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    // The same pair again does not duplicate.
+    fireEvent.click(nodes()[0]);
+    fireEvent.click(nodes()[1]);
+    expect(hint()).toMatch(/already drawn/);
+    expect(screen.getAllByTestId(/^draft-sign-hand_l/)).toHaveLength(1);
+    // Remove the link, then undo brings it back.
+    fireEvent.click(sign());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    expect(screen.queryAllByTestId(/^draft-sign-hand_l/)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getAllByTestId(/^draft-sign-hand_l/)).toHaveLength(1);
+    expect(sign().getAttribute('aria-label')).toMatch(/now -/);
+  });
 });
