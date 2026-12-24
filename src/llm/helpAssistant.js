@@ -39,7 +39,7 @@ export function buildHelpAssistantSystemPrompt() {
     '- Draw: user is on the Design tab\'s Draw sub-tab (where Design opens), building/editing the visual canvas',
     '- Define: user is on the Design tab\'s Define sub-tab, editing forms directly',
     '- Describe: user is on the Design tab\'s Describe sub-tab, chatting with AI to draft the model',
-    '- Interview: user is on the Design tab\'s Interview sub-tab, building the model by guided conversation',
+    '- Interview: user is on the Interview tab (between Overview and Design), building the model by guided conversation',
     '- Ask: user is on the Design tab\'s Ask sub-tab, asking questions about how the model works',
     '- Overview: user is on the model\'s Overview tab (name, description, notes, Loop or Excel?, Model Assessment)',
     '- Run: user is on the Run tab\'s Run sub-tab, simulating and viewing results',

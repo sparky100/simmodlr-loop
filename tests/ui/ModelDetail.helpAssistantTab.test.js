@@ -3,14 +3,14 @@ import { helpAssistantTab } from '../../src/ui/ModelDetail.jsx';
 import { getSuggestedQuestions, getWorkflowMode } from '../../src/ui/shared/HelpAssistant.jsx';
 import { buildHelpAssistantSystemPrompt } from '../../src/llm/helpAssistant.js';
 
-const AUTHORING_MODES = ['table', 'visual', 'forms', 'ai', 'interview', 'ask'];
+const AUTHORING_MODES = ['table', 'visual', 'forms', 'ai', 'ask'];
 const EXECUTE_TABS = ['run', 'sensitivity', 'scenarios', 'fit', 'tests', 'loops', 'assess', 'ai'];
-const OTHER_VIEWS = ['overview', 'history', 'access', 'versions'];
+const OTHER_VIEWS = ['overview', 'interview', 'history', 'access', 'versions'];
 
 describe('helpAssistantTab', () => {
   test('each Design sub-tab has its own key', () => {
     expect(AUTHORING_MODES.map(m => helpAssistantTab('model', m, 'run')))
-      .toEqual(['table', 'draw', 'define', 'describe', 'interview', 'ask']);
+      .toEqual(['table', 'draw', 'define', 'describe', 'ask']);
   });
 
   test('each Run sub-tab has its own key', () => {

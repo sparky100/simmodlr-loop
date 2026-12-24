@@ -9,7 +9,7 @@ function PillTab({ label, active, onClick, badge, badgeTone = 'warning', badgeTi
   const { C: d } = useTheme();
   return <button role="tab" aria-selected={active} onClick={onClick} style={{
     display: 'flex', alignItems: 'center', gap: '6px',
-    padding: isMobile ? '6px 10px' : '7px 16px', minHeight: isMobile ? '44px' : '36px', boxSizing: 'border-box',
+    padding: isMobile ? '6px 8px' : '7px 16px', minHeight: isMobile ? '44px' : '36px', boxSizing: 'border-box',
     border: `1px solid ${active ? d.accent : d.border}`, borderRadius: t.radius.full,
     background: active ? d.accent + '14' : 'none', cursor: 'pointer',
     fontSize: t.fontSize.sm, fontWeight: active ? t.fontWeight.semibold : t.fontWeight.normal,
@@ -26,7 +26,7 @@ function PillTab({ label, active, onClick, badge, badgeTone = 'warning', badgeTi
 export default function ModelNavigation({ tabs, activeView, onChange, isMobile }) {
   const { C: d } = useTheme();
   const { open, setOpen, triggerRef, popoverRef, pos } = usePopover();
-  const primary = tabs.filter(tab => ['overview', 'model', 'execute'].includes(tab.key));
+  const primary = tabs.filter(tab => ['overview', 'interview', 'model', 'execute'].includes(tab.key));
   const extra = tabs.filter(tab => !primary.includes(tab));
   const current = extra.find(tab => tab.key === activeView);
   useEffect(() => { if (!isMobile) setOpen(false); }, [isMobile]);
@@ -54,7 +54,7 @@ export default function ModelNavigation({ tabs, activeView, onChange, isMobile }
       aria-haspopup="menu" aria-expanded={open} aria-current={current ? 'page' : undefined}
       title={current ? `More — ${current.label}` : 'More model tabs'} onClick={() => setOpen(value => !value)}
       style={{ display: 'flex', alignItems: 'center', gap: t.space.xs, whiteSpace: 'nowrap', flexShrink: 0,
-        minHeight: 44, padding: '6px 10px', boxSizing: 'border-box', borderRadius: t.radius.full,
+        minHeight: 44, padding: '6px 8px', boxSizing: 'border-box', borderRadius: t.radius.full,
         border: `1px solid ${current ? d.accent : d.border}`, background: current ? d.accent + '14' : 'none',
         color: current ? d.accent : d.textMuted, fontSize: t.fontSize.sm, cursor: 'pointer' }}>
       More <IconChevronDown size={12} />

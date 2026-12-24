@@ -85,6 +85,16 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(screen.queryByTestId('draw-map')).toBeNull();
   });
 
+  test('Interview is its own top-level tab, not a Design sub-tab', async () => {
+    latestSession = draftSession();
+    renderDetail();
+    await screen.findByTestId('interview-draft-banner');
+    const nav = screen.getByRole('navigation', { name: 'Model navigation' });
+    const labels = [...nav.querySelectorAll('[role="tab"]')].map(el => el.textContent);
+    expect(labels.slice(0, 3)).toEqual(['Overview', 'Interview', 'Design']);
+    expect(screen.queryAllByRole('button', { name: 'Interview' })).toHaveLength(0);
+  });
+
   test('an empty model with an unfinished draft opens on the Interview, not Overview', async () => {
     latestSession = draftSession();
     renderDetail({ initialModelView: undefined });
