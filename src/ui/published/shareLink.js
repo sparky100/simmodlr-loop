@@ -48,3 +48,17 @@ export function movedValues(overrides, constants) {
   }
   return moved;
 }
+
+// Keeps only the slider values the author exposed. A link's `set` entries are
+// typed into the address bar by whoever made the link, so without this a link
+// could change a parameter the author chose NOT to expose (no slider, no
+// note on the page) and the page would still say "the model as published".
+// `exposedIds` is a Set of variable ids; an element key `id::element` is
+// compared by its id.
+export function onlyExposedValues(values, exposedIds) {
+  const kept = {};
+  for (const [key, value] of Object.entries(values || {})) {
+    if (exposedIds?.has(key.split('::')[0])) kept[key] = value;
+  }
+  return kept;
+}

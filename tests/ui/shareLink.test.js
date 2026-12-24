@@ -20,3 +20,13 @@ describe('shareLink — what a published view’s address carries', () => {
     expect(movedValues({ rate: 0.03, cap: 12, 'demand::North': 4 }, constants)).toEqual({ cap: 12, 'demand::North': 4 });
   });
 });
+
+describe('onlyExposedValues', () => {
+  test('drops values for parameters the author did not expose, keeps element keys of exposed ones', async () => {
+    const { onlyExposedValues } = await import('../../src/ui/published/shareLink.js');
+    const kept = onlyExposedValues({ rate: 2, secret: 99, 'size::north': 5 }, new Set(['rate', 'size']));
+    expect(kept).toEqual({ rate: 2, 'size::north': 5 });
+    expect(onlyExposedValues({ rate: 2 }, new Set())).toEqual({});
+    expect(onlyExposedValues(null, new Set(['rate']))).toEqual({});
+  });
+});

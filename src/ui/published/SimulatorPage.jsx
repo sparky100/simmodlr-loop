@@ -12,7 +12,7 @@ import StatementPanel from '../execute/StatementPanel.jsx';
 import ResultsSubGroup from '../execute/ResultsSubGroup.jsx';
 import LiveParameterSliders from '../execute/LiveParameterSliders.jsx';
 import { formatModelValue, eventBandsFor } from './readableValues.js';
-import { readShareParams, buildShareSearch, movedValues } from './shareLink.js';
+import { readShareParams, buildShareSearch, movedValues, onlyExposedValues } from './shareLink.js';
 import { leverGroups } from '../execute/sliderUtils.js';
 import { plainName, plainSeriesLabel, plainModel } from './plainNames.js';
 import PublishedCaseComparison, { publishedOutputGroups, limitChartGroups, ShowAllCharts, FIRST_CHART_COUNT } from './PublishedCaseComparison.jsx';
@@ -293,10 +293,12 @@ export default function SimulatorPage({ modelId }) {
   const [shared] = useState(() => readShareParams(typeof window !== 'undefined' ? window.location.search : ''));
   const [selectedCaseId, setSelectedCaseId] = useState(shared.caseId);
   // The slider values the visitor has moved (the link's `set` entries).
-  const [sliderValues, setSliderValues] = useState(shared.values);
+  const [sliderValuesRaw, setSliderValues] = useState(shared.values);
+  const sliderValues = useMemo(() => onlyExposedValues(sliderValuesRaw, exposedParamIds), [sliderValuesRaw, exposedParamIds]);
   // Seeds the sliders from the link on load. Cleared once a case is picked,
   // because a case resets every slider.
-  const [startValues, setStartValues] = useState(shared.values);
+  const [startValuesRaw, setStartValues] = useState(shared.values);
+  const startValues = useMemo(() => onlyExposedValues(startValuesRaw, exposedParamIds), [startValuesRaw, exposedParamIds]);
   const [linkCopied, setLinkCopied] = useState(false);
   async function copyViewLink() {
     try {
@@ -445,7 +447,7 @@ export default function SimulatorPage({ modelId }) {
     // the comparison has already run the baseline: the view shows the linked
     // state, not the model as published.
     const startCase = cases.find(c => c.id === shared.caseId) || null;
-    const linked = { ...(startCase?.overrides || {}), ...shared.values };
+    const linked = { ...(startCase?.overrides || {}), ...onlyExposedValues(shared.values, exposedParamIds) };
     if (Object.keys(linked).length > 0) {
       const { model } = applyOverrides(cloneModel(modelJson), linked);
       setRunRequest({ model, config, isBaseline: false });
