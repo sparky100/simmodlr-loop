@@ -399,8 +399,8 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
         setPolarityResult({ id: data.id, mode, updated: polarity.updated,
           unresolved: polarity.unresolved.map(l => ({ id: l.id, label: `${names.get(l.fromId) || l.fromId} → ${names.get(l.toId) || l.toId}` })) });
       } else {
-        // Draw, Interview and Describe start from nothing: land on the Design
-        // tab (the chosen mode), not Overview. Templates and imports open on
+        // Draw, Interview and Describe start from nothing: land on the chosen
+        // mode (the Interview tab, or a Design sub-tab), not Overview. Templates and imports open on
         // Overview, like any model.
         onOpenModel(data.id, mode, modelJson ? undefined : 'model');
       }

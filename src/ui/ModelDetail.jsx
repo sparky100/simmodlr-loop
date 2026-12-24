@@ -82,10 +82,11 @@ function describeBadPath(exportable, path) {
 // sub-tab, one per Run sub-tab, and the top-level tab's own key for the
 // tabs that have no sub-tabs worth telling apart. Exported for unit
 // testing — see tests/ui/ModelDetail.helpAssistantTab.test.js.
-const HELP_TAB_BY_AUTHORING_MODE = { table: 'table', visual: 'draw', forms: 'define', ai: 'describe', interview: 'interview', ask: 'ask' };
+const HELP_TAB_BY_AUTHORING_MODE = { table: 'table', visual: 'draw', forms: 'define', ai: 'describe', ask: 'ask' };
 const HELP_TAB_BY_EXECUTE_TAB = { run: 'run', sensitivity: 'sensitivity', scenarios: 'scenarios', fit: 'fit', tests: 'tests', loops: 'dominance', assess: 'assess', ai: 'aiInsights' };
 export function helpAssistantTab(activeView, authoringMode, executeTab) {
   if (activeView === 'model') return HELP_TAB_BY_AUTHORING_MODE[authoringMode] || 'draw';
+  if (activeView === 'interview') return 'interview';
   if (activeView === 'execute') return HELP_TAB_BY_EXECUTE_TAB[executeTab] || 'run';
   return activeView || null;
 }
@@ -170,7 +171,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // remembered or picked by screen size. initialModelView is for callers
   // that open a specific tab on purpose (Recent runs -> Run History, a
   // card's sharing button -> Access).
-  const [activeView, setActiveView] = useState(initialModelView || 'overview');
+  const [activeView, setActiveView] = useState(initialAuthoringMode === 'interview' ? 'interview' : (initialModelView || 'overview'));
   // Zen mode — hides the app bar/title row/pill tabs and the active
   // shell's own sub-tab row + toolbar, leaving just the Flow canvas (plus
   // a floating exit affordance, see ResultsFlowReplay.jsx). Named
@@ -186,7 +187,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // on its Stocks & flows diagram (see loadStructureViewPref in
   // VisualDesigner.jsx) on every device. initialAuthoringMode overrides
   // this, e.g. ModelLibrary's create dialog opening the start option picked.
-  const [authoringMode, setAuthoringMode] = useState(initialAuthoringMode || 'visual');
+  const [authoringMode, setAuthoringMode] = useState(initialAuthoringMode && initialAuthoringMode !== 'interview' ? initialAuthoringMode : 'visual');
   // The Interview's "Formalise model in Describe" hand-off: a one-shot
   // prompt Describe sends as soon as it mounts, with the interview draft
   // merged into its candidate. { id, display, prompt, handoffDraft }.
@@ -425,8 +426,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     const hasElements = ['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions']
       .some(key => (model?.[key] || []).length > 0);
     if (hasElements) return;
-    setActiveView('model');
-    setAuthoringMode('interview');
+    setActiveView('interview');
   }, [pendingInterview, modelId, viewOnly, initialModelView, initialAuthoringMode, model]);
 
   // Keyboard undo/redo
@@ -589,6 +589,14 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   function changeActiveView(next) {
     if (activeView === 'model' && next !== 'model') handleSaveRef.current?.('auto');
     setActiveView(next);
+  }
+
+  // Interview is a top-level tab, Describe and the rest are Design sub-tabs.
+  // The Interview/Describe hand-offs and "Continue Interview" go through here.
+  function switchAuthoringMode(mode) {
+    if (mode === 'interview') { changeActiveView('interview'); return; }
+    setAuthoringMode(mode);
+    changeActiveView('model');
   }
 
   // Shared by handleSave and handleConflictKeepMine — both ultimately write
@@ -946,6 +954,10 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
 
   const TABS = [
     { key: 'overview', label: 'Overview' },
+    // Interview works out what the problem is; Design builds the model. It
+    // sits before Design because it is where a model can start, and so the
+    // saved picture can be reopened after the model exists.
+    { key: 'interview', label: 'Interview' },
     { key: 'model',    label: 'Design',   badge: validationErrors.length, badgeTitle: `${validationErrors.length} validation error${validationErrors.length === 1 ? '' : 's'}` },
     // No badge on Run. It used to carry the goal count (UX-16), so goals were
     // discoverable without opening the tab's Goals toggle — but that is a
@@ -976,7 +988,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     .some(key => (model?.[key] || []).length > 0);
   const pendingInterviewKey = interviewBannerKey(pendingInterview);
   const showInterviewDraftBanner = !viewOnly
-    && (activeView === 'overview' || (activeView === 'model' && authoringMode !== 'interview'))
+    && (activeView === 'overview' || activeView === 'model')
     && !!pendingInterview && dismissedInterviewKey !== pendingInterviewKey;
 
   // 100dvh (not 100vh) — on mobile, the browser's address-bar chrome makes
@@ -1158,7 +1170,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     activeView === 'model' && React.createElement('div', {
       style: { display: 'flex', flexWrap: 'wrap', background: d.surfaceAlt, borderBottom: `1px solid ${d.border}`, paddingLeft: t.space.lg, flexShrink: 0 },
     },
-      ...['table', 'visual', 'forms', 'ai', 'interview', 'ask'].map(mode =>
+      ...['table', 'visual', 'forms', 'ai', 'ask'].map(mode =>
         React.createElement('button', {
           key: mode, onClick: () => setAuthoringMode(mode),
           style: {
@@ -1169,7 +1181,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
             borderBottom: authoringMode === mode ? `2px solid ${d.accent}` : '2px solid transparent',
             marginBottom: '-1px',
           },
-        }, mode === 'table' ? 'Edit' : mode === 'forms' ? 'Define' : mode === 'visual' ? 'Draw' : mode === 'ai' ? 'Describe' : mode === 'ask' ? 'Ask' : 'Interview'),
+        }, mode === 'table' ? 'Edit' : mode === 'forms' ? 'Define' : mode === 'visual' ? 'Draw' : mode === 'ai' ? 'Describe' : 'Ask'),
       ),
     ),
 
@@ -1189,7 +1201,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     // activity like every sibling tab does, and collided with "Table
     // Functions" one level deeper in Define.
     activeView === 'model' && React.createElement(DismissibleHint, { storageKey: 'tabsExplainedV2' },
-      'Edit, Draw, and Define all change the same model - pick whichever fits the task. Interview is a guided Q&A for exploring the problem and mapping its structure; Describe then formalises that structure into a runnable model, or drafts or edits a model from your plain-language description.',
+      'Edit, Draw, and Define all change the same model - pick whichever fits the task. Describe drafts or edits a model from your plain-language description, or formalises an Interview. Interview, in its own tab, is a guided Q&A for exploring the problem and mapping its structure.',
     ),
 
     // R6: Draw's node sizes are fixed regardless of viewport, so a
@@ -1217,7 +1229,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
               ? 'It hasn’t been added to this model yet.'
               : 'Your Interview draft is saved, but it hasn’t been formalised into this model yet.'),
           React.createElement('button', {
-            type: 'button', onClick: () => setAuthoringMode('interview'),
+            type: 'button', onClick: () => changeActiveView('interview'),
             style: { padding: '6px 14px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold, fontSize: t.fontSize.sm },
           }, 'Continue Interview'),
           React.createElement('button', {
@@ -1295,9 +1307,9 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
         }),
         ),
       ),
-      activeView === 'model' && authoringMode === 'ai'     && React.createElement(AIDesigner, { model, onChange: handleModelChange, userId, pendingPrompt: describeHandoff, onSwitchMode: setAuthoringMode, onInterviewFormalised: handleInterviewFormalised }),
+      activeView === 'model' && authoringMode === 'ai'     && React.createElement(AIDesigner, { model, onChange: handleModelChange, userId, pendingPrompt: describeHandoff, onSwitchMode: switchAuthoringMode, onInterviewFormalised: handleInterviewFormalised }),
       activeView === 'model' && authoringMode === 'ask'    && React.createElement(AskPanel, { model, modelId, run: simulationResult ? { result: simulationResult, model: resultContext?.model || model, current: resultContext?.signature === currentSignature } : null, pendingQuestion: askHandoff, onConsumePending: () => setAskHandoff(null) }),
-      activeView === 'model' && authoringMode === 'interview' && React.createElement(InterviewDesigner, { model, onChange: handleModelChange, userId, modelId, onSwitchMode: setAuthoringMode, onHandoffToDescribe: (handoff) => { setDescribeHandoff({ ...handoff, id: Date.now() }); setAuthoringMode('ai'); } }),
+      activeView === 'interview' && React.createElement(InterviewDesigner, { model, onChange: handleModelChange, userId, modelId, onSwitchMode: switchAuthoringMode, onHandoffToDescribe: (handoff) => { setDescribeHandoff({ ...handoff, id: Date.now() }); switchAuthoringMode('ai'); } }),
       activeView === 'execute' && React.createElement(ExecuteShell, {
         model, modelId, validationErrors, userId, onChange: handleModelChange,
         simulationResult, onResult: handleSimulationResult, resultContext,
