@@ -36,7 +36,7 @@ export function buildHelpAssistantSystemPrompt() {
     '=== WORKFLOW MODES ===',
     '- Library: user is on the Model Library screen, no model open',
     '- Variables: user is on the Design tab\'s Variables sub-tab, viewing/editing every variable as a spreadsheet',
-    '- Draw: user is on the Design tab\'s Draw sub-tab (where Design opens), building/editing the visual canvas',
+    '- Draw: user is on the Design tab\'s Draw sub-tab (where Design first opens), building/editing the visual canvas',
     '- Details: user is on the Design tab\'s Details sub-tab, editing full forms and records directly (evidence, assumptions, table functions, subscripts, sub-models)',
     '- Describe: user is on the Design tab\'s Describe sub-tab, chatting with AI to draft the model',
     '- Interview: user is on the Interview tab (between Overview and Design), working out the problem by guided conversation (answers can be spoken; the draft panel has Draw it yourself and a Picture report)',
