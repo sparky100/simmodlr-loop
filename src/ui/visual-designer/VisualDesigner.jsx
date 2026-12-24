@@ -888,7 +888,11 @@ function loadLoopLabelsPref(modelId, readOnly) {
 // model.id re-sync effect can never disagree with each other.
 function loadLinkedOverlayPrefs(modelId, readOnly = false) {
   const labels = loadLoopLabelsPref(modelId, readOnly);
-  const links = !!loadViewPrefs(modelId, readOnly)?.showCausalLinks || labels;
+  // Design and the read-only Run diagram open with causal links shown when
+  // the surface has no saved view yet; a saved choice (including turning
+  // them off) always wins.
+  const saved = loadViewPrefs(modelId, readOnly);
+  const links = (saved ? !!saved.showCausalLinks : true) || labels;
   return { links, labels };
 }
 
@@ -1267,8 +1271,8 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // and none of the layout code knows about them, so they're a purely
   // visual overlay you can switch off to read the stock-flow structure
   // clean.
-  // Off by default everywhere — Design and Flow/Replay, phone and desktop —
-  // (causal/polarity overlays are opt-in, never the default view).
+  // On by default in Design and Run for a model with no saved view. A saved
+  // choice always wins.
   // The View menu's Causal links checkbox (both modes) is always a way to
   // widen back out. Restored from this model's saved view
   // prefs if there are any (see loadViewPrefs above) -- otherwise the

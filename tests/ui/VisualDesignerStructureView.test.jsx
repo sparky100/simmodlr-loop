@@ -125,10 +125,11 @@ describe('Design canvas Stocks & flows diagram (View menu)', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  test('does not force the causal-link overlay on in Stocks & flows — it follows the View menu checkbox', () => {
+  test('does not force the causal-link overlay in Stocks & flows — it follows the View menu checkbox', () => {
     setMobile(false);
     render(<VisualDesigner model={seededModel} />);
-    expect(viewCheckbox(/Causal links/).checked).toBe(false);
+    expect(viewCheckbox(/Causal links/).checked).toBe(true); // default on in Design
+    fireEvent.click(viewCheckbox(/Causal links/)); // user turns it off
     selectDiagram('Stocks & flows');
     expect(viewCheckbox(/Causal links/).checked).toBe(false); // not forced on
     selectDiagram('Full');
@@ -189,11 +190,11 @@ describe('Design canvas Stocks & flows diagram (View menu)', () => {
     test('causal links and loop labels are independent between Design and Run too', () => {
       setMobile(false);
       const { unmount } = render(<VisualDesigner model={idModel} />);
-      fireEvent.click(viewCheckbox(/Causal links/));
-      expect(viewCheckbox(/Causal links/).checked).toBe(true);
+      expect(viewCheckbox(/Causal links/).checked).toBe(true); // Design default
+      fireEvent.click(viewCheckbox(/Causal links/)); // turn off in Design
       unmount();
       render(<VisualDesigner model={idModel} readOnly />);
-      expect(viewCheckbox(/Causal links/).checked).toBe(false);
+      expect(viewCheckbox(/Causal links/).checked).toBe(true); // Run keeps its own pref
     });
   });
 
@@ -213,11 +214,11 @@ describe('Design canvas Stocks & flows diagram (View menu)', () => {
     setMobile(false);
     render(<VisualDesigner model={seededModel} />);
     selectDiagram('Stocks & flows');
+    fireEvent.click(viewCheckbox(/Causal links/)); // off (default is on)
+    expect(viewCheckbox(/Causal links/).checked).toBe(false);
+    expect(currentDiagram()).toBe('Stocks & flows'); // no jump back to Full
     fireEvent.click(viewCheckbox(/Causal links/)); // on
     expect(viewCheckbox(/Causal links/).checked).toBe(true);
-    expect(currentDiagram()).toBe('Stocks & flows'); // no jump back to Full
-    fireEvent.click(viewCheckbox(/Causal links/)); // off
-    expect(viewCheckbox(/Causal links/).checked).toBe(false);
     expect(currentDiagram()).toBe('Stocks & flows');
   });
 
