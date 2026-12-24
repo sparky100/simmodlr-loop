@@ -635,4 +635,34 @@ describe('voice', () => {
     expect(screen.getAllByTestId(/^draft-sign-hand_l/)).toHaveLength(1);
     expect(sign().getAttribute('aria-label')).toMatch(/now -/);
   });
+  test('moving variables: Move mode drags a variable and saves its spot; Arrange for me puts it back; Undo works', async () => {
+    // jsdom has no SVG geometry: map client pixels straight to map units.
+    const proto = window.SVGSVGElement.prototype;
+    proto.getScreenCTM = () => ({ inverse: () => ({}) });
+    proto.createSVGPoint = () => ({ x: 0, y: 0, matrixTransform() { return { x: this.x, y: this.y }; } });
+    await ready();
+    for (const name of ['Waiting list', 'Complaints']) {
+      fireEvent.change(screen.getByLabelText('New variable name'), { target: { value: name } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
+    }
+    await screen.findByTestId('live-map-preview');
+    fireEvent.click(screen.getByRole('button', { name: 'Move variables' }));
+    expect(screen.getByTestId('draft-map-hint').textContent).toMatch(/Drag a variable to move it/);
+    const node = () => screen.getAllByTestId(/^draft-node-hand_v/)[0];
+    fireEvent.pointerDown(node(), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(node(), { clientX: 300, clientY: 250, pointerId: 1 });
+    fireEvent.pointerUp(node(), { clientX: 300, clientY: 250, pointerId: 1 });
+    await waitFor(() => expect(updateInterviewSession).toHaveBeenCalled());
+    const saved = () => updateInterviewSession.mock.calls.at(-1)[1].extracted_state.layout;
+    expect(Object.keys(saved())).toHaveLength(1);
+    const spot = Object.values(saved())[0];
+    expect(spot.x).toBeGreaterThan(0);
+    expect(spot.x).toBeLessThan(1);
+    // Back to Loop's arrangement, then undo returns the moved spot.
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange for me' }));
+    expect(screen.queryByRole('button', { name: 'Arrange for me' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('button', { name: 'Arrange for me' })).toBeTruthy();
+  });
 });
