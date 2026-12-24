@@ -208,6 +208,11 @@ describe('resolveReconnect', () => {
     expect(patch).toEqual({ causalLinks: [{ id: 'cl1', fromId: 'a1', toId: 's1', polarity: '+' }] });
   });
 
+  test('reconnecting a causal link onto a pair that already has one is refused', () => {
+    const twoLinks = { ...model, causalLinks: [...model.causalLinks, { id: 'cl2', fromId: 'a1', toId: 's1', polarity: '-' }] };
+    expect(resolveReconnect(twoLinks, { id: 'cl1', source: 'a1', target: 'f1' }, { source: 'a1', target: 's1' })).toBeNull();
+  });
+
   test('reconnecting a destStockId pipe (flow -> stock) rewires the flow\'s destStockId', () => {
     const oldEdge = { id: 'e-f1-s1', source: 'f1', target: 's1' };
     const patch = resolveReconnect(model, oldEdge, { source: 'f1', target: 's2' });
