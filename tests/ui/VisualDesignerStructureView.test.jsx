@@ -191,9 +191,10 @@ describe('Design canvas Stocks & flows diagram (View menu)', () => {
       setMobile(false);
       const { unmount } = render(<VisualDesigner model={idModel} />);
       expect(viewCheckbox(/Causal links/).checked).toBe(true); // Design default
+      fireEvent.click(viewCheckbox(/Causal links/)); // turn off in Design
       unmount();
       render(<VisualDesigner model={idModel} readOnly />);
-      expect(viewCheckbox(/Causal links/).checked).toBe(false);
+      expect(viewCheckbox(/Causal links/).checked).toBe(true); // Run keeps its own pref
     });
   });
 
