@@ -117,7 +117,40 @@ export function primaryRingLoop(state) {
 
 export const RING_MAX_NODES = 8;
 
-export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false, ringLoop = null } = {}) {
+// `saved` is the draft's `layout`: { [elementId]: { x, y } } with x and y as
+// fractions (0 to 1) of the returned width and height. A variable the person
+// has moved keeps that spot; the rest keep Loop's own arrangement.
+// Where a variable's centre may sit: anything inside the model stays inside
+// the dashed boundary, an outside input stays on the map.
+export function moveBounds(layout, id) {
+  const { width, height, boundary, outsideIds } = layout;
+  const hw = NODE_WIDTH / 2;
+  const hh = NODE_HEIGHT / 2;
+  if (outsideIds?.has(id) || !boundary) return { minX: hw, maxX: width - hw, minY: hh, maxY: height - hh };
+  const pad = 8;
+  return {
+    minX: boundary.x + hw + pad, maxX: boundary.x + boundary.width - hw - pad,
+    minY: boundary.y + hh + pad, maxY: boundary.y + boundary.height - hh - pad,
+  };
+}
+
+function applySavedPositions(positions, saved, layout, ids) {
+  if (!saved || typeof saved !== 'object') return false;
+  let any = false;
+  for (const id of ids) {
+    const spot = saved[id];
+    if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)) continue;
+    const b = moveBounds(layout, id);
+    positions.set(id, {
+      x: Math.min(b.maxX, Math.max(b.minX, spot.x * layout.width)),
+      y: Math.min(b.maxY, Math.max(b.minY, spot.y * layout.height)),
+    });
+    any = true;
+  }
+  return any;
+}
+
+export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false, ringLoop = null, saved = null } = {}) {
   const outside = elements.filter(e => e.role === 'outside');
   const inside = elements.filter(e => e.role !== 'outside');
   const positions = new Map();
@@ -204,14 +237,19 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
       });
     }
   }
-  return {
+  const finalHeight = boundary.y + boundary.height + 16;
+  const result = {
     width,
-    height: boundary.y + boundary.height + 16,
+    height: finalHeight,
     boundary,
     positions,
     ring,
+    moved: false,
     outsideIds: new Set(outside.map(e => e.id)),
   };
+  result.moved = applySavedPositions(positions, saved, result, elements.map(e => e.id));
+  if (result.moved) result.ring = null;
+  return result;
 }
 
 // A link's curve must not run behind another element, where its sign would be

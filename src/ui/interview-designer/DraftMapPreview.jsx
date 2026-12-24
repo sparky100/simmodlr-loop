@@ -1,7 +1,7 @@
-import React, { useId } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { draftElementList } from '../../llm/interview/formalisation.js';
-import { layoutDraftMap, primaryRingLoop, routeLinkControl, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
+import { layoutDraftMap, moveBounds, primaryRingLoop, routeLinkControl, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
 
 
 // Two lines at most, broken at a space, so long interview names stay readable.
@@ -44,8 +44,10 @@ function boxEdge(center, toward, hw, hh) {
 // it, tap another to link them, tap a link's sign to change it, tap empty space
 // to cancel. onNodeTap(id), onSignTap(linkId) and onBackgroundTap() are given
 // only when the host wants the map editable.
-export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null }) {
-  const editable = !!(onNodeTap || onSignTap);
+export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null, moveMode = false, onMoveEnd = null }) {
+  const editable = !!(onNodeTap || onSignTap || (moveMode && onMoveEnd));
+  const svgRef = useRef(null);
+  const [drag, setDrag] = useState(null);
   const { C: d } = useTheme();
   const uid = useId().replace(/:/g, '');
   const elements = draftElementList(state);
@@ -61,9 +63,48 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
   }
   const ringLoop = primaryRingLoop(state);
   const layout = compact
-    ? layoutDraftMap(elements, { width: 640, height: 440, outsideText: !!outsideText, ringLoop })
-    : layoutDraftMap(elements, { outsideText: !!outsideText, ringLoop });
-  const { positions } = layout;
+    ? layoutDraftMap(elements, { width: 640, height: 440, outsideText: !!outsideText, ringLoop, saved: state?.layout })
+    : layoutDraftMap(elements, { outsideText: !!outsideText, ringLoop, saved: state?.layout });
+  // While a variable is being dragged it follows the finger; the spot is
+  // saved (as fractions of the map) only when it is let go.
+  const positions = new Map(layout.positions);
+  if (drag) positions.set(drag.id, { x: drag.x, y: drag.y });
+  const toMapPoint = ev => {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM?.();
+    if (!svg || !ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    const mapped = pt.matrixTransform(ctm.inverse());
+    return { x: mapped.x, y: mapped.y };
+  };
+  const clampToMap = (pt, id) => {
+    const b = moveBounds(layout, id);
+    return { x: Math.min(b.maxX, Math.max(b.minX, pt.x)), y: Math.min(b.maxY, Math.max(b.minY, pt.y)) };
+  };
+  const dragging = moveMode && !!onMoveEnd;
+  const startDrag = (ev, id) => {
+    if (!dragging) return;
+    const pt = toMapPoint(ev);
+    const at = positions.get(id);
+    if (!pt || !at) return;
+    ev.preventDefault();
+    ev.currentTarget.setPointerCapture?.(ev.pointerId);
+    setDrag({ id, x: at.x, y: at.y, dx: at.x - pt.x, dy: at.y - pt.y });
+  };
+  const moveDrag = ev => {
+    if (!drag) return;
+    const pt = toMapPoint(ev);
+    if (!pt) return;
+    const next = clampToMap({ x: pt.x + drag.dx, y: pt.y + drag.dy }, drag.id);
+    setDrag(cur => (cur ? { ...cur, ...next } : cur));
+  };
+  const endDrag = () => {
+    if (!drag) return;
+    const done = drag;
+    setDrag(null);
+    onMoveEnd(done.id, { x: done.x / layout.width, y: done.y / layout.height });
+  };
   const hw = NODE_WIDTH / 2;
   const hh = NODE_HEIGHT / 2;
   const byPair = new Map();
@@ -123,9 +164,10 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         width="100%"
         height={fill ? '100%' : height}
+        ref={svgRef}
         preserveAspectRatio="xMidYMid meet"
         role="img" aria-label="Causal map preview"
-        style={{ display: 'block', width: '100%', height: fill ? '100%' : height, flex: fill ? 1 : undefined, minHeight: 0, touchAction: editable ? 'manipulation' : undefined }}
+        style={{ display: 'block', width: '100%', height: fill ? '100%' : height, flex: fill ? 1 : undefined, minHeight: 0, touchAction: dragging ? 'none' : editable ? 'manipulation' : undefined, userSelect: dragging ? 'none' : undefined }}
         onClick={editable && onBackgroundTap ? () => onBackgroundTap() : undefined}
       >
         <defs>
@@ -182,8 +224,12 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           if (!p) return null;
           return (
             <g key={el.id} data-testid={`draft-node-${el.id}`} data-role={el.role}
-              onClick={onNodeTap ? e => { e.stopPropagation(); onNodeTap(el.id); } : undefined}
-              style={onNodeTap ? { cursor: 'pointer' } : undefined}>
+              onClick={onNodeTap && !dragging ? e => { e.stopPropagation(); onNodeTap(el.id); } : undefined}
+              onPointerDown={dragging ? e => startDrag(e, el.id) : undefined}
+              onPointerMove={dragging ? moveDrag : undefined}
+              onPointerUp={dragging ? endDrag : undefined}
+              onPointerCancel={dragging ? () => setDrag(null) : undefined}
+              style={dragging ? { cursor: drag?.id === el.id ? 'grabbing' : 'grab' } : onNodeTap ? { cursor: 'pointer' } : undefined}>
               {(() => {
                 const shape = ROLE_SHAPE[el.role] || ROLE_SHAPE.factor;
                 const lines = wrapName(el.name);
@@ -208,7 +254,7 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           );
         })}
 
-        {onSignTap && drawn.map((e, i) => (
+        {onSignTap && !dragging && drawn.map((e, i) => (
           <g key={`sign-${e.link.id || i}`} data-testid={`draft-sign-${e.link.id}`} role="button"
             aria-label={`Change sign of link, now ${e.polarity === '?' ? 'not settled' : e.polarity}`}
             onClick={ev => { ev.stopPropagation(); onSignTap(e.link.id); }} style={{ cursor: 'pointer' }}>

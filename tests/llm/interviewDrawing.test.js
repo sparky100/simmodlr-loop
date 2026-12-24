@@ -64,3 +64,34 @@ describe('drawing a causal diagram by hand', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('moving variables by hand', () => {
+  test('a moved spot is saved as fractions on the draft, clamped, and removed with the variable', async () => {
+    const { moveDraftElement, clearDraftLayout } = await import('../../src/llm/interview/draftEdits.js');
+    let s = drawn();
+    const [a, b] = draftElementList(s);
+    s = moveDraftElement(s, a.id, { x: 0.25, y: 1.7 });
+    expect(s.layout[a.id]).toEqual({ x: 0.25, y: 1 });
+    expect(moveDraftElement(s, 'nope', { x: 0.5, y: 0.5 })).toBe(s);
+    expect(moveDraftElement(s, a.id, { x: 0.25, y: 1 })).toBe(s);
+    s = moveDraftElement(s, b.id, { x: 0.5, y: 0.5 });
+    expect(Object.keys(s.layout)).toHaveLength(2);
+    expect(removeDraftElement(s, a.id).layout[a.id]).toBeUndefined();
+    const cleared = clearDraftLayout(s);
+    expect(cleared.layout).toBeUndefined();
+    expect(clearDraftLayout(cleared)).toBe(cleared);
+  });
+
+  test('layoutDraftMap keeps a saved spot, leaves the others on the automatic layout, and takes the ring marker away', async () => {
+    const { layoutDraftMap } = await import('../../src/ui/interview-designer/draftMapLayout.js');
+    const els = draftElementList(drawn());
+    const auto = layoutDraftMap(els, {});
+    const moved = layoutDraftMap(els, { saved: { [els[0].id]: { x: 0.1, y: 0.9 } } });
+    const p = moved.positions.get(els[0].id);
+    expect(p.x).toBeGreaterThanOrEqual(moved.boundary.x);
+    expect(p.y).toBeLessThanOrEqual(moved.boundary.y + moved.boundary.height);
+    expect(moved.moved).toBe(true);
+    expect(moved.positions.get(els[1].id)).toEqual(auto.positions.get(els[1].id));
+    expect(layoutDraftMap(els, { saved: {} }).moved).toBe(false);
+  });
+});

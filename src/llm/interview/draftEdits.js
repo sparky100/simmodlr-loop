@@ -62,6 +62,7 @@ export function removeDraftElement(state, id) {
   next.referenceModes = (state.referenceModes || []).map(mode => (mode?.variableId === id ? { ...mode, variableId: null } : mode));
   next.goals = (state.goals || []).map(goal => (goal?.variableId === id ? { ...goal, variableId: null } : goal));
   next.backingLinks = (state.backingLinks || []).filter(link => !removedTargetIds.has(link?.targetId));
+  if (state.layout && state.layout[id]) { const { [id]: _gone, ...rest } = state.layout; next.layout = rest; }
   return next;
 }
 
@@ -162,3 +163,26 @@ export function addDraftLink(state, { fromId, toId, polarity = 'unknown', delay 
   return { ...state, causalLinks: [...(state.causalLinks || []), link] };
 }
 
+
+// ---- Moving by hand --------------------------------------------------------
+// Positions are saved on the draft as `layout`: { [elementId]: { x, y } },
+// fractions (0 to 1) of the map's width and height, so the compact and full
+// maps and a report all place a variable in the same relative spot.
+const clamp01 = n => Math.min(1, Math.max(0, n));
+
+export function moveDraftElement(state, id, { x, y } = {}) {
+  if (!state || !id || !Number.isFinite(x) || !Number.isFinite(y)) return state;
+  const known = ELEMENT_KEYS.some(key => (state[key] || []).some(item => item?.id === id));
+  if (!known) return state;
+  const spot = { x: Math.round(clamp01(x) * 1000) / 1000, y: Math.round(clamp01(y) * 1000) / 1000 };
+  const old = state.layout?.[id];
+  if (old && old.x === spot.x && old.y === spot.y) return state;
+  return { ...state, layout: { ...(state.layout || {}), [id]: spot } };
+}
+
+// "Arrange for me": forget every hand-placed spot and go back to Loop's layout.
+export function clearDraftLayout(state) {
+  if (!state?.layout || Object.keys(state.layout).length === 0) return state;
+  const { layout: _layout, ...rest } = state;
+  return rest;
+}

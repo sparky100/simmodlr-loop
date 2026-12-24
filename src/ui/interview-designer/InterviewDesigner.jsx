@@ -3,7 +3,7 @@ import { callLLM } from '../../llm/apiClient.js';
 import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/controller.js';
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
 import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
-import { addDraftElement, addDraftLink, draftLinkExists, editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
+import { addDraftElement, addDraftLink, draftLinkExists, moveDraftElement, clearDraftLayout, editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
 import { loopSentence, draftNeedsCheck, draftGaps, draftReadiness } from '../../llm/interview/draftReading.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
@@ -665,6 +665,10 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [pickedLinkId, setPickedLinkId] = useState(null);
   const [mapNote, setMapNote] = useState('');
   const [undoStack, setUndoStack] = useState([]);
+  const [moveMode, setMoveMode] = useState(false);
+  const hasLayout = !!extractedState.layout && Object.keys(extractedState.layout).length > 0;
+  function moveVariable(id, pos) { commitUndoable(moveDraftElement(extractedState, id, pos)); }
+  function arrangeForMe() { commitUndoable(clearDraftLayout(extractedState)); }
   function commitUndoable(next) {
     if (!next || next === extractedState) return;
     setUndoStack(stack => [...stack.slice(-19), extractedState]);
@@ -722,10 +726,24 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         <button type="button" onClick={cancelPick} style={mapBtn}>Done</button>
       </>
     );
-  } else if (undoStack.length > 0) {
-    mapActions = <button type="button" onClick={undoLast} style={mapBtn}>Undo</button>;
+  } else if (moveMode) {
+    mapHint = 'Drag a variable to move it. Tap Done when you have finished.';
+    mapActions = (
+      <>
+        <button type="button" onClick={() => setMoveMode(false)} style={{ ...mapBtn, borderColor: d.accent }}>Done</button>
+        {hasLayout && <button type="button" onClick={arrangeForMe} style={mapBtn}>Arrange for me</button>}
+      </>
+    );
+  } else {
+    mapActions = (
+      <>
+        <button type="button" onClick={() => { cancelPick(); setMoveMode(true); }} style={mapBtn}>Move variables</button>
+        {hasLayout && <button type="button" onClick={arrangeForMe} style={mapBtn}>Arrange for me</button>}
+        {undoStack.length > 0 && <button type="button" onClick={undoLast} style={mapBtn}>Undo</button>}
+      </>
+    );
   }
-  const mapTap = { selectedId: pickedId, selectedLinkId: pickedLinkId, hint: mapHint, hintActions: mapActions, onNodeTap: tapNode, onSignTap: tapSign, onBackgroundTap: cancelPick };
+  const mapTap = { moveMode, onMoveEnd: moveVariable, selectedId: pickedId, selectedLinkId: pickedLinkId, hint: mapHint, hintActions: mapActions, onNodeTap: tapNode, onSignTap: tapSign, onBackgroundTap: cancelPick };
 
   const draftPanel = (
     <>
