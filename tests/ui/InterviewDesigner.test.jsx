@@ -597,4 +597,42 @@ describe('voice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
     expect(await screen.findByText(/already in the picture/)).toBeTruthy();
   });
+  test('tapping the map: prompt and cancel, link by tapping two variables, set the sign or remove from the link, undo', async () => {
+    await ready();
+    for (const name of ['Waiting list', 'Complaints']) {
+      fireEvent.change(screen.getByLabelText('New variable name'), { target: { value: name } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add variable' }));
+    }
+    await screen.findByTestId('live-map-preview');
+    const nodes = () => screen.getAllByTestId(/^draft-node-hand_v/);
+    const hint = () => screen.getByTestId('draft-map-hint').textContent;
+    fireEvent.click(nodes()[0]);
+    expect(hint()).toMatch(/Now tap what Waiting list affects/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(hint()).toMatch(/Tap a variable, then the one it affects/);
+    fireEvent.click(nodes()[0]);
+    fireEvent.click(nodes()[1]);
+    const sign = () => screen.getByTestId(/^draft-sign-hand_l/);
+    expect(sign().getAttribute('aria-label')).toMatch(/not settled/);
+    // Tap the sign: choose +, then -.
+    fireEvent.click(sign());
+    expect(hint()).toMatch(/Waiting list → Complaints: choose its sign/);
+    fireEvent.click(screen.getByRole('button', { name: 'Set sign plus' }));
+    expect(sign().getAttribute('aria-label')).toMatch(/now \+/);
+    fireEvent.click(screen.getByRole('button', { name: 'Set sign minus' }));
+    expect(sign().getAttribute('aria-label')).toMatch(/now -/);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    // The same pair again does not duplicate.
+    fireEvent.click(nodes()[0]);
+    fireEvent.click(nodes()[1]);
+    expect(hint()).toMatch(/already drawn/);
+    expect(screen.getAllByTestId(/^draft-sign-hand_l/)).toHaveLength(1);
+    // Remove the link, then undo brings it back.
+    fireEvent.click(sign());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove link' }));
+    expect(screen.queryAllByTestId(/^draft-sign-hand_l/)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getAllByTestId(/^draft-sign-hand_l/)).toHaveLength(1);
+    expect(sign().getAttribute('aria-label')).toMatch(/now -/);
+  });
 });

@@ -161,3 +161,4 @@ export function addDraftLink(state, { fromId, toId, polarity = 'unknown', delay 
   };
   return { ...state, causalLinks: [...(state.causalLinks || []), link] };
 }
+

@@ -3,7 +3,7 @@ import { callLLM } from '../../llm/apiClient.js';
 import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/controller.js';
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
 import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
-import { addDraftElement, addDraftLink, editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
+import { addDraftElement, addDraftLink, draftLinkExists, editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
 import { loopSentence, draftNeedsCheck, draftGaps, draftReadiness } from '../../llm/interview/draftReading.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
@@ -176,6 +176,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       const addedIds = collectDeltaIds(parsed.extractedDelta || {});
       setTranscript(finalTranscript);
       setExtractedState(newExtractedState);
+      setUndoStack([]);
       setRecentDeltaSizes(newRecentDeltaSizes);
       if (addedIds.length) setLastTurnIds(addedIds);
       if (readAloudRef.current) speak(spokenText(finalTranscript[finalTranscript.length - 1]));
@@ -309,8 +310,8 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     latestDraftRef.current = nextState;
   }
 
-  function drawVariable(name, outside) { commitDraftEdit(addDraftElement(extractedState, { name, outside })); }
-  function drawLink(fromId, toId, polarity) { commitDraftEdit(addDraftLink(extractedState, { fromId, toId, polarity })); }
+  function drawVariable(name, outside) { commitUndoable(addDraftElement(extractedState, { name, outside })); }
+  function drawLink(fromId, toId, polarity) { commitUndoable(addDraftLink(extractedState, { fromId, toId, polarity })); }
 
   function startEditingElement(el) {
     setEditingLinkId(null);
@@ -443,6 +444,9 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     if (!isLargeDraft(extractedState)) return extractedState;
     return focusedDraftState(extractedState, { ...defaultReviewFocus(extractedState, lastTurnIds), recentIds: lastTurnIds }).state;
   }, [extractedState, lastTurnIds, liveRingLoop]);
+  // The tap-editable map shows every variable (a loop-only view would hide a
+  // variable you have just added and not yet linked), unless the draft is large.
+  const tapMapState = isLargeDraft(extractedState) ? liveState : extractedState;
   const recentElementIds = lastTurnIds.filter(id => elements.some(element => element.id === id));
   const normalizedSearch = elementSearch.trim().toLowerCase();
   const focusableElements = normalizedSearch
@@ -655,6 +659,74 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const renderReferenceMode = r => `${r.description || r.trendSketch || r.id}${r.variableId ? ` (${nameOf(r.variableId)})` : ''}`;
   const renderAssumption = a => a.name || assumptionNameFromText(a.text, 'Assumption');
 
+  // Tap editing on the map: tap a variable, then the one it affects, to link
+  // them; tap a link's sign to set its sign or remove it. Every edit can be undone.
+  const [pickedId, setPickedId] = useState(null);
+  const [pickedLinkId, setPickedLinkId] = useState(null);
+  const [mapNote, setMapNote] = useState('');
+  const [undoStack, setUndoStack] = useState([]);
+  function commitUndoable(next) {
+    if (!next || next === extractedState) return;
+    setUndoStack(stack => [...stack.slice(-19), extractedState]);
+    commitDraftEdit(next);
+  }
+  function undoLast() {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack(stack => stack.slice(0, -1));
+    setPickedId(null); setPickedLinkId(null); setMapNote('');
+    commitDraftEdit(previous);
+  }
+  function cancelPick() { setPickedId(null); setPickedLinkId(null); setMapNote(''); }
+  function tapNode(id) {
+    setMapNote('');
+    setPickedLinkId(null);
+    if (!pickedId) { setPickedId(id); return; }
+    if (pickedId === id) { setPickedId(null); return; }
+    if (draftLinkExists(extractedState, pickedId, id)) {
+      setMapNote('That link is already drawn. Tap its sign to change it.');
+    } else {
+      commitUndoable(addDraftLink(extractedState, { fromId: pickedId, toId: id, polarity: 'unknown' }));
+    }
+    setPickedId(null);
+  }
+  function tapSign(linkId) {
+    setMapNote('');
+    setPickedId(null);
+    setPickedLinkId(id => (id === linkId ? null : linkId));
+  }
+  const pickedLink = pickedLinkId ? (extractedState.causalLinks || []).find(l => l.id === pickedLinkId) : null;
+  const mapBtn = { padding: '6px 12px', minHeight: isMobile ? '40px' : undefined, minWidth: isMobile ? '40px' : undefined, borderRadius: t.radius.sm, border: `1px solid ${d.border}`, background: 'transparent', color: d.text, cursor: 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold };
+  function signBtn(value, label, text) {
+    const active = pickedLink && (pickedLink.polarity === value || (value === 'unknown' && pickedLink.polarity !== '+' && pickedLink.polarity !== '-'));
+    return (
+      <button key={value} type="button" aria-label={label} aria-pressed={!!active}
+        onClick={() => commitUndoable(editDraftLink(extractedState, pickedLink.id, { polarity: value }))}
+        style={{ ...mapBtn, borderColor: active ? d.accent : d.border, background: active ? d.accent : 'transparent', color: active ? d.accentText : d.text }}>{text}</button>
+    );
+  }
+  let mapHint = mapNote || 'Tap a variable, then the one it affects. Tap a sign to change it.';
+  let mapActions = null;
+  if (pickedId) {
+    mapHint = `Now tap what ${nameOf(pickedId)} affects.`;
+    mapActions = <button type="button" onClick={cancelPick} style={mapBtn}>Cancel</button>;
+  } else if (pickedLink) {
+    mapHint = `${nameOf(pickedLink.fromId)} → ${nameOf(pickedLink.toId)}: choose its sign.`;
+    mapActions = (
+      <>
+        {signBtn('+', 'Set sign plus', '+')}
+        {signBtn('-', 'Set sign minus', '−')}
+        {signBtn('unknown', 'Set sign not sure', '?')}
+        <button type="button" onClick={() => { commitUndoable(removeDraftLink(extractedState, pickedLink.id)); setPickedLinkId(null); }}
+          style={{ ...mapBtn, color: d.danger }}>Remove link</button>
+        <button type="button" onClick={cancelPick} style={mapBtn}>Done</button>
+      </>
+    );
+  } else if (undoStack.length > 0) {
+    mapActions = <button type="button" onClick={undoLast} style={mapBtn}>Undo</button>;
+  }
+  const mapTap = { selectedId: pickedId, selectedLinkId: pickedLinkId, hint: mapHint, hintActions: mapActions, onNodeTap: tapNode, onSignTap: tapSign, onBackgroundTap: cancelPick };
+
   const draftPanel = (
     <>
       {purposeSection()}
@@ -664,7 +736,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             disabled={turnLoading} onAddVariable={drawVariable} onAddLink={drawLink} />
           {isMobile && elements.length >= 2 && (
             <div data-testid="phone-picture" style={{ marginBottom: t.space.md }}>
-              <DraftMapPreview state={liveState} compact height={280} testId="phone-map-preview" />
+              <DraftMapPreview state={tapMapState} compact height={280} testId="phone-map-preview" {...mapTap} />
             </div>
           )}
         </>
@@ -673,10 +745,10 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         <div data-testid="live-picture" style={{ marginBottom: t.space.md }}>
           <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>The picture so far</strong>
           <div style={{ marginTop: 4 }}>
-            <DraftMapPreview state={liveState} compact height={300} testId="live-map-preview" />
+            <DraftMapPreview state={tapMapState} compact height={300} testId="live-map-preview" {...mapTap} />
           </div>
           <div style={{ marginTop: 2, fontSize: t.fontSize.xs, color: d.textMuted }}>
-            {liveRingLoop ? `Showing loop ${liveRingLoop.id}. ` : ''}Check the picture shows everything.
+            {liveRingLoop ? `Loop ${liveRingLoop.id} is drawn as the ring. ` : ''}Check the picture shows everything.
           </div>
         </div>
       )}
