@@ -71,6 +71,30 @@ describe('HistoryPanel list view', () => {
     expect(deleteRun).toHaveBeenCalledWith('run1');
   });
 
+  test('a refused delete keeps the run listed and says so', async () => {
+    getRuns.mockResolvedValue({ data: [makeRun()] });
+    deleteRun.mockResolvedValue({ error: { message: 'permission denied' } });
+    render(<HistoryPanel modelId="m1" model={modelSnapshot} />);
+    await screen.findByDisplayValue('Test run');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Select all/i }));
+    fireEvent.click(screen.getByText(/Delete 1 selected/));
+    fireEvent.click(screen.getByText('Delete'));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Could not delete 1 of 1 run.*permission denied/);
+    expect(screen.getByDisplayValue('Test run')).toBeTruthy();
+  });
+
+  test('a refused archive says so instead of failing silently', async () => {
+    getRuns.mockResolvedValue({ data: [makeRun()] });
+    updateRun.mockResolvedValueOnce({ error: { message: 'permission denied' } });
+    render(<HistoryPanel modelId="m1" model={modelSnapshot} />);
+    await screen.findByDisplayValue('Test run');
+    fireEvent.click(screen.getByRole('button', { name: /archive/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Could not archive the run/);
+    expect(screen.getByDisplayValue('Test run')).toBeTruthy();
+  });
+
   test('cancelling the confirm dialog deletes nothing', async () => {
     getRuns.mockResolvedValue({ data: [makeRun()] });
     render(<HistoryPanel modelId="m1" model={modelSnapshot} />);
