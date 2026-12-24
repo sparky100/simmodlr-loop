@@ -32,6 +32,7 @@ const SUGGESTED_QUESTIONS = {
     'What\'s the difference between a Stock and an Auxiliary?',
     'Why can\'t I connect these two shapes?',
     'What are the causal-link arrows that keep appearing?',
+    'How do I link two variables by tapping?',
   ],
   define: [
     'Do I need to fill in Subscripts and Sectors?',
@@ -45,6 +46,7 @@ const SUGGESTED_QUESTIONS = {
   interview: [
     'How does the Interview tab decide what to ask next?',
     'Can I switch from Interview to Draw partway through?',
+    'Can I draw the diagram myself or answer by voice?',
   ],
   ask: [
     'How is Ask different from AI Insights?',
