@@ -696,6 +696,9 @@ export function resolveReconnect(model, oldEdge, newConnection) {
   // Causal link (auxiliary/constant influence arrow).
   const link = (model.causalLinks || []).find(l => l.id === oldEdge.id);
   if (link) {
+    // Moving an end onto a pair that already has a link would make a second
+    // identical link (onConnect already refuses that), so refuse the move.
+    if ((model.causalLinks || []).some(l => l.id !== link.id && l.fromId === newSource && l.toId === newTarget)) return null;
     return { causalLinks: (model.causalLinks || []).map(l =>
       l.id === oldEdge.id ? { ...l, fromId: newSource, toId: newTarget } : l) };
   }
