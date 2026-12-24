@@ -368,6 +368,39 @@ export const FN_ALIASES = { DELAY1I: 'DELAY1', DELAY3I: 'DELAY3', SMOOTHI: 'SMOO
 export const AGGREGATION_FNS = new Set(['SUM', 'MEAN', 'VMAX', 'VMIN']);
 const BUILTIN_FNS = new Set(FUNCTION_CATALOG.map(f => f.name));
 
+// How many arguments each builtin takes, as [fewest, most]. The evaluator
+// reads arguments by position and ignores the rest, so MAX(a, b, c) used to
+// run as MAX(a, b), ROUND(x, 2) as ROUND(x) and a two-argument IF_THEN_ELSE
+// as a silent 0, each with no error anywhere. Optional arguments are the ones
+// the evaluator gives a default (an initial value, a start-up trend).
+const FN_ARITY = {
+  MAX: [2, 2], MIN: [2, 2], ABS: [1, 1], IF_THEN_ELSE: [3, 3],
+  STEP: [2, 2], RAMP: [2, 3], PULSE: [3, 3], PULSE_TRAIN: [4, 4],
+  NORMAL: [2, 2], UNIFORM: [2, 2], TRIANGULAR: [3, 3], EXPONENTIAL: [1, 1],
+  POISSON: [1, 1], LOGNORMAL: [2, 2], PINK_NOISE: [3, 3],
+  DELAY1: [2, 3], DELAY3: [2, 3], SMOOTH: [2, 3], SMOOTH3: [2, 3], DELAY_FIXED: [2, 3],
+  DELAY_N: [3, 4], SMOOTH_N: [3, 4],
+  LOOKUP: [2, 2], DATA: [1, 2],
+  SQRT: [1, 1], EXP: [1, 1], LN: [1, 1], LOG: [1, 1],
+  SIN: [1, 1], COS: [1, 1], TAN: [1, 1], ARCSIN: [1, 1], ARCCOS: [1, 1], ARCTAN: [1, 1],
+  FLOOR: [1, 1], ROUND: [1, 1], INTEGER: [1, 1], MODULO: [2, 2],
+  XIDZ: [3, 3], ZIDZ: [2, 2], INITIAL: [1, 1],
+  TREND: [2, 3], FORECAST: [3, 3], NPV: [2, 2], SAMPLE_IF_TRUE: [2, 3], SAMPLE_ON_CHANGE: [2, 3],
+  SUM: [1, 1], MEAN: [1, 1], VMAX: [1, 1], VMIN: [1, 1],
+};
+
+function arityError(name, shown, count) {
+  const [min, max] = FN_ARITY[name];
+  const wants = min === max ? `${min} argument${min === 1 ? '' : 's'}` : `${min} to ${max} arguments`;
+  const entry = FUNCTION_CATALOG.find(f => f.name === name);
+  const hint = (name === 'MAX' || name === 'MIN') && count > max
+    ? ` To compare more values, nest them: ${name}(a, ${name}(b, c)).`
+    : name === 'ROUND' && count > max
+      ? ' ROUND rounds to a whole number; to keep decimals, scale first: ROUND(x * 100) / 100.'
+      : '';
+  return `${shown} takes ${wants} but this call has ${count}.${entry ? ` It is written ${entry.signature}.` : ''}${hint}`;
+}
+
 // UI-facing display names for FUNCTION_CATALOG's `category` field — keeps
 // the picker UI from hardcoding these strings a second time.
 export const FUNCTION_CATEGORY_LABELS = {
@@ -541,6 +574,8 @@ function createParser(tokens, variableNames) {
           while (peek().type === TT.COMMA) { next(); args.push(parseOr()); }
         }
         expect(TT.RPAREN);
+        const arity = FN_ARITY[canonical];
+        if (arity && (args.length < arity[0] || args.length > arity[1])) throw new Error(arityError(canonical, name, args.length));
         const call = { type: 'Call', name: canonical, args };
         // Only stateful calls need a stable identity — everything else
         // (MAX, SQRT, IF_THEN_ELSE itself, ...) is a pure function of its
@@ -1311,13 +1346,35 @@ export function getHardCodedNumbers(ast) {
   return found;
 }
 
+// ── Helper: how many first-order stages a delay call runs as ─────────────────
+// DELAY1/SMOOTH are one lag; DELAY3/SMOOTH3 are three of T/3; DELAY_N/SMOOTH_N
+// are N of T/N (N from the third argument, a plain number). DELAY_FIXED is a
+// pipeline, not a lag. An explicit Euler step is stable only while DT is
+// shorter than twice a stage's own time constant, so a step size has to be
+// judged against T / stages, not T.
+export function delayStageCount(node) {
+  if (!node || node.type !== 'Call') return 1;
+  if (node.name === 'DELAY3' || node.name === 'SMOOTH3') return 3;
+  if (node.name === 'DELAY_N' || node.name === 'SMOOTH_N') {
+    const n = node.args[2]?.type === 'Num' ? Math.round(node.args[2].value) : 1;
+    return Number.isFinite(n) && n > 1 ? n : 1;
+  }
+  return 1;
+}
+
 // ── Helper: delay time constants (numeric literals as second arg) ──────────────
+// Each is the delay time as written; delayStageCount says how many stages share it.
 export function getDelayTimeConstants(ast) {
-  const constants = [];
+  return getDelayCalls(ast).map(c => c.time);
+}
+
+// Literal-time delay calls: { time, stages } for each.
+export function getDelayCalls(ast) {
+  const calls = [];
   function walk(node) {
     if (!node) return;
     if (node.type === 'Call' && DELAY_FNS.has(node.name) && node.args[1]?.type === 'Num') {
-      constants.push(node.args[1].value);
+      calls.push({ name: node.name, time: node.args[1].value, stages: delayStageCount(node) });
     }
     if (node.left) walk(node.left);
     if (node.right) walk(node.right);
@@ -1325,7 +1382,7 @@ export function getDelayTimeConstants(ast) {
     if (node.args) node.args.forEach(walk);
   }
   walk(ast);
-  return constants;
+  return calls;
 }
 
 // ── Helper: does this equation contain a DELAY1/DELAY3/SMOOTH/SMOOTH3/

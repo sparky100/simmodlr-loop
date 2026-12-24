@@ -208,12 +208,39 @@ describe('evaluateEquation', () => {
       expect(evaluateEquation(ast, { X: 4 })).toBe(2);
     });
 
-    test('a malformed 2-arg call still falls back to the pre-fix behavior (undefined -> 0 downstream), not a crash', () => {
-      const ast = p('IF_THEN_ELSE(1, 10)', new Set());
-      expect(() => evaluateEquation(ast, {})).not.toThrow();
-      expect(evaluateEquation(ast, {})).toBe(10);
-      const astElse = p('IF_THEN_ELSE(0, 10)', new Set());
-      expect(evaluateEquation(astElse, {})).toBeUndefined();
+    test('a 2-arg call is a parse error, not a silent 0', () => {
+      const r = parseEquation('IF_THEN_ELSE(1, 10)', new Set());
+      expect(r.ok).toBe(false);
+      expect(r.error).toMatch(/IF_THEN_ELSE takes 3 arguments but this call has 2/);
+    });
+  });
+  describe('argument counts are checked when the equation is parsed', () => {
+    const bad = (expr) => { const r = parseEquation(expr, new Set(['a', 'b', 'c'])); return r.ok ? null : r.error; };
+    test('MAX and MIN take exactly two values and say how to compare more', () => {
+      expect(bad('MAX(a, b, c)')).toMatch(/MAX takes 2 arguments but this call has 3.*MAX\(a, MAX\(b, c\)\)/);
+      expect(bad('MIN(a, b, c)')).toMatch(/MIN takes 2 arguments but this call has 3/);
+      expect(bad('MAX(a)')).toMatch(/MAX takes 2 arguments but this call has 1/);
+      expect(bad('MAX(a, b)')).toBeNull();
+    });
+    test('ROUND takes one value, so ROUND(x, 2) is not silently ROUND(x)', () => {
+      expect(bad('ROUND(a, 2)')).toMatch(/ROUND takes 1 argument but this call has 2.*ROUND\(x \* 100\) \/ 100/);
+    });
+    test('PULSE needs height, start and width', () => {
+      expect(bad('PULSE(a, 3)')).toMatch(/PULSE takes 3 arguments/);
+      expect(bad('PULSE(a, 3, 1)')).toBeNull();
+    });
+    test('the empty call is rejected where an argument is needed, and fine where none is', () => {
+      expect(bad('ABS()')).toMatch(/ABS takes 1 argument but this call has 0/);
+    });
+    test('optional arguments still work', () => {
+      for (const ok of ['RAMP(1, 2)', 'RAMP(1, 2, 5)', 'DELAY1(a, 2)', 'DELAY1(a, 2, b)', 'DELAY1I(a, 2, b)', 'SMOOTH3(a, 2, b)',
+        'DELAY_N(a, 2, 4)', 'DELAY_N(a, 2, 4, b)', 'DATA(series)', 'DATA(series, a)', 'TREND(a, 2)', 'TREND(a, 2, b)',
+        'SAMPLE_IF_TRUE(a, b)', 'SAMPLE_IF_TRUE(a, b, c)', 'NPV(a, b)']) {
+        expect(bad(ok), ok).toBeNull();
+      }
+    });
+    test('too many for a delay is rejected too', () => {
+      expect(bad('DELAY1(a, 2, b, c)')).toMatch(/DELAY1 takes 2 to 3 arguments but this call has 4/);
     });
   });
   test('RAMP(2, 5) with TIME=8 → 6', () => expect(evaluateEquation(p('RAMP(2,5)'), { TIME: 8 })).toBeCloseTo(6));

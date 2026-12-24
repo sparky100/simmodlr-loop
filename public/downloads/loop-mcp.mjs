@@ -30459,6 +30459,65 @@ var STOCHASTIC_FNS = /* @__PURE__ */ new Set(["NORMAL", "UNIFORM", "TRIANGULAR",
 var FN_ALIASES = { DELAY1I: "DELAY1", DELAY3I: "DELAY3", SMOOTHI: "SMOOTH", SMOOTH3I: "SMOOTH3" };
 var AGGREGATION_FNS = /* @__PURE__ */ new Set(["SUM", "MEAN", "VMAX", "VMIN"]);
 var BUILTIN_FNS = new Set(FUNCTION_CATALOG.map((f) => f.name));
+var FN_ARITY = {
+  MAX: [2, 2],
+  MIN: [2, 2],
+  ABS: [1, 1],
+  IF_THEN_ELSE: [3, 3],
+  STEP: [2, 2],
+  RAMP: [2, 3],
+  PULSE: [3, 3],
+  PULSE_TRAIN: [4, 4],
+  NORMAL: [2, 2],
+  UNIFORM: [2, 2],
+  TRIANGULAR: [3, 3],
+  EXPONENTIAL: [1, 1],
+  POISSON: [1, 1],
+  LOGNORMAL: [2, 2],
+  PINK_NOISE: [3, 3],
+  DELAY1: [2, 3],
+  DELAY3: [2, 3],
+  SMOOTH: [2, 3],
+  SMOOTH3: [2, 3],
+  DELAY_FIXED: [2, 3],
+  DELAY_N: [3, 4],
+  SMOOTH_N: [3, 4],
+  LOOKUP: [2, 2],
+  DATA: [1, 2],
+  SQRT: [1, 1],
+  EXP: [1, 1],
+  LN: [1, 1],
+  LOG: [1, 1],
+  SIN: [1, 1],
+  COS: [1, 1],
+  TAN: [1, 1],
+  ARCSIN: [1, 1],
+  ARCCOS: [1, 1],
+  ARCTAN: [1, 1],
+  FLOOR: [1, 1],
+  ROUND: [1, 1],
+  INTEGER: [1, 1],
+  MODULO: [2, 2],
+  XIDZ: [3, 3],
+  ZIDZ: [2, 2],
+  INITIAL: [1, 1],
+  TREND: [2, 3],
+  FORECAST: [3, 3],
+  NPV: [2, 2],
+  SAMPLE_IF_TRUE: [2, 3],
+  SAMPLE_ON_CHANGE: [2, 3],
+  SUM: [1, 1],
+  MEAN: [1, 1],
+  VMAX: [1, 1],
+  VMIN: [1, 1]
+};
+function arityError(name, shown, count) {
+  const [min, max] = FN_ARITY[name];
+  const wants = min === max ? `${min} argument${min === 1 ? "" : "s"}` : `${min} to ${max} arguments`;
+  const entry = FUNCTION_CATALOG.find((f) => f.name === name);
+  const hint = (name === "MAX" || name === "MIN") && count > max ? ` To compare more values, nest them: ${name}(a, ${name}(b, c)).` : name === "ROUND" && count > max ? " ROUND rounds to a whole number; to keep decimals, scale first: ROUND(x * 100) / 100." : "";
+  return `${shown} takes ${wants} but this call has ${count}.${entry ? ` It is written ${entry.signature}.` : ""}${hint}`;
+}
 function createParser(tokens, variableNames) {
   let pos = 0;
   let callCounter = 0;
@@ -30566,6 +30625,8 @@ function createParser(tokens, variableNames) {
           }
         }
         expect(TT.RPAREN);
+        const arity = FN_ARITY[canonical];
+        if (arity && (args.length < arity[0] || args.length > arity[1])) throw new Error(arityError(canonical, name, args.length));
         const call = { type: "Call", name: canonical, args };
         if (DELAY_FNS.has(canonical) || canonical === "INITIAL" || STOCHASTIC_FNS.has(canonical) || STATEFUL_FNS.has(canonical)) call.callIndex = callCounter++;
         return call;
@@ -31288,12 +31349,21 @@ function getHardCodedNumbers(ast) {
   walk(ast);
   return found;
 }
-function getDelayTimeConstants(ast) {
-  const constants = [];
+function delayStageCount(node) {
+  if (!node || node.type !== "Call") return 1;
+  if (node.name === "DELAY3" || node.name === "SMOOTH3") return 3;
+  if (node.name === "DELAY_N" || node.name === "SMOOTH_N") {
+    const n = node.args[2]?.type === "Num" ? Math.round(node.args[2].value) : 1;
+    return Number.isFinite(n) && n > 1 ? n : 1;
+  }
+  return 1;
+}
+function getDelayCalls(ast) {
+  const calls = [];
   function walk(node) {
     if (!node) return;
     if (node.type === "Call" && DELAY_FNS.has(node.name) && node.args[1]?.type === "Num") {
-      constants.push(node.args[1].value);
+      calls.push({ name: node.name, time: node.args[1].value, stages: delayStageCount(node) });
     }
     if (node.left) walk(node.left);
     if (node.right) walk(node.right);
@@ -31301,7 +31371,7 @@ function getDelayTimeConstants(ast) {
     if (node.args) node.args.forEach(walk);
   }
   walk(ast);
-  return constants;
+  return calls;
 }
 function usesDelayOrInitial(ast) {
   function walk(node) {
@@ -33697,8 +33767,20 @@ function validationKey(model) {
     (m.constants || []).map(constantShape),
     m.tableFunctions || [],
     m.subscriptRanges || [],
-    m.experimentDefaults || {}
+    m.experimentDefaults || {},
+    dataSeriesShape(m.evidence)
   ]);
+}
+function dataSeriesShape(evidence) {
+  if (!Array.isArray(evidence)) return [];
+  const shape = [];
+  for (const e of evidence) {
+    const name = typeof e?.seriesName === "string" ? e.seriesName.trim() : "";
+    if (!name) continue;
+    const usable = (e.dataPoints || []).some((p) => p && Number.isFinite(p.time) && Number.isFinite(p.value));
+    shape.push([e.id ?? null, name, usable, e.unit ?? null]);
+  }
+  return shape;
 }
 function orderKey(auxiliaries = [], flows = [], constants = [], stocks = [], tableFunctions = []) {
   return JSON.stringify([
@@ -35543,10 +35625,10 @@ function namedTimeConstants(ast, constants, timeSym) {
   (function walk(node) {
     if (!node) return;
     if (node.type === "Call" && NAMED_DELAY_FNS.has(node.name) && node.args[1]?.type === "Var" && byName.has(node.args[1].name)) {
-      found.push(Number(byName.get(node.args[1].name).value));
+      found.push({ time: Number(byName.get(node.args[1].name).value), stages: delayStageCount(node) });
     }
     if (node.type === "BinOp" && node.op === "/" && node.right?.type === "Var" && byName.has(node.right.name) && isTimeUnits(byName.get(node.right.name))) {
-      found.push(Number(byName.get(node.right.name).value));
+      found.push({ time: Number(byName.get(node.right.name).value), stages: 1 });
     }
     if (node.left) walk(node.left);
     if (node.right) walk(node.right);
@@ -36189,7 +36271,7 @@ function validateModel(modelJson, { errorsOnly = false } = {}) {
     }
   }
   if (experimentDefaults.dt && experimentDefaults.dt > 0) {
-    let shortestT = Infinity;
+    let shortest = null;
     const allEqs = [
       ...flows.map((f) => f.equation),
       ...auxiliaries.map((a) => a.equation)
@@ -36198,13 +36280,21 @@ function validateModel(modelJson, { errorsOnly = false } = {}) {
       if (!eq) continue;
       const r = parseEquation(eq, allNames);
       if (!r.ok) continue;
-      const tcs = [...getDelayTimeConstants(r.ast), ...namedTimeConstants(r.ast, constants, canonicalTimeSymbol(experimentDefaults.timeUnit))];
+      const tcs = [
+        ...getDelayCalls(r.ast).map((c) => ({ time: c.time, stages: c.stages })),
+        ...namedTimeConstants(r.ast, constants, canonicalTimeSymbol(experimentDefaults.timeUnit))
+      ];
       for (const tc of tcs) {
-        if (tc > 0) shortestT = Math.min(shortestT, tc);
+        if (!(tc.time > 0)) continue;
+        const stage = tc.time / tc.stages;
+        if (!shortest || stage < shortest.stage) shortest = { ...tc, stage };
       }
     }
-    if (isFinite(shortestT) && experimentDefaults.dt > shortestT / 4) {
-      warnings.push(`DT=${experimentDefaults.dt} may be too large for delay time ${shortestT}. Consider DT \u2264 ${shortestT / 4}.`);
+    if (shortest && experimentDefaults.dt > shortest.stage / 4) {
+      const nice = (n) => Number(Number(n).toPrecision(3));
+      const unstable = experimentDefaults.dt >= 2 * shortest.stage;
+      const staged = shortest.stages > 1 ? ` (it runs as ${shortest.stages} stages of ${nice(shortest.stage)} each)` : "";
+      warnings.push(`DT=${experimentDefaults.dt} may be too large for delay time ${nice(shortest.time)}${staged}. Consider DT \u2264 ${nice(shortest.stage / 4)}.${unstable ? " At this DT the delay is numerically unstable and its output will grow without bound." : ""}`);
     }
   }
   const outputIds2 = new Set(outputsOf(modelJson));
@@ -46041,7 +46131,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.115";
+var VERSION = "0.8.116";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
