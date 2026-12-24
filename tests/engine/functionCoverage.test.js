@@ -133,7 +133,7 @@ describe('units inference per function (pins the current rules)', () => {
   };
   test.each(['ABS(x)', 'ROUND(x)', 'INTEGER(x)', 'DELAY1(x, 2)', 'DELAY3(x, 2)', 'SMOOTH(x, 2)', 'SMOOTH3(x, 2)',
     'DELAY_FIXED(x, 2)', 'DELAY_N(x, 2, 3)', 'SMOOTH_N(x, 2, 3)', 'INITIAL(x)', 'SUM(x)', 'MEAN(x)', 'VMAX(x)', 'VMIN(x)',
-    'STEP(x, 3)', 'PULSE(x, 3)'])('%s keeps the input units', (expr) => {
+    'STEP(x, 3)', 'PULSE(x, 3, 1)'])('%s keeps the input units', (expr) => {
     const r = infer(expr);
     expect(r.unit).toEqual(u);
     expect(r.mismatches).toEqual([]);

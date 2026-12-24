@@ -2,7 +2,7 @@
 // Never throws. Errors block execution. Warnings shown but do not block.
 
 import { buildDataSeries, staleDataSeries, MAX_DATA_POINTS_WARNING } from './dataSeries.js';
-import { parseEquation, getReferencedVariables, getComputeDependencies, getDelayTimeConstants, AGGREGATION_FNS } from './equations.js';
+import { parseEquation, getReferencedVariables, getComputeDependencies, getDelayCalls, delayStageCount, AGGREGATION_FNS } from './equations.js';
 import { inferPolarity, modelPolarityContext } from './polarityInference.js';
 import { initialEvaluableAuxNames } from './initialEvaluation.js';
 // The cache module imports this one too; the cycle is safe because
@@ -44,10 +44,10 @@ function namedTimeConstants(ast, constants, timeSym) {
   (function walk(node) {
     if (!node) return;
     if (node.type === 'Call' && NAMED_DELAY_FNS.has(node.name) && node.args[1]?.type === 'Var' && byName.has(node.args[1].name)) {
-      found.push(Number(byName.get(node.args[1].name).value));
+      found.push({ time: Number(byName.get(node.args[1].name).value), stages: delayStageCount(node) });
     }
     if (node.type === 'BinOp' && node.op === '/' && node.right?.type === 'Var' && byName.has(node.right.name) && isTimeUnits(byName.get(node.right.name))) {
-      found.push(Number(byName.get(node.right.name).value));
+      found.push({ time: Number(byName.get(node.right.name).value), stages: 1 });
     }
     if (node.left) walk(node.left);
     if (node.right) walk(node.right);
@@ -881,8 +881,13 @@ export function validateModel(modelJson, { errorsOnly = false } = {}) {
   }
 
   // ── W2: DT too large relative to shortest delay ───────────────────────────────
+  // Judged against each first-order stage, not the delay as written: DELAY3
+  // is three lags of T/3 and DELAY_N(x, T, N) is N of T/N, and an explicit
+  // Euler step blows up once DT is about twice a stage's time constant, so
+  // DELAY_N(x, 2, 20) at DT 0.25 diverged to 1e23 with no warning when only
+  // T=2 was compared.
   if (experimentDefaults.dt && experimentDefaults.dt > 0) {
-    let shortestT = Infinity;
+    let shortest = null; // { time, stages, stage }
     const allEqs = [
       ...flows.map(f => f.equation),
       ...auxiliaries.map(a => a.equation),
@@ -891,11 +896,21 @@ export function validateModel(modelJson, { errorsOnly = false } = {}) {
       if (!eq) continue;
       const r = parseEquation(eq, allNames);
       if (!r.ok) continue;
-      const tcs = [...getDelayTimeConstants(r.ast), ...namedTimeConstants(r.ast, constants, canonicalTimeSymbol(experimentDefaults.timeUnit))];
-      for (const tc of tcs) { if (tc > 0) shortestT = Math.min(shortestT, tc); }
+      const tcs = [
+        ...getDelayCalls(r.ast).map(c => ({ time: c.time, stages: c.stages })),
+        ...namedTimeConstants(r.ast, constants, canonicalTimeSymbol(experimentDefaults.timeUnit)),
+      ];
+      for (const tc of tcs) {
+        if (!(tc.time > 0)) continue;
+        const stage = tc.time / tc.stages;
+        if (!shortest || stage < shortest.stage) shortest = { ...tc, stage };
+      }
     }
-    if (isFinite(shortestT) && experimentDefaults.dt > shortestT / 4) {
-      warnings.push(`DT=${experimentDefaults.dt} may be too large for delay time ${shortestT}. Consider DT ≤ ${shortestT / 4}.`);
+    if (shortest && experimentDefaults.dt > shortest.stage / 4) {
+      const nice = n => Number(Number(n).toPrecision(3));
+      const unstable = experimentDefaults.dt >= 2 * shortest.stage;
+      const staged = shortest.stages > 1 ? ` (it runs as ${shortest.stages} stages of ${nice(shortest.stage)} each)` : '';
+      warnings.push(`DT=${experimentDefaults.dt} may be too large for delay time ${nice(shortest.time)}${staged}. Consider DT ≤ ${nice(shortest.stage / 4)}.${unstable ? ' At this DT the delay is numerically unstable and its output will grow without bound.' : ''}`);
     }
   }
 

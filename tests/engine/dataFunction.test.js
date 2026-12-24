@@ -105,7 +105,9 @@ describe('DATA in the engine', () => {
   });
   test('an unknown series stops the run with a clear message', () => {
     const m = model({ evidence: [] });
-    expect(() => run(m)).toThrow(/DATA: no data series named 'price'/);
+    // Stopped before the run by the validation (this used to reach the run's own
+    // message only because the cached validation was stale: it ignored evidence).
+    expect(() => run(m)).toThrow(/DATA: 'price' is not a data series/);
   });
 });
 
