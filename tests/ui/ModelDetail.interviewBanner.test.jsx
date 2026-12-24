@@ -188,4 +188,10 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(await screen.findByTestId('describe-panel')).toBeTruthy();
     expect(screen.queryByTestId('draw-map')).toBeNull();
   });
+
+  test('an empty model with no draft opens on the Interview, not Overview', async () => {
+    latestSession = null;
+    renderDetail({ initialModelView: undefined });
+    expect(await screen.findByTestId('interview-panel')).toBeTruthy();
+  });
 });

@@ -418,16 +418,18 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // An empty model with an unfinished Interview opens on that Interview, not
   // on an empty Overview. Only when nothing asked for a specific tab, and only
   // once per model, so leaving the Interview is never undone.
+  // An empty model with no draft also opens on Interview: with nothing built
+  // yet, it is the best place to start.
   const autoOpenedInterviewRef = useRef(null);
   useEffect(() => {
-    if (!pendingInterview || viewOnly || initialModelView || initialAuthoringMode) return;
+    if (!modelLoaded || viewOnly || initialModelView || initialAuthoringMode) return;
     if (autoOpenedInterviewRef.current === modelId) return;
     autoOpenedInterviewRef.current = modelId;
     const hasElements = ['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions']
       .some(key => (model?.[key] || []).length > 0);
     if (hasElements) return;
-    setActiveView('interview');
-  }, [pendingInterview, modelId, viewOnly, initialModelView, initialAuthoringMode, model]);
+    setActiveView(view => (view === 'overview' ? 'interview' : view));
+  }, [modelLoaded, modelId, viewOnly, initialModelView, initialAuthoringMode, model]);
 
   // An empty model has nothing to draw or list yet, so Design opens on
   // Describe (the plain-language way in) the first time it is entered. Only

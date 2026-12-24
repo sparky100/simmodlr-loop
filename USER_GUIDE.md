@@ -31,7 +31,7 @@ These import paths are the power-user route, not where a first-time user should 
 
 On import, Loop checks causal links with unspecified polarity against their equations. It fills in positive or negative signs where the direction can be established reliably and preserves existing signs. An **Import complete** message reports the number updated; expand **Review links** to see any links whose polarity still needs review, then choose **Open model**.
 
-Whichever you pick, your new model opens on its **Overview** tab, like every model does, except that Interview, Draw and Describe open straight on what you picked: the **Interview** tab, or the **Design** tab's Draw or Describe sub-tab.
+Whichever you pick, your new model opens on its **Overview** tab, like every model does, except that Interview, Draw and Describe open straight on what you picked: the **Interview** tab, or the **Design** tab's Draw or Describe sub-tab. A model with nothing in it yet, opened later, goes to **Interview**.
 
 ## 3. The tabs inside a model
 
