@@ -1,6 +1,6 @@
 {
   "name": "@simmodlr/loop-mcp",
-  "version": "0.8.117",
+  "version": "0.8.118",
   "description": "Local MCP server for Loop (simmodlr system dynamics): lets an AI assistant check, run, analyse, fit and save Loop models on your computer.",
   "type": "module",
   "private": true,

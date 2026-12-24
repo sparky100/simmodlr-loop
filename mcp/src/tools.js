@@ -48,7 +48,7 @@ import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
 import { withChangeProvenance } from '../../src/engine/provenance.js';
 
-export const VERSION = '0.8.117';
+export const VERSION = '0.8.118';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -1954,6 +1954,12 @@ export async function save(args, folder) {
     stampMissing: !exportedFromLoop,
   });
   const full = resolveInFolder(folder, file);
+  // Replacing a file keeps the previous version beside it, as loop_edit_model
+  // does, so an overwrite (even with allowLoss) can be undone.
+  let backedUp = false;
+  if (overwritesIt) {
+    try { await copyFile(full, `${full}.bak`); backedUp = true; } catch { /* nothing to back up */ }
+  }
   await writeFile(full, `${JSON.stringify(savedModel, null, 2)}\n`, 'utf8');
   const status = errors.length
     ? `with ${errors.length} error${errors.length === 1 ? '' : 's'} (Loop will offer to import it anyway, but it won't run until they're fixed)`
@@ -1961,7 +1967,8 @@ export async function save(args, folder) {
   const lossNote = lost.length && !overwritesIt
     ? `\nNote: compared with the existing "${existing.file}", this copy is missing ${lost.join(', ')}. If that was not intended, use loop_edit_model on "${existing.file}" instead, which keeps everything it does not change.`
     : '';
-  return `Saved "${name}" as ${full} ${status}.\nTo open it in Loop: loop_open_in_app with file "${file}", or Model Library → + New Model → Import JSON → choose "${file}".${lossNote}`;
+  const backupNote = backedUp ? `\nThe previous version is kept as ${path.basename(full)}.bak.` : '';
+  return `Saved "${name}" as ${full} ${status}.${backupNote}\nTo open it in Loop: loop_open_in_app with file "${file}", or Model Library → + New Model → Import JSON → choose "${file}".${lossNote}`;
 }
 
 // ── Opening in Loop ────────────────────────────────────────────────────────
