@@ -29,16 +29,17 @@ const model = {
 };
 
 describe('Per-model view preferences (causal links, visible kinds, Full/Stocks & flows) persist across reopens', () => {
-  test('turning on the causal-link overlay is remembered after unmounting and reopening the same model', () => {
+  test('turning off the causal-link overlay is remembered after unmounting and reopening the same model', () => {
     setMobile(false);
     const { unmount } = render(<VisualDesigner model={model} onChange={() => {}} />);
+    expect(viewCheckbox(/Causal links/).checked).toBe(true); // default on
     toggleViewOption(/Causal links/);
-    expect(viewCheckbox(/Causal links/).checked).toBe(true);
+    expect(viewCheckbox(/Causal links/).checked).toBe(false);
     unmount();
 
     // Reopening: a fresh render of the same model.id, with no clicks at all.
     render(<VisualDesigner model={model} onChange={() => {}} />);
-    expect(viewCheckbox(/Causal links/).checked).toBe(true);
+    expect(viewCheckbox(/Causal links/).checked).toBe(false);
   });
 
   test('widening which kinds are shown is remembered after reopening', () => {
@@ -79,7 +80,7 @@ describe('Per-model view preferences (causal links, visible kinds, Full/Stocks &
 
     // Reopening (same missing id) is unaffected -- always the plain defaults.
     render(<VisualDesigner model={unsavedModel} onChange={() => {}} />);
-    expect(viewCheckbox(/Causal links/).checked).toBe(false);
+    expect(viewCheckbox(/Causal links/).checked).toBe(true);
   });
 
   test('two different models remember independent preferences -- opening model B never inherits model A\'s', () => {
@@ -191,6 +192,7 @@ describe('Causal links and loop labels are coupled (View menu)', () => {
 
   test('turning loop labels on also ticks causal links', () => {
     setMobile(false);
+    localStorage.setItem('sd.viewPrefs.model-1', JSON.stringify({ showCausalLinks: false }));
     render(<VisualDesigner model={loopModel} onChange={() => {}} />);
     expect(viewCheckbox(/Causal links/).checked).toBe(false);
     toggleViewOption(/Loop labels/);

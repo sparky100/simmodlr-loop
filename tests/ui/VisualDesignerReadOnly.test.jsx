@@ -197,11 +197,11 @@ describe('Flow/Replay (readOnly) diagram defaults', () => {
 });
 
 describe('Design view causal-links default', () => {
-  test('off by default on both phone and desktop widths (opt-in via the View menu)', () => {
+  test('on by default on both phone and desktop widths (switch off via the View menu)', () => {
     for (const isMobile of [true, false]) {
       setMobile(isMobile);
       const { unmount } = render(<VisualDesigner model={model} />);
-      expect(viewCheckbox(/Causal links/).checked).toBe(false);
+      expect(viewCheckbox(/Causal links/).checked).toBe(true);
       unmount();
     }
   });

@@ -49,7 +49,7 @@ function linksSection(container) {
 describe('Individual causal links list (Design mode, Model tab\'s Links section) — mobile-friendly alternative to tapping a canvas edge', () => {
   test('lists every causal link by name, not just discovered loops', () => {
     const { container, getByTitle } = render(<VisualDesigner model={model} />);
-    toggleViewOption(/Causal links/); // toolbar toggle — turns the overlay on, expands the panel into Model → Links
+    // Causal links are on by default in Design, so the Links section is already available.
     const links = linksSection(container);
     expect(links.getByTitle('births → Population')).toBeTruthy();
     expect(links.getByTitle(/^deaths → Population/)).toBeTruthy();
@@ -58,7 +58,6 @@ describe('Individual causal links list (Design mode, Model tab\'s Links section)
   test('clicking a specific link\'s delete button removes only that link', () => {
     const onChange = vi.fn();
     const { container, getByTitle } = render(<VisualDesigner model={model} onChange={onChange} />);
-    toggleViewOption(/Causal links/);
     linksSection(container);
     fireEvent.click(getByTitle('Delete link: deaths → Population'));
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -68,14 +67,12 @@ describe('Individual causal links list (Design mode, Model tab\'s Links section)
 
   test('an unbacked link (no evidence/assumption) includes the same warning the canvas edge uses, alongside its full name', () => {
     const { container, getByTitle } = render(<VisualDesigner model={model} />);
-    toggleViewOption(/Causal links/);
     const row = linksSection(container).getByTitle(/^deaths → Population/);
     expect(row.title).toBe('deaths → Population — no evidence or assumption backs this link yet');
   });
 
   test('clicking a link\'s variable name selects it and switches the panel to Variable', () => {
     const { container, getByTitle } = render(<VisualDesigner model={model} />);
-    toggleViewOption(/Causal links/);
     fireEvent.click(linksSection(container).getByText('births'));
     expect(rightPanel(container).getByRole('tab', { name: 'Variable' }).getAttribute('aria-selected')).toBe('true');
     expect(rightPanel(container).getByDisplayValue('births')).toBeTruthy();
