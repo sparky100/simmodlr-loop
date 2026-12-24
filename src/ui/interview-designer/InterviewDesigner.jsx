@@ -103,6 +103,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const canSpeak = speechOutputSupported();
   const [listening, setListening] = useState(false);
   const [micMessage, setMicMessage] = useState('');
+  const [micStage, setMicStage] = useState('starting');
   const [readAloud, setReadAloud] = useState(() => {
     try { return canSpeak && localStorage.getItem('loop.interview.readAloud') === '1'; } catch { return false; }
   });
@@ -206,11 +207,16 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
 
   function toggleListening() {
     if (listening) { listenerRef.current?.stop(); return; }
+    const wasSpeaking = readAloud && typeof window !== 'undefined' && window.speechSynthesis?.speaking;
     stopSpeaking();
     setMicMessage('');
+    setMicStage('starting');
     const base = input;
     setListening(true);
     listenerRef.current = listen({
+      // Android can keep the phone's audio busy for a moment after speech is cut off.
+      startDelayMs: wasSpeaking ? 400 : 0,
+      onStage: setMicStage,
       onText: heard => setInput(joinDictation(base, heard)),
       onError: code => setMicMessage(micErrorMessage(code)),
       onEnd: () => { setListening(false); listenerRef.current = null; answerRef.current?.focus(); },
@@ -985,7 +991,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         )}
         {(micMessage || listening) && (
           <div role="status" style={{ padding: '0 12px 8px', fontSize: t.fontSize.sm, color: d.textMuted }}>
-            {listening ? 'Listening… check the words, then send.' : micMessage}
+            {listening ? (micStage === 'speech' ? 'Hearing you… check the words, then send.' : micStage === 'hearing' ? 'Microphone is on. Speak now.' : 'Starting the microphone…') : micMessage}
           </div>
         )}
       </div>

@@ -36,3 +36,30 @@ describe('Interview voice helpers', () => {
     expect(micErrorMessage('aborted')).toBe('');
   });
 });
+
+describe('listening feedback', () => {
+  test('reports how far it got and gives up with a message when no words arrive', () => {
+    vi.useFakeTimers();
+    let instance;
+    function Rec() { instance = this; this.start = vi.fn(); this.stop = vi.fn(); this.abort = vi.fn(() => this.onend()); }
+    const stages = []; const errors = []; const onEnd = vi.fn();
+    listen({ onStage: s => stages.push(s), onError: e => errors.push(e), onEnd, waitMs: 5000 }, { webkitSpeechRecognition: Rec, navigator: {} });
+    instance.onaudiostart();
+    expect(stages).toEqual(['starting', 'hearing']);
+    vi.advanceTimersByTime(5001);
+    expect(errors).toContain('nothing-heard');
+    expect(onEnd).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+  test('words arriving cancel the wait', () => {
+    vi.useFakeTimers();
+    let instance;
+    function Rec() { instance = this; this.start = vi.fn(); this.stop = vi.fn(); this.abort = vi.fn(); }
+    const errors = [];
+    listen({ onError: e => errors.push(e), waitMs: 5000 }, { webkitSpeechRecognition: Rec, navigator: {} });
+    instance.onresult({ results: [[{ transcript: 'hello' }]] });
+    vi.advanceTimersByTime(6000);
+    expect(errors).toEqual([]);
+    vi.useRealTimers();
+  });
+});
