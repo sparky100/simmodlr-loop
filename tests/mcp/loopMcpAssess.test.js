@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { assess } from '../../mcp/src/tools.js';
+import { assess, assertModel, runDt } from '../../mcp/src/tools.js';
 import { referenceModels } from '../../src/data/referenceModels.js';
 
 const bass = referenceModels.find(m => m.id === 'ref-bass-diffusion');
@@ -29,6 +29,12 @@ describe('loop_assess_model', () => {
     const unbacked = { ...bass, assumptions: [], backingLinks: [] };
     const text = await assess({ model: unbacked, conclusionTest: true });
     expect(text).toMatch(/Moved \d+ of \d+ unbacked constants? by 10%/);
+  });
+
+  test('the step-size check halves the step the run used, not just the model\'s own', async () => {
+    expect(runDt({ experimentDefaults: { dt: 0.5 } }, {})).toBe(0.5);
+    expect(runDt({ experimentDefaults: { dt: 0.5 } }, { dt: 2 })).toBe(2);
+    expect(runDt({ experimentDefaults: {} }, {})).toBe(0.25);
   });
 
   test('a model with errors is not assessed', async () => {
@@ -64,5 +70,19 @@ describe('loop_critique', () => {
     expect(out.sections.map(s => s.key)).toEqual(['purpose', 'boundary', 'reference', 'hypothesis', 'behaviour', 'testing']);
     expect(out.findings.every(f => f.id && f.section)).toBe(true);
     expect(out.notChecked.length).toBeGreaterThan(0);
+  });
+});
+
+describe('loop_assert_model totals', () => {
+  test('passed, failed and unevaluated add up to total when goal assertions are present', async () => {
+    const model = {
+      ...bass,
+      tests: [],
+      goals: [{ id: 'g1', label: 'Stays positive', variableId: bass.stocks[0].id, metric: 'always', operator: '>=', target: -1e9 }],
+    };
+    const out = JSON.parse(await assertModel({ model, format: 'json' }));
+    expect(out.total).toBe(1);
+    expect(out.passed + out.failed + out.unevaluated).toBe(out.total);
+    expect(out.passed).toBe(1);
   });
 });

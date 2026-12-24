@@ -1,3 +1,3 @@
 {
-  "notes": "Saving a model over an existing file (overwrite) now keeps the previous version beside it as a .bak, as editing already did, so an overwrite can be undone."
+  "notes": "The step-size check in loop_assess_model and loop_design_review now halves the step the run actually used, so a run with its own dt is compared with its true half. loop_assert_model's JSON passed, failed and unevaluated counts now include goal assertions, so they add up to the total."
 }

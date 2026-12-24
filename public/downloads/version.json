@@ -1,5 +1,5 @@
 {
-  "version": "0.8.118",
-  "notes": "Saving a model over an existing file (overwrite) now keeps the previous version beside it as a .bak, as editing already did, so an overwrite can be undone.",
-  "serverSha256": "698cb9b19addbf71c223fa7701450a20bef7b0ce27588651723eed9d48522bbd"
+  "version": "0.8.119",
+  "notes": "The step-size check in loop_assess_model and loop_design_review now halves the step the run actually used, so a run with its own dt is compared with its true half. loop_assert_model's JSON passed, failed and unevaluated counts now include goal assertions, so they add up to the total.",
+  "serverSha256": "c6a6e795bdf07b6da624d64bce70a7d1867a15b263959554a4c260b215a31eff"
 }
