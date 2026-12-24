@@ -48,7 +48,7 @@ import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
 import { withChangeProvenance } from '../../src/engine/provenance.js';
 
-export const VERSION = '0.8.118';
+export const VERSION = '0.8.119';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -358,6 +358,14 @@ function withSet(model, set) {
 
 function changedLine(changes) {
   return changes.length ? [`With: ${changes.join(', ')} (the model file is unchanged).`] : [];
+}
+
+// The step size the run above actually used: the call's own `dt`, else the
+// model's, else the engine's default. The halved-step check must halve THIS,
+// or it compares the run with a different pair of step sizes (or, for a model
+// that relies on the default, is skipped altogether).
+export function runDt(model, config) {
+  return num(config.dt ?? model.experimentDefaults?.dt, 0.25);
 }
 
 export function guardTotalSteps(model, config, runs) {
@@ -1327,7 +1335,11 @@ export async function assertModel(args, folder) {
   );
   const summary = testSummary(outcomes);
   const goalFailed = goalAssertions.filter(g => g.evaluated && !g.pass).length;
+  const goalPassed = goalAssertions.filter(g => g.evaluated && g.pass).length;
+  const goalUnevaluated = goalAssertions.length - goalPassed - goalFailed;
   const failed = summary.failed + goalFailed;
+  const passed = summary.passed + goalPassed;
+  const unevaluated = summary.unevaluated + goalUnevaluated;
   const total = summary.total + goalAssertions.length;
 
   if (args.format === 'json') {
@@ -1335,9 +1347,9 @@ export async function assertModel(args, folder) {
       ok: true,
       model: { name: model.name || 'model' },
       changes,
-      passed: summary.passed,
+      passed,
       failed,
-      unevaluated: summary.unevaluated,
+      unevaluated,
       total,
       tests: outcomes.map(o => ({
         id: o.id, label: o.label, variableId: o.variableId, kind: o.kind, metric: o.metric,
@@ -1503,7 +1515,7 @@ export async function critique(args, folder) {
   try {
     const config = runConfig(model, args);
     result = runOnce(model, config);
-    const dt = model.experimentDefaults?.dt;
+    const dt = runDt(model, config);
     if (dt > 0) { try { halved = runOnce(model, { ...config, dt: dt / 2 }); } catch (_) { halved = null; } }
   } catch (_) { result = null; }
   const assessment = assessModel(model, { validation, result, halvedResult: halved, comparison: result ? compareEmpiricalData(model, result) : null });
@@ -2128,7 +2140,7 @@ export async function assess(args, folder) {
   // DT convergence: the same model at half the step. A model too large to run
   // twice simply goes unchecked on this one, rather than failing the tool.
   let halved = null;
-  const dt = model.experimentDefaults?.dt;
+  const dt = runDt(model, config);
   if (dt > 0) {
     try {
       halved = runOnce(model, { ...config, dt: dt / 2 });
