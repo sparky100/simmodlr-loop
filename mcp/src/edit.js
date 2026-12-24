@@ -106,7 +106,8 @@ function requireFreeName(model, name, excludeId) {
 
 function requireNumber(value, what) {
   const n = Number(value);
-  if (value === null || value === '' || value === undefined || !Number.isFinite(n)) throw new EditError(`${what} must be a number (got ${JSON.stringify(value)}).`);
+  // Number(true) is 1 and Number([5]) is 5, which would turn a typo into a silent edit.
+  if (typeof value === 'boolean' || Array.isArray(value) || value === null || value === '' || value === undefined || !Number.isFinite(n)) throw new EditError(`${what} must be a number (got ${JSON.stringify(value)}).`);
   return n;
 }
 

@@ -45626,7 +45626,7 @@ function requireFreeName(model, name, excludeId) {
 }
 function requireNumber(value, what) {
   const n = Number(value);
-  if (value === null || value === "" || value === void 0 || !Number.isFinite(n)) throw new EditError(`${what} must be a number (got ${JSON.stringify(value)}).`);
+  if (typeof value === "boolean" || Array.isArray(value) || value === null || value === "" || value === void 0 || !Number.isFinite(n)) throw new EditError(`${what} must be a number (got ${JSON.stringify(value)}).`);
   return n;
 }
 function subModelId(model, name) {
@@ -46159,7 +46159,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.120";
+var VERSION = "0.8.121";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -46372,8 +46372,12 @@ function num2(v, fallback) {
 function runConfig(model, args = {}) {
   const ed = model.experimentDefaults || {};
   const config2 = {};
-  if (args.stopTime != null) config2.stopTime = num2(args.stopTime, void 0);
-  if (args.dt != null) config2.dt = num2(args.dt, void 0);
+  for (const key of ["stopTime", "dt"]) {
+    if (args[key] == null) continue;
+    const n = num2(args[key], void 0);
+    if (n === void 0) throw new ToolError(`${key} must be a number (got ${JSON.stringify(args[key])}).`);
+    config2[key] = n;
+  }
   const start = num2(config2.startTime ?? ed.startTime, 0);
   const stop = num2(config2.stopTime ?? ed.stopTime, 100);
   const dt = num2(config2.dt ?? ed.dt, 0.25);
@@ -47733,6 +47737,12 @@ async function calibrate(args, folder) {
     if (!v) throw new ToolError(`No constant called "${w}". Constants: ${overridable.map((o) => o.name).join(", ")}.`);
     const own = model.constants.find((c) => c.id === v.baseId);
     const range = args.ranges?.[w];
+    if (range !== void 0) {
+      const [lo, hi] = Array.isArray(range) ? range.map(Number) : [NaN, NaN];
+      if (!(Array.isArray(range) && range.length === 2 && Number.isFinite(lo) && Number.isFinite(hi) && lo < hi)) {
+        throw new ToolError(`The range for "${w}" must be two numbers [min, max] with min below max (got ${JSON.stringify(range)}).`);
+      }
+    }
     const b = Array.isArray(range) && range.length === 2 ? { min: Number(range[0]), max: Number(range[1]) } : own?.min != null && own?.max != null ? { min: Number(own.min), max: Number(own.max) } : defaultBounds(v.value);
     specs.push({ id: v.id, name: v.name, was: v.value, ...b });
   }

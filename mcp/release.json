@@ -1,3 +1,3 @@
 {
-  "notes": "Delays now take the same time under RK4 as under Euler. Before, models using DELAY1, DELAY3, SMOOTH or similar with RK4 could behave as if the delay were one step shorter than set. Results for models that use delays can change slightly (usually well under a step's worth of drift); models without delays are unchanged. Re-run any model whose numbers you have already quoted."
+  "notes": "Calibrate now checks each range is two numbers with min below max instead of searching a reversed or malformed range. Edits no longer accept true or a one-item list as a number, and an unreadable stop time or step is refused rather than replaced by the model's own."
 }

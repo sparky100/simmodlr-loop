@@ -27,7 +27,7 @@ function utcDay(y, m, d) {
 // without a time), year/month/day with slashes, day-first slash dates
 // (01/10/2026 is 1 October), "1 Oct 2026", and "Oct 2026" (the 1st).
 // Plain numbers are never dates: a column of 2026, 2027 is a time axis.
-export function cellToDay(cell) {
+export function cellToDay(cell, slashOrder = 'dmy') {
   if (cell instanceof Date) {
     if (Number.isNaN(cell.getTime())) return null;
     // Excel dates arrive as UTC midnight; use the UTC parts so the local
@@ -38,7 +38,10 @@ export function cellToDay(cell) {
   const s = cell.trim();
   let m;
   if ((m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ].*)?$/.exec(s))) return utcDay(+m[1], +m[2], +m[3]);
-  if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s))) return utcDay(+m[3], +m[2], +m[1]);
+  if ((m = /^(\d{1,2})([/.-])(\d{1,2})[/.-](\d{4})$/.exec(s))) {
+    // Only slashes can be month-first (US files); dots and dashes are day-first.
+    return slashOrder === 'mdy' && m[2] === '/' ? utcDay(+m[4], +m[1], +m[3]) : utcDay(+m[4], +m[3], +m[1]);
+  }
   if ((m = /^(\d{1,2})(?:st|nd|rd|th)?[ -]([A-Za-z]{3,9})[ ,-]+(\d{4})$/.exec(s))) {
     const mo = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase());
     return mo >= 0 ? utcDay(+m[3], mo + 1, +m[1]) : null;
@@ -48,6 +51,27 @@ export function cellToDay(cell) {
     return mo >= 0 ? utcDay(+m[2], mo + 1, 1) : null;
   }
   return null;
+}
+
+// Works out whether the slash dates in a column are day-first or month-first.
+// A part above 12 settles it (13/01/2026 is day-first, 01/13/2026 month-first).
+// 'ambiguous' means every slash date could be read either way, so day-first
+// is assumed; 'conflict' means the column uses both orders.
+export function detectSlashOrder(cells) {
+  let dayFirst = false, monthFirst = false, ambiguous = false;
+  for (const c of cells) {
+    if (typeof c !== 'string') continue;
+    const m = /^(\d{1,2})\/(\d{1,2})\/\d{4}$/.exec(c.trim());
+    if (!m) continue;
+    const a = +m[1], b = +m[2];
+    if (a > 12 && b <= 12) dayFirst = true;
+    else if (b > 12 && a <= 12) monthFirst = true;
+    else if (a <= 12 && b <= 12 && a !== b) ambiguous = true;
+  }
+  if (dayFirst && monthFirst) return 'conflict';
+  if (monthFirst) return 'mdy';
+  if (dayFirst) return 'dmy';
+  return ambiguous ? 'ambiguous' : 'dmy';
 }
 
 // A cell as a number, or null. Tolerates thousands commas and £ $ € signs.
@@ -137,6 +161,18 @@ export function buildPoints(rows, { timeCol, valueCol, experimentDefaults = {} }
     };
   }
 
+  let slashOrder = 'dmy';
+  if (dated) {
+    const order = detectSlashOrder(rows.slice(dataStart).map(r => r[tc.index]));
+    if (order === 'conflict') {
+      return { points: [], issues: [{ level: 'error', text: 'The dates mix day-first and month-first slash formats (for example 13/01/2026 and 01/13/2026), so Loop cannot tell which months are meant. Make them all one format, or use 2026-01-13 style dates.' }] };
+    }
+    if (order === 'ambiguous') {
+      issues.push({ level: 'note', text: 'Dates such as 03/04/2026 were read day first (3 April). If your file is month first (March 4), reformat the dates as 2026-03-04 and import again.' });
+    }
+    slashOrder = order === 'mdy' ? 'mdy' : 'dmy';
+  }
+
   const byTime = new Map();
   let skipped = 0, beforeStart = 0, duplicates = 0;
   for (const r of rows.slice(dataStart)) {
@@ -144,7 +180,7 @@ export function buildPoints(rows, { timeCol, valueCol, experimentDefaults = {} }
     const value = cellToNumber(r[vc.index]);
     let time;
     if (dated) {
-      const day = cellToDay(r[tc.index]);
+      const day = cellToDay(r[tc.index], slashOrder);
       time = day == null ? null : dayToModelTime(day, experimentDefaults.startDate, experimentDefaults.timeUnit);
     } else {
       time = cellToNumber(r[tc.index]);

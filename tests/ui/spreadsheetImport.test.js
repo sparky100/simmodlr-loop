@@ -130,3 +130,27 @@ describe('buildPoints', () => {
     expect(buildPoints(wide, { timeCol: 0, valueCol: 2, experimentDefaults: monthly }).points.map(p => p.value)).toEqual([100, 200]);
   });
 });
+
+describe('slash date order', () => {
+  const table = (dates) => [['Date', 'Value'], ...dates.map((d, i) => [d, i + 1])];
+  const opts = { timeCol: 0, valueCol: 1, experimentDefaults: { startDate: '2026-01-01', timeUnit: 'days' } };
+  test('a month-first column (a part above 12 in second place) is read month first', () => {
+    const { points } = buildPoints(table(['01/05/2026', '01/13/2026']), opts);
+    expect(points.map(p => p.time)).toEqual([4, 12]);
+    // 01/05 is 5 January, not 1 May.
+  });
+  test('a day-first column is read day first', () => {
+    const { points } = buildPoints(table(['05/01/2026', '13/01/2026']), opts);
+    expect(points.map(p => p.time)).toEqual([4, 12]);
+  });
+  test('an all-ambiguous column is read day first, with a note', () => {
+    const { points, issues } = buildPoints(table(['03/04/2026', '04/04/2026']), opts);
+    expect(points[0].time).toBe(92);
+    expect(issues.some(i => /day first/.test(i.text))).toBe(true);
+  });
+  test('a column mixing both orders is refused', () => {
+    const { points, issues } = buildPoints(table(['13/01/2026', '01/13/2026']), opts);
+    expect(points).toEqual([]);
+    expect(issues[0].level).toBe('error');
+  });
+});
