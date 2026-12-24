@@ -847,7 +847,7 @@ export default function TableTab({ model, onChange, onFocusVariableInDefine, onL
     const existing = model[listKey] || [];
     const n = existing.length;
     const id = uid(kind[0]);
-    const variable = createVariable(kind, id, n);
+    const variable = createVariable(kind, id, n, model);
     let updated = { ...model, [listKey]: [...existing, variable] };
     updated.graph = { ...(updated.graph || {}), nodes: { ...(updated.graph?.nodes || {}), [id]: autoPosition(kind, n) } };
     onChange(updated);
