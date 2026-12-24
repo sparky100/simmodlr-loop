@@ -91,6 +91,17 @@ export function helpAssistantTab(activeView, authoringMode, executeTab) {
   return activeView || null;
 }
 
+// The Design sub-tab last picked on this device for a model, so Design
+// reopens where you left off. Only a click on a sub-tab is remembered.
+const DESIGN_TABS = ['ai', 'visual', 'table', 'forms', 'ask'];
+const designTabStorageKey = modelId => `sd.designTab.${modelId}`;
+function loadDesignTab(modelId) {
+  try { const v = localStorage.getItem(designTabStorageKey(modelId)); return DESIGN_TABS.includes(v) ? v : null; } catch { return null; }
+}
+function saveDesignTab(modelId, mode) {
+  try { localStorage.setItem(designTabStorageKey(modelId), mode); } catch { /* best effort */ }
+}
+
 const interviewBannerStorageKey = modelId => `sd.interviewDraftDismissed.${modelId}`;
 function loadDismissedInterviewKey(modelId) {
   try { return localStorage.getItem(interviewBannerStorageKey(modelId)) || null; } catch { return null; }
@@ -183,11 +194,11 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // worse thing to have silently re-activate on a fresh page load than a
   // remembered pixel width.
   const [zenMode, setZenMode] = useState(false);
-  // Design lands on Draw (the canvas, authoringMode 'visual'), which opens
+  // Design lands on the sub-tab last picked for this model, else Draw (the canvas, authoringMode 'visual'), which opens
   // on its Stocks & flows diagram (see loadStructureViewPref in
   // VisualDesigner.jsx) on every device. initialAuthoringMode overrides
   // this, e.g. ModelLibrary's create dialog opening the start option picked.
-  const [authoringMode, setAuthoringMode] = useState(initialAuthoringMode && initialAuthoringMode !== 'interview' ? initialAuthoringMode : 'visual');
+  const [authoringMode, setAuthoringMode] = useState(initialAuthoringMode && initialAuthoringMode !== 'interview' ? initialAuthoringMode : (loadDesignTab(modelId) || 'visual'));
   // The Interview's "Formalise model in Describe" hand-off: a one-shot
   // prompt Describe sends as soon as it mounts, with the interview draft
   // merged into its candidate. { id, display, prompt, handoffDraft }.
@@ -440,7 +451,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     emptyLandingRef.current = modelId;
     const hasElements = ['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions']
       .some(key => (model?.[key] || []).length > 0);
-    if (!hasElements) setAuthoringMode(mode => (mode === 'visual' ? 'ai' : mode));
+    if (!hasElements && !loadDesignTab(modelId)) setAuthoringMode(mode => (mode === 'visual' ? 'ai' : mode));
   }, [activeView, modelLoaded, modelId, viewOnly, initialAuthoringMode, initialModelView, model]);
 
   // Keyboard undo/redo
@@ -1186,7 +1197,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     },
       ...['ai', 'visual', 'table', 'forms', 'ask'].map(mode =>
         React.createElement('button', {
-          key: mode, onClick: () => setAuthoringMode(mode),
+          key: mode, onClick: () => { saveDesignTab(modelId, mode); setAuthoringMode(mode); },
           style: {
             padding: isMobile ? '7px 10px' : '7px 16px', border: 'none', background: 'none', cursor: 'pointer',
             fontSize: t.fontSize.sm, whiteSpace: 'nowrap', flexShrink: 0,

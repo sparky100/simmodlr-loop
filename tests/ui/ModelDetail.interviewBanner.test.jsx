@@ -188,4 +188,13 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(await screen.findByTestId('describe-panel')).toBeTruthy();
     expect(screen.queryByTestId('draw-map')).toBeNull();
   });
+
+  test('Design reopens on the sub-tab last picked for the model', async () => {
+    latestSession = null;
+    localStorage.setItem('sd.designTab.m1', 'ai');
+    renderDetail();
+    expect(await screen.findByTestId('describe-panel')).toBeTruthy();
+    expect(screen.queryByTestId('draw-map')).toBeNull();
+    localStorage.removeItem('sd.designTab.m1');
+  });
 });
