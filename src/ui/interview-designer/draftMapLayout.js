@@ -4,6 +4,20 @@
 
 import { draftElementList, draftLoops } from '../../llm/interview/formalisation.js';
 
+// Two lines at most, broken at a space, so long interview names stay readable.
+export function wrapName(name, perLine = 20) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+  const lines = [''];
+  for (const word of words) {
+    const cur = lines[lines.length - 1];
+    if (!cur) lines[lines.length - 1] = word;
+    else if ((cur + ' ' + word).length <= perLine || lines.length >= 2) lines[lines.length - 1] = `${cur} ${word}`;
+    else lines.push(word);
+  }
+  return lines.slice(0, 2).map(l => (l.length > perLine + 2 ? `${l.slice(0, perLine + 1)}…` : l));
+}
+
 export const DRAFT_MAP_WIDTH = 1000;
 export const DRAFT_MAP_HEIGHT = 620;
 export const NODE_WIDTH = 160;
