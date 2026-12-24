@@ -26,7 +26,7 @@ import VariableExplorer, { elementRangeValue } from './VariableExplorer.jsx';
 import NodePalette, { paletteItems } from './panels/NodePalette.jsx';
 import GuidedAddFlow from './GuidedAddFlow.jsx';
 import CanvasToolbar from './panels/CanvasToolbar.jsx';
-import { IconTarget, IconInfo } from '../shared/Icon.jsx';
+import { IconTarget, IconInfo, IconLink } from '../shared/Icon.jsx';
 import DownloadDiagramButton from './panels/DownloadDiagramButton.jsx';
 import ModelDocumentationButton from './panels/ModelDocumentationButton.jsx';
 import ViewMenu from './panels/ViewMenu.jsx';
@@ -1019,6 +1019,11 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // deleting one was an undiscoverable drag-from-node-edge gesture (still
   // works, unchanged) with no menu/button anywhere pointing at it.
   const [linkingFromId, setLinkingFromId] = useState(null);
+  // "Link" mode (toolbar button): tap a variable, then tap another to link
+  // them. Same rule as the Interview map's tap-to-link. Stays on after each
+  // link so several can be drawn in a row; the banner's Done button (or Esc
+  // with nothing picked) turns it off.
+  const [linkMode, setLinkMode] = useState(false);
   // One-shot trigger id (R3) for the Inspector's Rename button — see
   // EditableLabel.jsx's startEditing/onEditingStarted for the consumer
   // side. Not part of nodeMenu/edgeMenu's "open a floating menu" family;
@@ -1854,6 +1859,12 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // shown or hidden (canvas display only). See
   // docs/decisions/ADR-024-sub-models.md / ADR-007-sectors.md.
   const sectors = model.subModels || model.sectors || [];
+  const linkSourceName = (() => {
+    if (!linkingFromId) return '';
+    const vid = resolveVariableId(linkingFromId, model);
+    const v = ['stocks', 'flows', 'auxiliaries', 'constants'].flatMap(k => model[k] || []).find(x => x.id === vid);
+    return v?.name || 'this variable';
+  })();
   const scrubValues  = useMemo(() => computeScrubValues(simulationResult, scrubIndex), [simulationResult, scrubIndex]);
   const scrubElementValues = useMemo(() => computeScrubElementValues(simulationResult, scrubIndex), [simulationResult, scrubIndex]);
   // Skip the windowing/slicing work entirely when sparklines are off (the
@@ -2217,11 +2228,11 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
 
   // Escape cancels an in-progress "Add causal link…" pick
   useEffect(() => {
-    if (!linkingFromId) return;
-    function onKey(e) { if (e.key === 'Escape') setLinkingFromId(null); }
+    if (!linkingFromId && !linkMode) return;
+    function onKey(e) { if (e.key === 'Escape') { if (linkingFromId) setLinkingFromId(null); else setLinkMode(false); } }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [linkingFromId]);
+  }, [linkingFromId, linkMode]);
 
   // Toggle node type visibility
   function toggleType(kind) {
@@ -2384,6 +2395,13 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     // source node itself, cancels) the link instead of the ordinary select
     // behavior — see completeCausalLink below.
     if (linkingFromId) { completeCausalLink(linkingFromId, node.id); return; }
+    // Link mode with nothing picked yet: this tap picks the "from" variable.
+    // Clouds, loop chips and sub-model boxes aren't variables, so they fall
+    // through to their ordinary behaviour.
+    if (linkMode && !readOnly && VARIABLE_LIST_KEY[getNodeType(node.id)] && !parseCloudNodeId(node.id) && !parseLoopLabelNodeId(node.id)) {
+      setLinkingFromId(node.id);
+      return;
+    }
     // 2G2: a cloud isn't a model variable — clicking it selects the FLOW
     // it stands in for and tells InspectorPanel which of the two source/
     // dest dropdowns to focus, rather than trying to select the cloud id
@@ -2398,7 +2416,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     const loopStableId = parseLoopLabelNodeId(node.id);
     if (loopStableId) { if (!readOnly) selectAndNotify(loopStableId, 'feedbackLoop'); return; }
     selectAndNotify(resolveVariableId(node.id, model), getNodeType(node.id));
-  }, [model, selectAndNotify, linkingFromId, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [model, selectAndNotify, linkingFromId, linkMode, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   // Also clears focus mode, same as the Escape-key handler above — tapping
   // empty canvas is the natural "back out" gesture on a touchscreen, where
   // there's no keyboard to press Escape on and the Auxiliaries panel's own
@@ -2644,12 +2662,28 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // rerouting a flow's pipe instead.
   function completeCausalLink(fromNodeId, toNodeId) {
     setLinkingFromId(null);
-    if (fromNodeId === toNodeId) return; // clicked the source again — cancel
+    if (fromNodeId === toNodeId) return; // tapped the source again — cancel
+    // A cloud or loop chip isn't a variable, so it can't take a causal link.
+    if (parseCloudNodeId(toNodeId) || parseLoopLabelNodeId(toNodeId)) return;
     const resolvedSource = resolveVariableId(fromNodeId, model);
     const resolvedTarget = resolveVariableId(toNodeId, model);
     if (resolvedSource === resolvedTarget) return; // a ghost of its own primary — still a self-loop
-    if ((model.causalLinks || []).some(l => l.fromId === resolvedSource && l.toId === resolvedTarget)) return; // already linked
-    onChange({ ...model, causalLinks: [...(model.causalLinks || []), { id: uid('cl'), fromId: resolvedSource, toId: resolvedTarget, polarity: '+' }] });
+    const existing = (model.causalLinks || []).find(l => l.fromId === resolvedSource && l.toId === resolvedTarget);
+    // Already linked: don't duplicate — select the existing link so it shows.
+    if (existing) { select(existing.id, 'causalLink'); return; }
+    // In Link mode a flow and a stock tapped in turn make the pipe, exactly
+    // as dragging between them does: flow then stock sets where it ends,
+    // stock then flow sets where it starts. Anything else is a causal link.
+    if (linkMode) {
+      const flow = (model.flows || []).find(f => f.id === resolvedSource);
+      const destStock = (model.stocks || []).find(s => s.id === resolvedTarget);
+      const srcStock = (model.stocks || []).find(s => s.id === resolvedSource);
+      const flowTarget = (model.flows || []).find(f => f.id === resolvedTarget);
+      if (flow && destStock) { onChange({ ...model, flows: (model.flows || []).map(f => f.id === flow.id ? { ...f, destStockId: destStock.id } : f) }); return; }
+      if (srcStock && flowTarget) { onChange({ ...model, flows: (model.flows || []).map(f => f.id === flowTarget.id ? { ...f, sourceStockId: srcStock.id } : f) }); return; }
+    }
+    // Starts as "not sure yet" (?): tap the sign on the link to set + or −.
+    onChange({ ...model, causalLinks: [...(model.causalLinks || []), { id: uid('cl'), fromId: resolvedSource, toId: resolvedTarget, polarity: '?' }] });
   }
 
   // Opens the click-the-edge popover (CausalLinkEditPopover) — reuses the
@@ -3789,8 +3823,8 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
           // marks them as valid click targets; the armed source itself gets
           // a dimmer, non-interactive look instead so it reads as "already
           // picked" rather than another target.
-          ...(linkingFromId && n.id !== linkingFromId ? { boxShadow: `0 0 0 3px ${d.accent}`, borderRadius: '8px', cursor: 'pointer' } : {}),
-          ...(linkingFromId && n.id === linkingFromId ? { opacity: 0.5 } : {}),
+          ...(linkingFromId && n.id !== linkingFromId ? { boxShadow: `0 0 0 3px ${d.accent}66`, borderRadius: '8px', cursor: 'pointer' } : {}),
+          ...(linkingFromId && n.id === linkingFromId ? { boxShadow: `0 0 0 4px ${d.accent}`, borderRadius: '8px' } : {}),
         },
       };
     }),
@@ -4064,21 +4098,26 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
             collide with the Variable Explorer (left) or the analysis/loops
             overlay stack (right). Matches the ringed nodes in styledNodes
             above; the Cancel button and Escape both back out the same way. */}
-        {linkingFromId && !readOnly && (
+        {(linkingFromId || linkMode) && !readOnly && (
           <div
+            role="status"
             style={{
-              position: 'absolute', top: '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 20,
-              display: 'flex', alignItems: 'center', gap: t.space.sm,
+              // On phones the toolbar (with the Link button) sits top-right,
+              // so the prompt goes just under it rather than over it.
+              position: 'absolute', top: isMobile ? '64px' : '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 20,
+              display: 'flex', alignItems: 'center', gap: t.space.sm, maxWidth: 'calc(100% - 24px)',
               background: d.surfaceAlt, border: `1px solid ${d.accent}`,
               borderRadius: t.radius.md, padding: '6px 8px 6px 14px',
               fontSize: t.fontSize.sm, color: d.text, boxShadow: t.shadow.sm,
             }}
           >
-            <span>Click a node to connect a causal link</span>
+            <span>{linkingFromId
+              ? `Now tap what ${linkSourceName} affects. Tap ${linkSourceName} again to cancel.`
+              : 'Link mode: tap a variable to start a link.'}</span>
             <button
-              onClick={() => setLinkingFromId(null)}
-              style={{ padding: '4px 10px', background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.textMuted, cursor: 'pointer', fontSize: t.fontSize.xs }}
-            >Cancel (Esc)</button>
+              onClick={() => { if (linkingFromId) setLinkingFromId(null); else setLinkMode(false); }}
+              style={{ minHeight: 44, padding: '4px 10px', background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.textMuted, cursor: 'pointer', fontSize: t.fontSize.xs, flexShrink: 0 }}
+            >{linkingFromId ? 'Cancel' : 'Done'}</button>
           </div>
         )}
 
@@ -4126,6 +4165,13 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
               style={{ width: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                 background: d.surfaceAlt, color: d.text, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer' }}>
               <IconInfo size={18} />
+            </button>}
+            {!readOnly && <button type="button" aria-pressed={linkMode}
+              aria-label="Link variables" title="Link variables: tap one variable, then another"
+              onClick={() => { setLinkMode(m => !m); setLinkingFromId(null); }}
+              style={{ minWidth: 44, minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexShrink: 0, padding: '0 10px',
+                background: linkMode ? d.accent : d.surfaceAlt, color: linkMode ? d.surface : d.text, border: `1px solid ${linkMode ? d.accent : d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm }}>
+              <IconLink size={18} />{!isMobile && <span>Link</span>}
             </button>}
             {hiddenSubModelIds.size > 0 && (
               <div role="status" aria-label="Sub-model filter" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px', borderRadius: t.radius.md, background: d.surfaceAlt, color: d.text, border: `1px solid ${d.border}`, fontSize: t.fontSize.sm }}>

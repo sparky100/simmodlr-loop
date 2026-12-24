@@ -1,3 +1,18 @@
+## Draw canvas: tap one variable, then another to link them
+**Date:** December 2026 | **Status:** Complete
+
+Same tap rule as the Interview map. A **Link** button in the Draw toolbar turns
+on Link mode: tap a variable (it is ringed and the prompt reads "Now tap what X
+affects"), then tap another. Tapping the first again, empty canvas or Cancel
+backs out; Done (or Esc) leaves the mode. A flow then a stock (or stock then
+flow) sets the pipe end, as dragging does; anything else is a causal link that
+starts as "not sure" (?). Tapping a link already drawn selects it rather than
+duplicating it. Tapping the sign badge cycles ? then + then -. Clouds and loop
+chips cannot take a link. Dragging on a computer and the right-click "Add
+causal link..." are unchanged apart from the shared prompt and "not sure" start.
+
+---
+
 ## Library card: tags strip no longer swallows taps
 **Date:** December 2026 | **Status:** Complete
 

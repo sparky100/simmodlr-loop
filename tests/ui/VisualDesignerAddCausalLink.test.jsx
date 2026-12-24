@@ -49,16 +49,16 @@ describe('"Add causal link…" node context-menu action', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const updated = onChange.mock.calls[0][0];
     expect(updated.causalLinks).toHaveLength(1);
-    expect(updated.causalLinks[0]).toMatchObject({ fromId: 's1', toId: 's2', polarity: '+' });
+    expect(updated.causalLinks[0]).toMatchObject({ fromId: 's1', toId: 's2', polarity: '?' });
   });
 
   test('the in-progress banner appears once armed and is gone after completing the link', () => {
     const onChange = vi.fn();
     const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
     armLinking(container, 's1');
-    expect(screen.getByText('Click a node to connect a causal link')).toBeTruthy();
+    expect(screen.getByText(/Now tap what it affects/)).toBeTruthy();
     fireEvent.click(canvasNode(container, 's2'));
-    expect(screen.queryByText('Click a node to connect a causal link')).toBeNull();
+    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
   });
 
   test('clicking the source node again cancels instead of creating a self-loop', () => {
@@ -67,7 +67,7 @@ describe('"Add causal link…" node context-menu action', () => {
     armLinking(container, 's1');
     fireEvent.click(canvasNode(container, 's1'));
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.queryByText('Click a node to connect a causal link')).toBeNull();
+    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
   });
 
   test('Escape cancels the pick without creating a link', () => {
@@ -75,7 +75,7 @@ describe('"Add causal link…" node context-menu action', () => {
     const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
     armLinking(container, 's1');
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByText('Click a node to connect a causal link')).toBeNull();
+    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
     fireEvent.click(canvasNode(container, 's2'));
     expect(onChange).not.toHaveBeenCalled(); // the click after Escape is an ordinary select, not a completed link
   });
@@ -84,8 +84,8 @@ describe('"Add causal link…" node context-menu action', () => {
     const onChange = vi.fn();
     const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
     armLinking(container, 's1');
-    fireEvent.click(screen.getByText('Cancel (Esc)'));
-    expect(screen.queryByText('Click a node to connect a causal link')).toBeNull();
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
   });
 
   test('does not create a duplicate link if one already exists between the same pair', () => {
@@ -102,5 +102,40 @@ describe('"Add causal link…" node context-menu action', () => {
     const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} readOnly />);
     fireEvent.contextMenu(canvasNode(container, 's1'));
     expect(screen.queryByText('Add causal link…')).toBeNull();
+  });
+});
+
+describe('Link mode (toolbar button): tap a variable, then another', () => {
+  test('two taps make a link starting as "not sure" and the mode stays on', () => {
+    const onChange = vi.fn();
+    const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Link variables' }));
+    fireEvent.click(canvasNode(container, 's1'));
+    expect(onChange).not.toHaveBeenCalled(); // first tap only picks the source
+    expect(screen.getByText(/Now tap what Population affects/)).toBeTruthy();
+    fireEvent.click(canvasNode(container, 's2'));
+    expect(onChange.mock.calls[0][0].causalLinks[0]).toMatchObject({ fromId: 's1', toId: 's2', polarity: '?' });
+    expect(screen.getByText(/Link mode/)).toBeTruthy();
+  });
+
+  test('Done turns the mode off so a tap is an ordinary select again', () => {
+    const onChange = vi.fn();
+    const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Link variables' }));
+    fireEvent.click(screen.getByText('Done'));
+    fireEvent.click(canvasNode(container, 's1'));
+    expect(screen.queryByText(/Now tap what/)).toBeNull();
+  });
+
+  test('a flow then a stock sets the pipe end instead of adding a causal link', () => {
+    const onChange = vi.fn();
+    const model = { ...baseModel(), flows: [{ id: 'f1', name: 'Births', equation: '1', sourceStockId: null, destStockId: null }] };
+    const { container } = render(<VisualDesigner model={model} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Link variables' }));
+    fireEvent.click(canvasNode(container, 'f1'));
+    fireEvent.click(canvasNode(container, 's1'));
+    const updated = onChange.mock.calls[0][0];
+    expect(updated.flows[0].destStockId).toBe('s1');
+    expect(updated.causalLinks).toHaveLength(0);
   });
 });
