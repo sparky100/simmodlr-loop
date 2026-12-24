@@ -46131,7 +46131,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.117";
+var VERSION = "0.8.118";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -47855,12 +47855,22 @@ ${text3}`;
     stampMissing: !exportedFromLoop
   });
   const full = resolveInFolder(folder, file);
+  let backedUp = false;
+  if (overwritesIt) {
+    try {
+      await copyFile(full, `${full}.bak`);
+      backedUp = true;
+    } catch {
+    }
+  }
   await writeFile(full, `${JSON.stringify(savedModel, null, 2)}
 `, "utf8");
   const status = errors.length ? `with ${errors.length} error${errors.length === 1 ? "" : "s"} (Loop will offer to import it anyway, but it won't run until they're fixed)` : warnings.length ? `with ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : "with no errors or warnings";
   const lossNote = lost.length && !overwritesIt ? `
 Note: compared with the existing "${existing.file}", this copy is missing ${lost.join(", ")}. If that was not intended, use loop_edit_model on "${existing.file}" instead, which keeps everything it does not change.` : "";
-  return `Saved "${name}" as ${full} ${status}.
+  const backupNote = backedUp ? `
+The previous version is kept as ${path.basename(full)}.bak.` : "";
+  return `Saved "${name}" as ${full} ${status}.${backupNote}
 To open it in Loop: loop_open_in_app with file "${file}", or Model Library \u2192 + New Model \u2192 Import JSON \u2192 choose "${file}".${lossNote}`;
 }
 var DEFAULT_APP_URL = "https://loop.simmodlr.app";

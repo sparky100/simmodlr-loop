@@ -1,3 +1,3 @@
 {
-  "notes": "Experiment proposals and report recommendations from the AI are now found even when the reply has a sentence or a code fence around the list. Before, any extra text made the whole reply read as empty."
+  "notes": "Saving a model over an existing file (overwrite) now keeps the previous version beside it as a .bak, as editing already did, so an overwrite can be undone."
 }
