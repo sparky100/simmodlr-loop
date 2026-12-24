@@ -1,3 +1,17 @@
+## Interview: Try again after a failed turn; links to unknown variables are dropped
+**Date:** December 2026 | **Status:** Complete
+
+When the AI's reply cannot be read (or the call fails), the message now has a
+**Try again** button that sends the same answer again from the same point: the
+answer is not retyped and does not appear twice in the transcript passed to
+Describe. Separately, a causal link whose end is a variable that was never
+captured is left out of the draft instead of being listed under Needs your
+check by its raw id (the MCP draft tool already did this). From the 24 December
+walkthrough, findings 3 and 4. Not done: the run-summary wording (finding 6),
+which lives in MCP-bundled files.
+
+---
+
 ## Engine: delays time the same under RK4 as under Euler (engine 0.7.1)
 **Date:** December 2026 | **Status:** Complete
 

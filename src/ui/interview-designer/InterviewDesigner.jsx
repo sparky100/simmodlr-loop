@@ -7,7 +7,7 @@ import { addDraftElement, addDraftLink, draftLinkExists, draftNameTakenByOther, 
 import { loopSentence, draftNeedsCheck, draftGaps, draftReadiness } from '../../llm/interview/draftReading.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
-import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt } from './interviewHelpers.js';
+import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt, dropLinksToUnknownElements } from './interviewHelpers.js';
 import DraftMapPreview from './DraftMapPreview.jsx';
 import DrawControls from './DrawControls.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
@@ -93,6 +93,9 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [recentDeltaSizes, setRecentDeltaSizes] = useState([]);
   const [input, setInput] = useState('');
   const [turnLoading, setTurnLoading] = useState(false);
+  // The turn that failed, so "Try again" can send the same answer again
+  // without the person retyping it or it appearing twice in the transcript.
+  const [failedTurn, setFailedTurn] = useState(null);
   // Set when saving the interview to the database fails (Supabase reports that
   // as a returned `error`, not a thrown one), so the person is told rather than
   // finding the draft gone when they come back.
@@ -166,11 +169,12 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     }
   }
 
-  async function runTurn(userMsg, strategyId = activeStrategy) {
+  async function runTurn(userMsg, strategyId = activeStrategy, priorOverride = null) {
     if (turnLoading) return;
     setTurnLoading(true);
     setSwitchSuggestion(null);
-    const priorTranscript = transcript;
+    setFailedTurn(null);
+    const priorTranscript = priorOverride || transcript;
     const newTranscript = userMsg ? [...priorTranscript, { role: 'user', content: userMsg }] : priorTranscript;
     setTranscript(newTranscript);
 
@@ -195,7 +199,8 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         parsed = parseTurnJson(await callLLM(`${prompt}\n\n(Your previous reply was not valid JSON. Reply with ONLY the JSON object described above.)`, 1500));
       }
 
-      const { state: newExtractedState, deltaSize } = mergeExtractedStateDelta(extractedRef.current, parsed.extractedDelta || {});
+      const { state: mergedState, deltaSize } = mergeExtractedStateDelta(extractedRef.current, parsed.extractedDelta || {});
+      const newExtractedState = dropLinksToUnknownElements(mergedState, draftElementList(mergedState).map(e => e.id));
       const newRecentDeltaSizes = userMsg ? [...recentDeltaSizes, deltaSize].slice(-10) : recentDeltaSizes;
       const finalTranscript = [...newTranscript, assistantTurnMessage(parsed)];
       const addedIds = collectDeltaIds(parsed.extractedDelta || {});
@@ -214,12 +219,19 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       setSwitchSuggestion(suggestSwitch({ transcript: finalTranscript, extractedState: newExtractedState, recentDeltaSizes: newRecentDeltaSizes }, strategyId));
     } catch (err) {
       const message = err instanceof SyntaxError
-        ? 'I had trouble turning that into the map on my side - please send it again.'
+        ? 'I had trouble turning that into the map on my side - press Try again, or reword your answer.'
         : `Something went wrong talking to the AI: ${err.message}`;
       setTranscript(m => [...m, { role: 'assistant', content: message, system: true }]);
+      setFailedTurn({ userMsg, strategyId, prior: priorTranscript });
     } finally {
       setTurnLoading(false);
     }
+  }
+
+  function retryFailedTurn() {
+    if (!failedTurn || turnLoading) return;
+    const { userMsg, strategyId, prior } = failedTurn;
+    runTurn(userMsg, strategyId, prior);
   }
 
   function toggleReadAloud() {
@@ -1092,7 +1104,16 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                 </div>
               );
             }
-            return <div key={i} style={{ marginBottom: t.space.md, maxWidth: isMobile ? '92%' : '85%', padding: '8px 12px', borderRadius: t.radius.md, background: m.system ? 'transparent' : d.surfaceAlt, border: m.system ? `1px dashed ${d.border}` : 'none', color: m.system ? d.textMuted : d.text, fontSize: t.fontSize.sm, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{m.content}</div>;
+            const canRetry = !!failedTurn && m.system && i === transcript.length - 1;
+            return <div key={i} style={{ marginBottom: t.space.md, maxWidth: isMobile ? '92%' : '85%', padding: '8px 12px', borderRadius: t.radius.md, background: m.system ? 'transparent' : d.surfaceAlt, border: m.system ? `1px dashed ${d.border}` : 'none', color: m.system ? d.textMuted : d.text, fontSize: t.fontSize.sm, lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+              {m.content}
+              {canRetry && !turnLoading && (
+                <div style={{ marginTop: 6 }}>
+                  <button type="button" data-testid="interview-retry" onClick={retryFailedTurn}
+                    style={{ padding: '4px 10px', border: `1px solid ${d.accent}`, borderRadius: t.radius.md, background: 'none', color: d.accent, cursor: 'pointer', fontSize: t.fontSize.xs }}>Try again</button>
+                </div>
+              )}
+            </div>;
           })}
 
           {turnLoading && <div role="status" style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>{transcript.length === 0 ? 'Preparing the first question.' : 'Thinking.'}</div>}

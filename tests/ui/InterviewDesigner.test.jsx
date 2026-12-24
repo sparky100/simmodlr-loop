@@ -49,6 +49,39 @@ describe('InterviewDesigner', () => {
     expect(screen.queryByText(/rephrase/i)).toBeNull();
   });
 
+  test('after two unreadable replies, Try again sends the same answer without retyping or repeating it', async () => {
+    callLLM.mockResolvedValueOnce(turn())
+      .mockResolvedValueOnce('prose').mockResolvedValueOnce('more prose')
+      .mockResolvedValueOnce(turn({ question: 'And then?' }));
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'food feeds people' } });
+    fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+    const retry = await screen.findByTestId('interview-retry');
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByText('And then?')).toBeTruthy());
+    expect(screen.queryByTestId('interview-retry')).toBeNull();
+    expect(screen.queryByText(/trouble turning/)).toBeNull();
+    expect(screen.getAllByText('food feeds people')).toHaveLength(1);
+  });
+
+  test('a link to a variable that was never captured is left out of the draft', async () => {
+    callLLM.mockResolvedValueOnce(turn()).mockResolvedValueOnce(turn({
+      extractedDelta: {
+        variables: [{ id: 'a', name: 'Queue length', role: 'factor', basis: 'stated' }],
+        causalLinks: [{ id: 'l1', fromId: 'a', toId: 'ghost', polarity: '+', basis: 'inferred' }],
+      },
+    }));
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'queues' } });
+    fireEvent.keyDown(screen.getByLabelText('Your answer'), { key: 'Enter' });
+    await screen.findByText("What we've captured (1)");
+    expect(screen.queryByText(/ghost/)).toBeNull();
+  });
+
   test('the draft describes what was added, reviews the map, and formalises in Describe without changing the model yet', async () => {
     callLLM.mockResolvedValueOnce(turn()).mockResolvedValueOnce(turn({
       question: 'Anything else?',
