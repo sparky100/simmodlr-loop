@@ -92,3 +92,24 @@ describe('ResultsAtAGlance', () => {
     expect(screen.queryByTestId('results-at-a-glance')).toBeNull();
   });
 });
+
+describe('ResultsAtAGlance: behaviour you described', () => {
+  const withMode = { ...model, referenceModes: [{ id: 'rm1', variableId: 's1', description: 'Customers keep growing', trendSketch: 'steady growth' }] };
+  const run = timeSeries => ({ timeAxis: timeSeries.map((_, i) => i), timeSeries: { s1: timeSeries } });
+
+  test('says when the run does not show the behaviour that was described', () => {
+    render(<ResultsAtAGlance model={withMode} result={run([5, 8, 12, 14, 12, 8, 4, 1, 0, 0])} goals={[]} goalsEval={[]} headlineRows={[]} />);
+    expect(screen.getByTestId('behaviour-described')).toBeTruthy();
+    expect(screen.getByText('Looks different')).toBeTruthy();
+  });
+
+  test('says when it does', () => {
+    render(<ResultsAtAGlance model={withMode} result={run([5, 6, 8, 10, 13, 17, 22, 28, 35, 43])} goals={[]} goalsEval={[]} headlineRows={[]} />);
+    expect(screen.getByText('Matches')).toBeTruthy();
+  });
+
+  test('shows nothing without a reference mode', () => {
+    render(<ResultsAtAGlance model={model} result={run([1, 2, 3])} goals={model.goals} goalsEval={goalsEval} headlineRows={headlineRows} />);
+    expect(screen.queryByTestId('behaviour-described')).toBeNull();
+  });
+});

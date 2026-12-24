@@ -762,7 +762,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             disabled={turnLoading} onAddVariable={drawVariable} onAddLink={drawLink} />
           {isMobile && elements.length >= 2 && (
             <div data-testid="phone-picture" style={{ marginBottom: t.space.md }}>
-              <DraftMapPreview state={tapMapState} compact height={280} testId="phone-map-preview" {...mapTap} />
+              <DraftMapPreview state={tapMapState} compact largeText height={280} testId="phone-map-preview" {...mapTap} />
             </div>
           )}
         </>

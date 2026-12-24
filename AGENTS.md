@@ -1,3 +1,17 @@
+## Run: "Behaviour you described" in At a glance; larger map text on phones
+**Date:** December 2026 | **Status:** Complete
+
+When a model has reference modes (from the Interview or Describe), the Run tab's
+At a glance card now has a third block, "Behaviour you described", one row per
+reference mode: Matches, Looks different or Compare by eye, with the words used
+and the shape the run shows. It is the same check Describe's preview runs
+(`checkReferenceModes`), so a run that does not show the behaviour no longer says
+so only in the Describe preview. Separately, the phone Interview map draws its
+names at about 1.6 times the size and wraps them at 13 characters. Both found in
+the 24 December walkthrough (reviews/walkthrough-2026-12-24.md, findings 1 and 2).
+
+---
+
 ## Interview map: a pair loop keeps a gap between its two boxes
 **Date:** December 2026 | **Status:** Complete
 
