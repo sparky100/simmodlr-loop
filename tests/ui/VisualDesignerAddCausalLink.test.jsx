@@ -56,9 +56,9 @@ describe('"Add causal link…" node context-menu action', () => {
     const onChange = vi.fn();
     const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
     armLinking(container, 's1');
-    expect(screen.getByText(/Now tap what it affects/)).toBeTruthy();
+    expect(screen.getByText(/Now tap what Population affects/)).toBeTruthy();
     fireEvent.click(canvasNode(container, 's2'));
-    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
+    expect(screen.queryByText(/Now tap what Population affects/)).toBeNull();
   });
 
   test('clicking the source node again cancels instead of creating a self-loop', () => {
@@ -67,7 +67,7 @@ describe('"Add causal link…" node context-menu action', () => {
     armLinking(container, 's1');
     fireEvent.click(canvasNode(container, 's1'));
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
+    expect(screen.queryByText(/Now tap what Population affects/)).toBeNull();
   });
 
   test('Escape cancels the pick without creating a link', () => {
@@ -75,7 +75,7 @@ describe('"Add causal link…" node context-menu action', () => {
     const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
     armLinking(container, 's1');
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
+    expect(screen.queryByText(/Now tap what Population affects/)).toBeNull();
     fireEvent.click(canvasNode(container, 's2'));
     expect(onChange).not.toHaveBeenCalled(); // the click after Escape is an ordinary select, not a completed link
   });
@@ -85,7 +85,7 @@ describe('"Add causal link…" node context-menu action', () => {
     const { container } = render(<VisualDesigner model={baseModel()} onChange={onChange} />);
     armLinking(container, 's1');
     fireEvent.click(screen.getByText('Cancel'));
-    expect(screen.queryByText(/Now tap what it affects/)).toBeNull();
+    expect(screen.queryByText(/Now tap what Population affects/)).toBeNull();
   });
 
   test('does not create a duplicate link if one already exists between the same pair', () => {
