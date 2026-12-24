@@ -2580,8 +2580,14 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     const isFlowT = (model.flows  || []).find(f => f.id === resolvedTarget);
     if      (isFlow && isDest)  onChange({ ...model, flows: (model.flows || []).map(f => f.id === resolvedSource ? { ...f, destStockId:   resolvedTarget } : f) });
     else if (isSrc  && isFlowT) onChange({ ...model, flows: (model.flows || []).map(f => f.id === resolvedTarget ? { ...f, sourceStockId: resolvedSource } : f) });
-    else onChange({ ...model, causalLinks: [...(model.causalLinks || []), { id: uid('cl'), fromId: resolvedSource, toId: resolvedTarget, polarity: '+' }] });
-  }, [model, onChange, readOnly]);
+    else {
+      // Dragging between two variables that are already linked must not add a
+      // second link (tap-to-link already guards this).
+      const existing = (model.causalLinks || []).find(l => l.fromId === resolvedSource && l.toId === resolvedTarget);
+      if (existing) { select(existing.id, 'causalLink'); return; }
+      onChange({ ...model, causalLinks: [...(model.causalLinks || []), { id: uid('cl'), fromId: resolvedSource, toId: resolvedTarget, polarity: '+' }] });
+    }
+  }, [model, onChange, readOnly, select]);
 
   // A connection drag that ends on empty canvas (no target node/handle)
   // parks a "create the destination" prompt at the drop point instead of
