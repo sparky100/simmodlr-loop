@@ -1,5 +1,5 @@
 {
-  "version": "0.8.114",
-  "notes": "Interview now asks for the purpose first, shows loops with their signs to the interviewer, and the conceptual draft carries a purpose.",
-  "serverSha256": "6fff2d8460b5d17a79da1c31ced40eae9db2e39f9f6ec1cd431ae705aa21194e"
+  "version": "0.8.115",
+  "notes": "Template walkthrough notes now name the renamed Design tabs (Details instead of Define).",
+  "serverSha256": "f16f04eeaaade28c90bb0f3f6f0200f244234305e9a25a0eae04ff0562fa00df"
 }
