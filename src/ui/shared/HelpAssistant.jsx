@@ -32,6 +32,7 @@ const SUGGESTED_QUESTIONS = {
     'What\'s the difference between a Stock and an Auxiliary?',
     'Why can\'t I connect these two shapes?',
     'What are the causal-link arrows that keep appearing?',
+    'How do I link two variables by tapping?',
   ],
   define: [
     'Do I need to fill in Subscripts and Sectors?',
@@ -45,6 +46,7 @@ const SUGGESTED_QUESTIONS = {
   interview: [
     'How does the Interview tab decide what to ask next?',
     'Can I switch from Interview to Draw partway through?',
+    'Can I draw the diagram myself or answer by voice?',
   ],
   ask: [
     'How is Ask different from AI Insights?',
@@ -74,10 +76,6 @@ const SUGGESTED_QUESTIONS = {
   dominance: [
     'What does it mean for a loop to dominate?',
     'How is this different from the Loops list on the Draw canvas?',
-  ],
-  assess: [
-    'What do Sound, Robust, Substantiated and Readable mean?',
-    'Why is my model flagged as sensitive to the step size?',
   ],
   aiInsights: [
     'Where does the AI Insights commentary come from?',
@@ -119,7 +117,7 @@ export function getWorkflowMode(currentTab, currentView) {
     // WORKFLOW MODES prose exactly.
     table: 'Variables', draw: 'Draw', define: 'Details', describe: 'Describe', interview: 'Interview', ask: 'Ask',
     run: 'Run', sensitivity: 'Sensitivity', scenarios: 'Scenarios', fit: 'FitToData', tests: 'Tests',
-    dominance: 'Dominance', assess: 'Assess', aiInsights: 'AIInsights',
+    dominance: 'Dominance', aiInsights: 'AIInsights',
     overview: 'Overview', history: 'RunHistory', access: 'AccessSharing', versions: 'Versions',
   };
   return modes[currentTab] || null;

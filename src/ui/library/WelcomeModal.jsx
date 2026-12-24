@@ -144,8 +144,8 @@ export default function WelcomeModal({ onClose, onCreateModel, onBrowseTemplates
               isMobile={isMobile} d={d} onClick={handleCreate}
               icon={<IconPencil size={iconSize} />}
               title="Create a Model"
-              subtitle="Choose how to build one — describe it to AI, draw it, or define it directly"
-              body="Open the model builder and choose your approach: describe your system to the AI assistant, draw it on the visual canvas, or define it directly in the editors."
+              subtitle="Choose how to start — interview, describe it to AI, or draw it"
+              body="Open the model builder and choose your approach: work out the problem in an Interview, describe your system to the AI assistant, or draw it on the visual canvas."
             />
 
             <WelcomeCard
