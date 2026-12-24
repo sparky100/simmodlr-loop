@@ -113,11 +113,11 @@ export function getWorkflowMode(currentTab, currentView) {
   if (currentView === 'library') return 'Library';
   const modes = {
     // 'table' key (internal, still matches ModelDetail's authoringMode)
-    // maps to the 'Edit' label -- the Design tab's Table sub-tab was
-    // renamed to "Edit" on-screen; this is what actually reaches the LLM
+    // maps to the 'Variables' label -- the Design tab's Table sub-tab was
+    // renamed to "Variables" on-screen; this is what actually reaches the LLM
     // as "Current workflow mode: ..." and must match helpAssistant.js's
     // WORKFLOW MODES prose exactly.
-    table: 'Edit', draw: 'Draw', define: 'Define', describe: 'Describe', interview: 'Interview', ask: 'Ask',
+    table: 'Variables', draw: 'Draw', define: 'Details', describe: 'Describe', interview: 'Interview', ask: 'Ask',
     run: 'Run', sensitivity: 'Sensitivity', scenarios: 'Scenarios', fit: 'FitToData', tests: 'Tests',
     dominance: 'Dominance', assess: 'Assess', aiInsights: 'AIInsights',
     overview: 'Overview', history: 'RunHistory', access: 'AccessSharing', versions: 'Versions',

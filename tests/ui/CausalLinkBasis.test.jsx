@@ -35,12 +35,12 @@ describe('causal-link basis UI', () => {
     expect(screen.getByText('Demand · Main equation')).toBeTruthy();
     expect(screen.getByText('Demand · Main equation — East override')).toBeTruthy();
     expect([...container.querySelectorAll('mark')].map(m => m.textContent)).toEqual(['rate', 'rate', 'rate']);
-    fireEvent.click(screen.getByRole('button', { name: 'Open Demand: Main equation — East override in Define' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Demand: Main equation — East override in Details' }));
     expect(onSwitchToForms).toHaveBeenCalledWith(link.toId, expect.objectContaining({ field: 'exceptEquations', element: 'East', spans: [{ start: 4, end: 8 }] }));
     expect(container.textContent).not.toContain('internal-');
   });
 
-  test.each(['main', 'override', 'initial'])('opens %s formula in Define and selects the source without model edits', async mode => {
+  test.each(['main', 'override', 'initial'])('opens %s formula in Details and selects the source without model edits', async mode => {
     const onChange = vi.fn();
     const withStock = mode === 'initial' ? { ...model, stocks: [{ id: link.toId, name: 'Reservoir', initialEquation: '3 * rate' }], auxiliaries: [] } : model;
     function Navigation() {
@@ -50,8 +50,8 @@ describe('causal-link basis UI', () => {
       return <InspectorPanel model={withStock} selectedId={link.id} selectedType="causalLink" onChange={onChange} onSwitchToForms={(_id, formula) => { setLocation(formula); setInDefine(true); }} />;
     }
     render(<Navigation />);
-    const name = mode === 'initial' ? 'Open Reservoir: Initial equation in Define'
-      : `Open Demand: Main equation${mode === 'override' ? ' — East override' : ''} in Define`;
+    const name = mode === 'initial' ? 'Open Reservoir: Initial equation in Details'
+      : `Open Demand: Main equation${mode === 'override' ? ' — East override' : ''} in Details`;
     fireEvent.click(screen.getByRole('button', { name }));
     await waitFor(() => {
       const editor = document.activeElement;
@@ -68,6 +68,6 @@ describe('causal-link basis UI', () => {
     expect(screen.getByText('Check relationship')).toBeTruthy();
     expect(screen.getByText(/does not record whether links were drawn manually/)).toBeTruthy();
     expect(container.textContent).not.toContain('internal-');
-    expect(screen.queryByText('Open formula in Define')).toBeNull();
+    expect(screen.queryByText('Open formula in Details')).toBeNull();
   });
 });

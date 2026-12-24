@@ -74,7 +74,7 @@ export default function AIProvenanceSection({ model, onExplore, onOpenCausalLink
           ))}
           {reviewItems.length > SHOW_LIMIT && (
             <div style={{ ...muted, marginTop: 4 }}>
-              {`and ${reviewItems.length - SHOW_LIMIT} more — review them in the Inspector or Define.`}
+              {`and ${reviewItems.length - SHOW_LIMIT} more — review them in the Inspector or Details.`}
             </div>
           )}
           {(onOpenCausalLinks || onExplore) && (

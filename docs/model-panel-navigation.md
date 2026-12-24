@@ -12,7 +12,7 @@ canvas selection, view preferences, and viewport survive exploration.
 
 Health resolves exact, unique warning owners and causal relationships against
 the current model. Missing, ambiguous, and model-wide targets remain explanatory.
-Formula editing uses the existing Define editor within Focus, with Back to Focus
+Formula editing uses the existing Details editor within Focus, with Back to Focus
 and the section return still available.
 
 Sub-models show their name, member count, and open/declared interface summary.

@@ -18,7 +18,7 @@ import { importDefinitionsCsv } from './definitionsCsvImport.js';
 import SubModelFilterPills, { matchesSubModelFilter } from './SubModelFilterPills.jsx';
 
 // Kinds exposed by the table's own "+ Add" menu. TableFunctions are not shown
-// in the table, so they aren't listed here — use Define or Draw to add one.
+// in the table, so they aren't listed here — use Details or Draw to add one.
 const ADD_KINDS = [
   { key: 'stocks', kind: 'stock', label: TYPE_LABEL.stocks },
   { key: 'flows', kind: 'flow', label: TYPE_LABEL.flows },
@@ -153,7 +153,7 @@ const MAX_COL_WIDTH = 900;
 function getDefaultWidths(isMobile) { return isMobile ? { ...MOBILE_COL_WIDTHS } : { ...DEFAULT_COL_WIDTHS }; }
 
 // The Formula/Value cell — plain text until clicked, then swaps in the
-// exact same editing surface Define uses for that field: EquationEditor
+// exact same editing surface Details uses for that field: EquationEditor
 // (with its live parse validation, autocomplete, insert menus) for
 // stocks/flows/auxiliaries, a plain number input for constants.
 //
@@ -255,7 +255,7 @@ function FormulaCell({ row, model, onChange, isEditing, onStartEdit, onStopEdit,
   }, [isEditing]);
 
   if (!row.editable) {
-    return <span title="Edit per-element values in Define" style={{ color: d.textMuted }}>{row.formulaText || '—'}</span>;
+    return <span title="Edit per-element values in Details" style={{ color: d.textMuted }}>{row.formulaText || '—'}</span>;
   }
 
   if (!isEditing) {
@@ -659,9 +659,9 @@ function MobileCard({ row, model, onChange, expanded, onToggle, editingId, setEd
           {onFocusDefine && (
             <button
               onClick={onFocusDefine}
-              aria-label={`Edit ${row.name} in Define`}
+              aria-label={`Edit ${row.name} in Details`}
               style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '5px', background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.text, fontSize: '12px', cursor: 'pointer' }}
-            ><IconPencil size={13} />Edit in Define</button>
+            ><IconPencil size={13} />Edit in Details</button>
           )}
           <button
             onClick={onDelete}
@@ -686,11 +686,11 @@ function MobileField({ label, children }) {
 
 // Spreadsheet-style variable list — every stock/flow/auxiliary/constant,
 // grouped into collapsible sections by Type, with the Formula/Value cell
-// editable inline exactly like Define. This is Design's new default
+// editable inline exactly like Details. This is Design's new default
 // landing view; Draw (the canvas) stays a separate tab for structural/loop
 // work. Commits go through updateVariableField, the exact same patch path
-// Define's handleUpdate uses, so an edit here behaves identically (causal
-// link sync included) to typing it into a Define card.
+// Details's handleUpdate uses, so an edit here behaves identically (causal
+// link sync included) to typing it into a Details card.
 export default function TableTab({ model, onChange, onFocusVariableInDefine, onLocateVariable }) {
   const { C: d } = useTheme();
   const isMobile = useMediaQuery(`(max-width: ${t.breakpoints.mobile}px)`);
@@ -698,7 +698,7 @@ export default function TableTab({ model, onChange, onFocusVariableInDefine, onL
   const [typeFilter, setTypeFilter] = useState('all');
   // Sub-model filter strip — [] = all, otherwise sub-model ids (and/or
   // SubModelFilterPills' UNASSIGNED). Same shared component and matching
-  // rule Define's variable tabs use, so the two screens read alike.
+  // rule Details's variable tabs use, so the two screens read alike.
   const [subModelFilter, setSubModelFilter] = useState([]);
   const [sortKey, setSortKey] = useState('name');
   const [sortDir, setSortDir] = useState('asc');
@@ -715,7 +715,7 @@ export default function TableTab({ model, onChange, onFocusVariableInDefine, onL
   const [exportMenuOpen, setExportMenuOpen] = useState(false); // Export CSV options menu
   const exportBtnRef = useRef(null);
   const [copied, setCopied] = useState(false); // brief "Copied!" confirmation after the clipboard button
-  // Row action icons (Edit in Define / Delete) only render
+  // Row action icons (Edit in Details / Delete) only render
   // at full opacity on hover or focus-within, or while the row is being
   // edited — hoveredRowId tracks the mouse, focusedRowId emulates
   // :focus-within (there's no stylesheet in this app to write a real
@@ -1037,7 +1037,7 @@ export default function TableTab({ model, onChange, onFocusVariableInDefine, onL
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: d.bg }}>
       <div style={{ width: '100%', display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <div style={{ padding: t.space.md, borderBottom: `1px solid ${d.border}22`, flexShrink: 0 }}>
-            <div style={{ fontSize: '18px', fontWeight: 700, color: d.text }}>Edit</div>
+            <div style={{ fontSize: '18px', fontWeight: 700, color: d.text }}>Variables</div>
             {!isMobile && (
               <p style={{ margin: `${t.space.xs} 0 0`, fontSize: t.fontSize.xs, color: d.textMuted, lineHeight: 1.5 }}>
                 Every Stock, Flow, Auxiliary, and Constant, grouped by type. Click a Name or Formula/Initial cell to edit it — Enter commits, Escape cancels, and Tab moves between Formula/Initial cells.
@@ -1045,7 +1045,7 @@ export default function TableTab({ model, onChange, onFocusVariableInDefine, onL
             )}
           </div>
 
-          {/* Sub-model filter, the same strip Define's variable tabs show —
+          {/* Sub-model filter, the same strip Details's variable tabs show —
               above the name filter so it reads as the coarser cut of the
               two. Hidden entirely on a model with no sub-models. */}
           {subModels.length > 0 && (
@@ -1270,7 +1270,7 @@ export default function TableTab({ model, onChange, onFocusVariableInDefine, onL
                           </tr>
                           {!isCollapsed && group.rows.map(row => {
                             const rowColor = d[row.colorKey]?.border || d.textMuted;
-                            // Row actions (Locate on canvas / Edit in Define / Delete) are
+                            // Row actions (Locate on canvas / Edit in Details / Delete) are
                             // full-opacity on hover, focus-within, or while the row itself
                             // is being edited — otherwise they sit at opacity 0 (but stay
                             // mounted and tabbable, see the buttons themselves below) so
@@ -1317,8 +1317,8 @@ export default function TableTab({ model, onChange, onFocusVariableInDefine, onL
                                     {/* Open this variable's definition. */}
                                     {onFocusVariableInDefine && (
                                       <button
-                                        aria-label={`Edit ${row.name} in Define`}
-                                        title="Edit in Define"
+                                        aria-label={`Edit ${row.name} in Details`}
+                                        title="Edit in Details"
                                         onClick={() => onFocusVariableInDefine(row.id)}
                                         style={actionBtnStyle}
                                       ><IconPencil size={13} /></button>

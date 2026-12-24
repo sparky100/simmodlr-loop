@@ -58,7 +58,7 @@ describe('RightPanel — Model tab', () => {
     expect(panel.getByRole('table', { name: 'Causal links' }).textContent).not.toContain('private-table-id');
     fireEvent.click(panel.getByRole('button', { name: 'Equation dependency' }));
     expect(panel.getByText('Link Inspector')).toBeTruthy();
-    fireEvent.click(panel.getByRole('button', { name: 'Open outflow: Main equation in Define' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Open outflow: Main equation in Details' }));
     expect(onSwitchToForms).toHaveBeenCalledWith('f1', expect.objectContaining({ field: 'equation', spans: [{ start: 7, end: 19 }] }));
   });
 

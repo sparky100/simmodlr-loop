@@ -429,6 +429,20 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     setActiveView('interview');
   }, [pendingInterview, modelId, viewOnly, initialModelView, initialAuthoringMode, model]);
 
+  // An empty model has nothing to draw or list yet, so Design opens on
+  // Describe (the plain-language way in) the first time it is entered. Only
+  // from the default Draw tab, never over a tab chosen by the app or the
+  // user, and never for a read-only viewer or when the app navigated here on purpose.
+  const emptyLandingRef = useRef(null);
+  useEffect(() => {
+    if (activeView !== 'model' || !modelLoaded || viewOnly || initialAuthoringMode || initialModelView) return;
+    if (emptyLandingRef.current === modelId) return;
+    emptyLandingRef.current = modelId;
+    const hasElements = ['stocks', 'flows', 'auxiliaries', 'constants', 'tableFunctions']
+      .some(key => (model?.[key] || []).length > 0);
+    if (!hasElements) setAuthoringMode(mode => (mode === 'visual' ? 'ai' : mode));
+  }, [activeView, modelLoaded, modelId, viewOnly, initialAuthoringMode, initialModelView, model]);
+
   // Keyboard undo/redo
   useEffect(() => {
     function onKey(e) {
@@ -1170,7 +1184,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     activeView === 'model' && React.createElement('div', {
       style: { display: 'flex', flexWrap: 'wrap', background: d.surfaceAlt, borderBottom: `1px solid ${d.border}`, paddingLeft: t.space.lg, flexShrink: 0 },
     },
-      ...['table', 'visual', 'forms', 'ai', 'ask'].map(mode =>
+      ...['ai', 'visual', 'table', 'forms', 'ask'].map(mode =>
         React.createElement('button', {
           key: mode, onClick: () => setAuthoringMode(mode),
           style: {
@@ -1181,7 +1195,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
             borderBottom: authoringMode === mode ? `2px solid ${d.accent}` : '2px solid transparent',
             marginBottom: '-1px',
           },
-        }, mode === 'table' ? 'Edit' : mode === 'forms' ? 'Define' : mode === 'visual' ? 'Draw' : mode === 'ai' ? 'Describe' : 'Ask'),
+        }, mode === 'table' ? 'Variables' : mode === 'forms' ? 'Details' : mode === 'visual' ? 'Draw' : mode === 'ai' ? 'Describe' : 'Ask'),
       ),
     ),
 
@@ -1201,7 +1215,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
     // activity like every sibling tab does, and collided with "Table
     // Functions" one level deeper in Define.
     activeView === 'model' && React.createElement(DismissibleHint, { storageKey: 'tabsExplainedV2' },
-      'Edit, Draw, and Define all change the same model - pick whichever fits the task. Describe drafts or edits a model from your plain-language description, or formalises an Interview. Interview, in its own tab, is a guided Q&A for exploring the problem and mapping its structure.',
+      'Describe, Draw, and Variables are three ways to build the same model - pick whichever fits the task. Describe drafts or edits it from your plain-language description (or formalises an Interview), Draw sketches it on a canvas, and Variables lists every variable to edit. Details has the full forms and records (evidence, assumptions, sub-models) for precision. Interview, in its own tab, is a guided Q&A for exploring the problem.',
     ),
 
     // R6: Draw's node sizes are fixed regardless of viewport, so a

@@ -78,7 +78,7 @@ function listKeyFor(key) { return LIST_KEY[key] || key; }
 
 // Which tab currently holds `id`: a variable (stocks/flows/auxiliaries/
 // constants/tableFunctions) or an evidence/assumption record (the
-// Inspector's "Open in Define" passes a record id), or null if none does.
+// Inspector's "Open in Details" passes a record id), or null if none does.
 // Shared by the initial-tab pick and goToVariable below.
 function tabForVariable(model, id) {
   for (const tabKey of VARIABLE_TABS) {
@@ -90,7 +90,7 @@ function tabForVariable(model, id) {
   return null;
 }
 
-// Which backingLinks targetType a Define card's item is attached under —
+// Which backingLinks targetType a Details card's item is attached under —
 // the same mapping the Inspector uses (auxiliaries and constants are both
 // 'variable'). Table functions, sub-models and subscripts aren't backable.
 const BACKING_TARGET_TYPE = { stocks: 'stock', flows: 'flow', auxiliaries: 'variable', constants: 'variable' };
@@ -326,8 +326,8 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
 
   // Jump to any variable's card — switch to its tab, expand it, scroll it
   // into view. Fed either by the focusVariableId prop below (a parent
-  // asking to land on a specific variable, e.g. Draw's "Edit in Define" or
-  // Table's "Edit in Define") or directly by ConfirmDeleteDialog's onGoTo
+  // asking to land on a specific variable, e.g. Draw's "Edit in Details" or
+  // Table's "Edit in Details") or directly by ConfirmDeleteDialog's onGoTo
   // (see its wiring further down) when a referencing variable is clicked.
   function goToVariable(id, formula = null) {
     const tabKey = tabForVariable(model, id);
@@ -649,7 +649,7 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
 
   // The evidence and assumptions attached to this variable — the same
   // section the Draw Inspector shows, collapsed behind a count so a card
-  // with many records stays short. "Open in Define" on a record jumps to
+  // with many records stays short. "Open in Details" on a record jumps to
   // its card on the Evidence/Assumptions tab.
   function renderBacking(key, item) {
     const targetType = BACKING_TARGET_TYPE[key];
@@ -1111,7 +1111,7 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
   // assumptions; this shows one record's targets. Every record in the
   // model.evidence/model.assumptions list, each with its own fields, a
   // "Linked to" chip per backingLinks row (jump to the target on canvas,
-  // or to the target's own Define card when it has one), and a picker to
+  // or to the target's own Details card when it has one), and a picker to
   // attach a new target directly from here — without going through Draw.
   function renderRecordCards() {
     const isEvidence = activeTab === 'evidence';
@@ -1286,7 +1286,7 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
                   style: { flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer', color: d.textMuted, padding: '2px 4px', display: 'flex' },
                 }, React.createElement(IconSearch, { size: 13 })),
                 item && hasDefineCard(item.selectType) && React.createElement('button', {
-                  onClick: () => goToVariable(item.id), title: 'Edit in Define', 'aria-label': `Edit ${item.label} in Define`,
+                  onClick: () => goToVariable(item.id), title: 'Edit in Details', 'aria-label': `Edit ${item.label} in Details`,
                   style: { flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer', color: d.textMuted, padding: '2px 4px', display: 'flex' },
                 }, React.createElement(IconLink, { size: 13 })),
                 React.createElement('button', {
@@ -1327,7 +1327,7 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
 
   return React.createElement('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', background: d.bg, ...(isMobile ? { minWidth: 0 } : null) } },
     // Only the category row scrolls horizontally on phones.
-    React.createElement('div', { ref: categoriesRef, role: 'tablist', 'aria-label': 'Define categories', style: {
+    React.createElement('div', { ref: categoriesRef, role: 'tablist', 'aria-label': 'Details categories', style: {
       display: 'flex', gap: t.space.sm, padding: `${t.space.sm} ${t.space.md}`, background: d.surfaceAlt,
       borderBottom: `1px solid ${d.border}`, flexShrink: 0, flexWrap: isMobile ? 'nowrap' : 'wrap', justifyContent: isMobile ? 'flex-start' : 'center',
       ...(isMobile ? { overflowX: 'auto', overflowY: 'hidden', maxWidth: '100%', boxSizing: 'border-box', minWidth: 0 } : null),
@@ -1347,7 +1347,7 @@ export default function FormsEditor({ model, onChange, focusVariableId, focusFor
     ),
 
     // Validation banner now lives at the ModelDetail level, visible on
-    // every tab (not just Define) — see ModelDetail.jsx.
+    // every tab (not just Details) — see ModelDetail.jsx.
 
     // Content (centred) — includes section header, filter, and cards
     React.createElement('div', { ref: scrollRef, style: { flex: 1, overflowY: 'auto', display: 'flex', justifyContent: 'center' } },

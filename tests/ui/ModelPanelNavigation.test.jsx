@@ -89,7 +89,7 @@ test('a Coverage relationship opens its exact formula inside Focus and returns t
   const trigger = screen.getByText('Cost → Total').closest('[role="button"]');
   trigger.focus();
   fireEvent.click(trigger);
-  fireEvent.click(screen.getByRole('button', { name: 'Open Total: Main equation in Define' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Total: Main equation in Details' }));
   await waitFor(() => {
     const editor = document.activeElement;
     expect(editor.tagName).toBe('TEXTAREA');
@@ -182,7 +182,7 @@ test('Model panel excludes feedback-loop grading without removing shared coverag
   expect(screen.queryByText(/R1 \(reinforcing\)/)).toBeNull();
 });
 
-test('Health warnings about a named assumption open it in Define', () => {
+test('Health warnings about a named assumption open it in Details', () => {
   const onSwitchToForms = vi.fn();
   const model = { ...fixture(), assumptions: [{ id: 'as_facility', name: 'Working-capital facility terms', text: '', contested: true }] };
   const message = "Assumption 'Working-capital facility terms' is contested and affects 7741 different feedback loops — disagreement here has outsized downstream effect.";

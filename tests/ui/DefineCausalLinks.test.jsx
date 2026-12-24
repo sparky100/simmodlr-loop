@@ -177,7 +177,7 @@ test('formula editing in Focus preserves the originating tab, filters, expanded 
   const trigger = screen.getByRole('button', { name: 'Explore Cost to Total relationships' });
   fireEvent.click(trigger);
   const focus = within(screen.getByRole('dialog', { name: 'Relationship Focus' }));
-  fireEvent.click(focus.getByRole('button', { name: 'Open Total: Main equation in Define' }));
+  fireEvent.click(focus.getByRole('button', { name: 'Open Total: Main equation in Details' }));
   await waitFor(() => expect(document.activeElement.value?.slice(document.activeElement.selectionStart, document.activeElement.selectionEnd)).toBe('Cost'));
   fireEvent.change(document.activeElement, { target: { value: 'Cost + Tax + 1' } });
   expect(saved.auxiliaries[0].equation).toBe('Cost + Tax + 1');
