@@ -1,5 +1,5 @@
 {
-  "version": "0.8.116",
-  "notes": "Equation function calls now need the right number of arguments: MAX(a, b, c), ROUND(x, 2) and IF_THEN_ELSE with two arguments used to run silently as something else and are now reported. The step-size warning now judges DELAY3 and DELAY_N against one stage of the delay. A DATA() series imported after a failed run is now seen straight away.",
-  "serverSha256": "b5483360bacf814bc57700ab2fa38111ad778e6aac60bd402d2cf53d16f6e470"
+  "version": "0.8.117",
+  "notes": "Experiment proposals and report recommendations from the AI are now found even when the reply has a sentence or a code fence around the list. Before, any extra text made the whole reply read as empty.",
+  "serverSha256": "422eed92468f07dacd1cf7a7f52bb31cbdc4bd263869c9e5224b8da983cdab4a"
 }
