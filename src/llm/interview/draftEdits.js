@@ -107,3 +107,57 @@ export function confirmDraftLink(state, id) {
   if (!state.causalLinks.some(link => link?.id === id && link.basis !== 'stated')) return state;
   return { ...state, causalLinks: state.causalLinks.map(link => (link?.id === id ? { ...link, basis: 'stated' } : link)) };
 }
+
+// ---- Drawing by hand -------------------------------------------------------
+// The person adds variables and links directly, without the chat. Everything
+// drawn is stated (they said it); only the AI's own additions stay inferred.
+
+function allDraftIds(state) {
+  const ids = new Set();
+  for (const key of [...ELEMENT_KEYS, 'causalLinks']) {
+    for (const item of state?.[key] || []) if (item?.id) ids.add(item.id);
+  }
+  return ids;
+}
+
+function nextHandId(state, prefix) {
+  const ids = allDraftIds(state);
+  let n = ids.size + 1;
+  while (ids.has(`${prefix}${n}`)) n += 1;
+  return `${prefix}${n}`;
+}
+
+const nameKey = value => String(value || '').trim().toLowerCase().replace(/[\s_]+/g, ' ');
+
+export function draftNameTaken(state, name) {
+  const key = nameKey(name);
+  if (!key) return false;
+  return ELEMENT_KEYS.some(k => (state?.[k] || []).some(item => nameKey(item?.name) === key));
+}
+
+// A drawn variable is a plain "factor" unless the person says it comes from
+// outside the model; levels and rates are settled later, in Describe.
+export function addDraftElement(state, { name, outside = false } = {}) {
+  const clean = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!state || !clean || draftNameTaken(state, clean)) return state;
+  const item = { id: nextHandId(state, 'hand_v'), name: clean, role: outside ? 'outside' : 'factor', basis: 'stated' };
+  return { ...state, variables: [...(state.variables || []), item] };
+}
+
+export function draftLinkExists(state, fromId, toId) {
+  return (state?.causalLinks || []).some(l => l?.fromId === fromId && l?.toId === toId);
+}
+
+export function addDraftLink(state, { fromId, toId, polarity = 'unknown', delay = 'none' } = {}) {
+  if (!state || !fromId || !toId || fromId === toId) return state;
+  const known = new Set();
+  for (const key of ELEMENT_KEYS) for (const item of state[key] || []) if (item?.id) known.add(item.id);
+  if (!known.has(fromId) || !known.has(toId) || draftLinkExists(state, fromId, toId)) return state;
+  const link = {
+    id: nextHandId(state, 'hand_l'), fromId, toId,
+    polarity: LINK_POLARITIES.has(polarity) ? polarity : 'unknown',
+    delay: LINK_DELAYS.has(delay) ? delay : 'none',
+    basis: 'stated',
+  };
+  return { ...state, causalLinks: [...(state.causalLinks || []), link] };
+}

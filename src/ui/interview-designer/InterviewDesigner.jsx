@@ -3,12 +3,13 @@ import { callLLM } from '../../llm/apiClient.js';
 import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/controller.js';
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
 import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
-import { editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
+import { addDraftElement, addDraftLink, editDraftElement, removeDraftElement, editDraftLink, removeDraftLink, confirmDraftElement, confirmDraftLink } from '../../llm/interview/draftEdits.js';
 import { loopSentence, draftNeedsCheck, draftGaps, draftReadiness } from '../../llm/interview/draftReading.js';
 import { assumptionNameFromText } from '../../engine/recordName.js';
 import { getInterviewSessions, getInterviewSession, createInterviewSession, updateInterviewSession } from '../../db/models.js';
 import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup, buildFillEquationsPrompt } from './interviewHelpers.js';
 import DraftMapPreview from './DraftMapPreview.jsx';
+import DrawControls from './DrawControls.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import { canShowFullDraft, defaultReviewFocus, focusedDraftState, isLargeDraft, primaryRingLoop } from './draftMapLayout.js';
 import t from '../shared/tokens.js';
@@ -72,6 +73,8 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const isMobile = useMediaQuery(`(max-width: ${t.breakpoints.mobile}px)`);
 
   const [sessionId, setSessionId] = useState(null);
+  const creatingSessionRef = useRef(null);
+  const latestDraftRef = useRef(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [activeStrategy, setActiveStrategy] = useState(STRATEGY_LIST[0].id);
   const [transcript, setTranscript] = useState([]);
@@ -262,6 +265,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     if (turnLoading) return;
     if (transcript.length > 0 && !window.confirm('Start a new interview? The current one stays saved, but this tab will start fresh.')) return;
     setSessionId(null);
+    creatingSessionRef.current = null;
     setTranscript([]);
     setExtractedState(emptyExtractedState());
     setRecentDeltaSizes([]);
@@ -290,8 +294,23 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         extracted_state: nextState,
         formalised_at: null,
       })).catch(() => { /* next chat turn retries saving the draft */ });
+    } else if (modelId && userId) {
+      // Drawing before any chat: the draft needs a saved session to live in.
+      // One creation at a time, so quick taps don't make several sessions.
+      const creating = creatingSessionRef.current
+        || (creatingSessionRef.current = Promise.resolve(createInterviewSession(modelId, userId, activeStrategy)));
+      creating.then(({ data } = {}) => {
+        creatingSessionRef.current = null;
+        if (!data?.id) return;
+        setSessionId(prev => prev || data.id);
+        return updateInterviewSession(data.id, { extracted_state: latestDraftRef.current, formalised_at: null });
+      }).catch(() => { creatingSessionRef.current = null; });
     }
+    latestDraftRef.current = nextState;
   }
+
+  function drawVariable(name, outside) { commitDraftEdit(addDraftElement(extractedState, { name, outside })); }
+  function drawLink(fromId, toId, polarity) { commitDraftEdit(addDraftLink(extractedState, { fromId, toId, polarity })); }
 
   function startEditingElement(el) {
     setEditingLinkId(null);
@@ -639,6 +658,17 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const draftPanel = (
     <>
       {purposeSection()}
+      {!reviewOpen && (
+        <>
+          <DrawControls d={d} isMobile={isMobile} state={extractedState} elements={elements}
+            disabled={turnLoading} onAddVariable={drawVariable} onAddLink={drawLink} />
+          {isMobile && elements.length >= 2 && (
+            <div data-testid="phone-picture" style={{ marginBottom: t.space.md }}>
+              <DraftMapPreview state={liveState} compact height={280} testId="phone-map-preview" />
+            </div>
+          )}
+        </>
+      )}
       {!isMobile && !reviewOpen && elements.length >= 2 && (
         <div data-testid="live-picture" style={{ marginBottom: t.space.md }}>
           <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>The picture so far</strong>
@@ -824,15 +854,15 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         ? { flex: '1 1 0%', minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }
         : { width: '55%', display: 'flex', flexDirection: 'column', borderRight: `1px solid ${d.border}` }}>
         {isMobile ? (
-          transcript.length > 0 ? (
+          transcript.length > 0 || draftItemCount > 0 ? (
             <div data-testid="mobile-interview-header" style={{ display: 'flex', alignItems: 'center', gap: t.space.xs, padding: `${t.space.sm} ${t.space.md}`, borderBottom: `1px solid ${d.border}`, flexShrink: 0 }}>
-              <select
+              {transcript.length > 0 ? <select
                 aria-label="Interview style" value={activeStrategy} disabled={busy}
                 onChange={e => switchStrategy(e.target.value)}
                 style={{ flex: '1 1 auto', minWidth: 0, minHeight: '36px', padding: '6px 8px', borderRadius: t.radius.sm, border: `1px solid ${d.border}`, background: d.surfaceAlt, color: d.text, fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold }}
               >
                 {STRATEGY_LIST.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
+              </select> : <span style={{ flex: '1 1 auto', fontSize: t.fontSize.sm, color: d.textMuted }}>Your drawing</span>}
               <button
                 type="button" onClick={() => setMobileDraftOpen(true)} disabled={busy}
                 style={{ ...smallBtn, minHeight: '36px', padding: '6px 10px', flexShrink: 0, color: draftItemCount > 0 ? d.accent : d.textMuted, borderColor: draftItemCount > 0 ? d.accent : d.border }}
@@ -881,6 +911,16 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                       <span style={{ fontSize: t.fontSize.sm, color: d.textMuted, lineHeight: 1.4 }}>{s.premise}</span>
                     </button>
                   ))}
+                  <button
+                    type="button" data-testid="draw-it-yourself" onClick={() => setMobileDraftOpen(true)}
+                    style={{
+                      textAlign: 'left', padding: '12px', borderRadius: t.radius.md, border: `1px dashed ${d.accent}`,
+                      background: 'transparent', color: d.text, cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4,
+                    }}
+                  >
+                    <span style={{ fontSize: t.fontSize.base, fontWeight: t.fontWeight.semibold, color: d.accent }}>Draw it yourself</span>
+                    <span style={{ fontSize: t.fontSize.sm, color: d.textMuted, lineHeight: 1.4 }}>Add variables and join them with + or − arrows. You can start the interview later and it will carry on from your drawing.</span>
+                  </button>
                 </div>
                 {onSwitchMode && (
                   <p data-testid="interview-chooser">Exploring a problem? This is the place. Already know what you want? Just{' '}
@@ -896,6 +936,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                     <div>{s.premise}</div>
                   </div>
                 ))}
+                <p data-testid="draw-it-yourself" style={{ marginTop: t.space.sm }}>Or draw the diagram yourself: use &quot;Draw it yourself&quot; in the panel on the right. Starting an interview later carries on from your drawing.</p>
                 {onSwitchMode && (
                   <p data-testid="interview-chooser">Exploring a problem? This is the place. Already know what you want? Just{' '}
                     <button type="button" style={linkBtn} onClick={() => onSwitchMode('ai')}>Describe</button> it.</p>
