@@ -14,6 +14,7 @@ import { canShowFullDraft, defaultReviewFocus, focusedDraftState, isLargeDraft, 
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
+import { speechInputSupported, speechOutputSupported, spokenText, joinDictation, speak, stopSpeaking, listen, micErrorMessage } from './speech.js';
 
 // Backing status for a causal link, from the generic backingLinks array -
 // see docs/decisions/ADR-017-interview-elicitation.md.
@@ -96,6 +97,18 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [mobileDraftOpen, setMobileDraftOpen] = useState(false);
   const transcriptRef = useRef(null);
   const answerRef = useRef(null);
+  // Voice (browser speech only): tap the microphone to say an answer into the
+  // answer box, and optionally hear each question read aloud.
+  const canListen = speechInputSupported();
+  const canSpeak = speechOutputSupported();
+  const [listening, setListening] = useState(false);
+  const [micMessage, setMicMessage] = useState('');
+  const [readAloud, setReadAloud] = useState(() => {
+    try { return canSpeak && localStorage.getItem('loop.interview.readAloud') === '1'; } catch { return false; }
+  });
+  const readAloudRef = useRef(readAloud);
+  const listenerRef = useRef(null);
+  useEffect(() => () => { listenerRef.current?.stop(); stopSpeaking(); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,6 +174,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       setExtractedState(newExtractedState);
       setRecentDeltaSizes(newRecentDeltaSizes);
       if (addedIds.length) setLastTurnIds(addedIds);
+      if (readAloudRef.current) speak(spokenText(finalTranscript[finalTranscript.length - 1]));
 
       await updateInterviewSession(currentSessionId, {
         transcript: finalTranscript,
@@ -178,10 +192,37 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     }
   }
 
+  function toggleReadAloud() {
+    const next = !readAloud;
+    setReadAloud(next);
+    readAloudRef.current = next;
+    try { localStorage.setItem('loop.interview.readAloud', next ? '1' : '0'); } catch { /* storage unavailable */ }
+    if (next) {
+      // Tapped by the person, so the browser allows speech; read the last question now.
+      const last = [...transcript].reverse().find(m => m.role === 'assistant' && !m.system);
+      speak(spokenText(last));
+    } else stopSpeaking();
+  }
+
+  function toggleListening() {
+    if (listening) { listenerRef.current?.stop(); return; }
+    stopSpeaking();
+    setMicMessage('');
+    const base = input;
+    setListening(true);
+    listenerRef.current = listen({
+      onText: heard => setInput(joinDictation(base, heard)),
+      onError: code => setMicMessage(micErrorMessage(code)),
+      onEnd: () => { setListening(false); listenerRef.current = null; answerRef.current?.focus(); },
+    });
+  }
+
   function handleSend(e) {
     e?.preventDefault();
     const text = input.trim();
     if (!text || turnLoading || sessionLoading) return;
+    listenerRef.current?.stop();
+    stopSpeaking();
     setInput('');
     if (isMobile && answerRef.current) answerRef.current.style.height = '';
     runTurn(text);
@@ -924,9 +965,28 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
                 maxHeight: isMobile ? '8em' : undefined, fontFamily: 'inherit',
               }}
             />
+            {canListen && (
+              <button type="button" onClick={toggleListening} disabled={busy || transcript.length === 0}
+                aria-pressed={listening} aria-label={listening ? 'Stop listening' : 'Say your answer'} title={listening ? 'Stop listening' : 'Say your answer'}
+                style={{ padding: '8px 10px', minHeight: isMobile ? '40px' : undefined, minWidth: '40px', background: listening ? d.accent : 'transparent', color: listening ? d.accentText : d.text, border: `1px solid ${listening ? d.accent : d.border}`, borderRadius: t.radius.md, cursor: 'pointer' }}>
+                {listening ? '■' : '🎤'}
+              </button>
+            )}
+            {canSpeak && (
+              <button type="button" onClick={toggleReadAloud} aria-pressed={readAloud}
+                aria-label={readAloud ? 'Stop reading questions aloud' : 'Read questions aloud'} title={readAloud ? 'Reading questions aloud' : 'Read questions aloud'}
+                style={{ padding: '8px 10px', minHeight: isMobile ? '40px' : undefined, minWidth: '40px', background: readAloud ? d.accent : 'transparent', color: readAloud ? d.accentText : d.text, border: `1px solid ${readAloud ? d.accent : d.border}`, borderRadius: t.radius.md, cursor: 'pointer' }}>
+                {readAloud ? '🔊' : '🔈'}
+              </button>
+            )}
             <button type="submit" disabled={busy || !input.trim()}
               style={{ padding: isMobile ? '8px 14px' : '8px 16px', minHeight: isMobile ? '40px' : undefined, background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold }}>Send</button>
           </form>
+        )}
+        {(micMessage || listening) && (
+          <div role="status" style={{ padding: '0 12px 8px', fontSize: t.fontSize.sm, color: d.textMuted }}>
+            {listening ? 'Listening… check the words, then send.' : micMessage}
+          </div>
         )}
       </div>
 

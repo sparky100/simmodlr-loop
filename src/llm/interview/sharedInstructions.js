@@ -88,7 +88,7 @@ RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown 
     "openQuestions": [{"id": "...", "text": "..."}]
   },
   "restatement": "1-2 plain-language sentences restating what you just inferred from the user's answer, so they can correct it before you move on. Omit or leave empty on the very first turn (nothing to restate yet).",
-  "question": "the single next question to ask — never a battery of questions",
+  "question": "the single next question to ask — never a battery of questions. Plain spoken English, one short sentence where possible, no lists, since it may be read aloud",
   "rationale": "1 short sentence on why this question, shown as a small caption in the UI"
 }
 A unit or rough value is optional: record "units" or "value" only when the person volunteers one, never ask for them (the one exception is a goal target, see LEVERAGE), and do not invent a number.
