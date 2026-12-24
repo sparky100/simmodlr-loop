@@ -57,7 +57,7 @@ export function buildDropConnectModel(model, { sourceId, sourceKind, targetKind,
   const listKey = VARIABLE_LIST_KEY[targetKind];
   const existing = model[listKey] || [];
   const id = uid(targetKind[0]);
-  const variable = createVariable(targetKind, id, existing.length);
+  const variable = createVariable(targetKind, id, existing.length, model);
 
   // Keep quick-built structure inside the source's sub-model, if it has one.
   const sourceVariable = findVariable(model, sourceId);

@@ -1,4 +1,5 @@
 import { NODE_LABELS } from '../../shared/nodeLabels.js';
+import { isNameTaken } from '../../engine/variableUsage.js';
 
 export const VARIABLE_LIST_KEY = {
   stock: 'stocks',
@@ -14,7 +15,36 @@ export const VARIABLE_LIST_KEY = {
 // is the count of existing variables of this kind, used only for the
 // auto-name. Keeping it here lets both entry points build identical rows
 // and lets the defaults be tested directly.
-export function createVariable(kind, id, index) {
+// A name no other variable in `model` uses: `base`, else `base 2`, `base 3`...
+// Names are what equations refer to, and nothing else stops two variables
+// sharing one, so a default name must never repeat an existing one (the
+// index-based names did after a delete: Stock 1..3, delete Stock 1, add ->
+// a second "Stock 3"). `alsoTaken` holds names added in the same batch.
+export function uniqueVariableName(model, base, alsoTaken = null) {
+  const taken = name => isNameTaken(model || {}, name) || !!alsoTaken?.has(name);
+  if (!taken(base)) return base;
+  for (let i = 2; ; i++) {
+    const candidate = `${base} ${i}`;
+    if (!taken(candidate)) return candidate;
+  }
+}
+
+// `model` is optional; when given, the auto-name is made unique in it.
+export function createVariable(kind, id, index, model = null) {
+  const made = createRaw(kind, id, index);
+  if (model && made.name !== undefined) {
+    // "Stock 3" taken -> "Stock 4": keep counting up from the index-based number.
+    const m = /^(.*) (\d+)$/.exec(made.name);
+    if (m) {
+      let n = Number(m[2]);
+      while (isNameTaken(model, `${m[1]} ${n}`)) n += 1;
+      made.name = `${m[1]} ${n}`;
+    }
+  }
+  return made;
+}
+
+function createRaw(kind, id, index) {
   const n = index + 1;
   switch (kind) {
     case 'stock':

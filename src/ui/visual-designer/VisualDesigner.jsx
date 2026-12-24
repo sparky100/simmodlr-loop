@@ -59,7 +59,7 @@ import {
 } from './loopLabelOverlay.js';
 import { resolveNodesDelete } from './resolveNodesDelete.js';
 import { isGhostNodeId, resolveVariableId, buildGhostNodes, setGhostPosition, ghostEntryIdFromNodeId, ghostableKind, addGhostEntry, removeGhostEntry, cascadeDeleteGhostsForVariable, buildInstancesByVariableId, buildCollapsedContainerMap, resolveNearestInstancePair, primaryInstancesOnly } from './ghosts.js';
-import { VARIABLE_LIST_KEY, createVariable } from '../shared/variableFactory.js';
+import { VARIABLE_LIST_KEY, createVariable, uniqueVariableName } from '../shared/variableFactory.js';
 import { NODE_SHAPES, DEFAULT_SHAPE, autoPosition } from './nodeShapes.js';
 import { collapsedPinsFor, buildCollapsedPinMap } from './subModelPins.js';
 import { computeLayoutMetrics, buildLayoutMetricsInput } from './layoutMetrics.js';
@@ -2706,7 +2706,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     const n = existing.length;
     const pos = posOverride || autoPosition(kind, n);
     const id  = uid(kind[0]);
-    const variable = createVariable(kind, id, n);
+    const variable = createVariable(kind, id, n, model);
     let updated = { ...model, [listKey]: [...existing, variable] };
     // Store initial position in graph
     updated.graph = { ...(updated.graph || {}), nodes: { ...(updated.graph?.nodes || {}), [id]: pos } };
@@ -2825,7 +2825,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     const item = (model[listKey] || []).find(x => x.id === id);
     if (!item) return;
     const newId = uid(kind[0]);
-    const clone = kind === 'annotation' ? { ...item, id: newId } : { ...item, id: newId, name: `${item.name} copy` };
+    const clone = kind === 'annotation' ? { ...item, id: newId } : { ...item, id: newId, name: uniqueVariableName(model, `${item.name} copy`) };
     const origPos = model.graph?.nodes?.[id] || autoPosition(kind, (model[listKey] || []).length);
     const newPos = { x: origPos.x + 30, y: origPos.y + 30 };
     let updated = { ...model, [listKey]: [...(model[listKey] || []), clone] };
@@ -2894,8 +2894,10 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     const listAdditions = {}; // listKey -> [clone, ...]
     const graphNodesPatch = {};
     const graphStructureNodesPatch = {};
+    const batchNames = new Set();
     for (const { listKey, kind, origItem, newId } of picked) {
-      let clone = kind === 'annotation' ? { ...origItem, id: newId } : { ...origItem, id: newId, name: `${origItem.name} copy` };
+      let clone = kind === 'annotation' ? { ...origItem, id: newId } : { ...origItem, id: newId, name: uniqueVariableName(model, `${origItem.name} copy`, batchNames) };
+      if (clone.name !== undefined && kind !== 'annotation') batchNames.add(clone.name);
       if (kind === 'flow') {
         clone = { ...clone, sourceStockId: remapFlowEndpoint(clone.sourceStockId), destStockId: remapFlowEndpoint(clone.destStockId) };
       }
