@@ -1,5 +1,5 @@
 {
-  "version": "0.8.117",
-  "notes": "Delays and smooths (DELAY1, DELAY3, SMOOTH, TREND, NPV and the rest) now give the same timing under RK4 as under Euler. Under RK4 they used to run about one DT short, so a one-month delay at DT 0.25 behaved like 0.75 months. Results of RK4 models that use delays move slightly, towards the true value.",
-  "serverSha256": "33a0a168bc274a6f16643858cb36c18cbda41548a1d392bc5cf0ad9c17d5403b"
+  "version": "0.8.118",
+  "notes": "Experiment proposals and report recommendations from the AI are now found even when the reply has a sentence or a code fence around the list. Before, any extra text made the whole reply read as empty.",
+  "serverSha256": "bd5c723d06927f9fa44805da53c0ff0d1c1352cea16d4a5f6bef44de7f2310ad"
 }

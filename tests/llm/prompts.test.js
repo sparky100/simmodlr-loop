@@ -4,6 +4,7 @@ import {
   buildNarrativePrompt,
   buildReportRecommendationsPrompt,
   parseReportRecommendations,
+  parseExperimentProposals,
   buildSensitivityPrompt,
   buildLoopAnalysisPrompt,
   buildModelAskPrompt,
@@ -161,6 +162,22 @@ describe('parseReportRecommendations', () => {
 
   test('null input → returns []', () => {
     expect(parseReportRecommendations(null)).toEqual([]);
+  });
+
+  test('a sentence before and after the array does not hide it', () => {
+    const text = 'Here are my recommendations:\n[{"priority":1,"headline":"Do {X}","finding":"F","action":"A","expectedImpact":"I","confidence":"HIGH"}]\nLet me know if you want more.';
+    expect(parseReportRecommendations(text)).toHaveLength(1);
+  });
+});
+
+describe('parseExperimentProposals', () => {
+  test('reads the array when the reply has prose around it', () => {
+    expect(parseExperimentProposals('Sure! [{"title":"A"},{"title":"B"}] Hope that helps.')).toHaveLength(2);
+  });
+  test('a bare object, a cut-off array or no JSON gives []', () => {
+    expect(parseExperimentProposals('{"title":"A"}')).toEqual([]);
+    expect(parseExperimentProposals('[{"title":"A"')).toEqual([]);
+    expect(parseExperimentProposals('nothing here')).toEqual([]);
   });
 });
 
