@@ -197,4 +197,10 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(screen.queryByTestId('draw-map')).toBeNull();
     localStorage.removeItem('sd.designTab.m1');
   });
+
+  test('an empty model with no draft opens on the Interview, not Overview', async () => {
+    latestSession = null;
+    renderDetail({ initialModelView: undefined });
+    expect(await screen.findByTestId('interview-panel')).toBeTruthy();
+  });
 });
