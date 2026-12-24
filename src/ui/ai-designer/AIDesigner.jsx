@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { callLLM, callModelBuilder } from '../../llm/apiClient.js';
+import { extractJson } from '../../llm/extractJson.js';
 import { buildIncrementalEditPrompt, parseIncrementalEditResponse, applyIncrementalProposal, shouldTryIncrementalEdit } from './incrementalEdits.js';
 import { buildAIDesignerPrompt, buildAIDesignerSuggestionsPrompt } from '../../llm/prompts.js';
 import { validateModel } from '../../engine/validator.js';
@@ -94,10 +95,8 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     if (suggestLoading) return;
     setSuggestLoading(true);
     try {
-      let text = await callLLM(buildAIDesignerSuggestionsPrompt(model), 500);
-      const jsonMatch = text.match(/\[[\s\S]*\]/);
-      text = jsonMatch ? jsonMatch[0] : text.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
-      const parsed = JSON.parse(text);
+      const text = await callLLM(buildAIDesignerSuggestionsPrompt(model), 500);
+      const parsed = extractJson(text, { open: '[' });
       if (Array.isArray(parsed) && parsed.length > 0) setSuggestions(parsed);
     } catch {
       // Keep the existing (static) suggestions on failure.

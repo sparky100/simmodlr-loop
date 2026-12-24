@@ -1,6 +1,7 @@
 // Pure helpers for the Interview tab (InterviewDesigner.jsx), kept out of the
 // component so they're testable without its supabase import chain.
 
+import { extractJson } from '../../llm/extractJson.js';
 import { buildAddEquationsPrompt } from '../ai-designer/addEquations.js';
 import { fenceModelContent } from '../../llm/prompts.js';
 import { draftElementNameMap, draftSnapshot } from '../../llm/interview/formalisation.js';
@@ -13,9 +14,7 @@ import { defaultExtractModel } from '../../llm/interview/strategyInterface.js';
 export const OPENING_TURN = '(The person has just started the interview and has not said anything yet. Ask your first question.)';
 
 export function parseTurnJson(text) {
-  const match = String(text || '').match(/\{[\s\S]*\}/);
-  const cleaned = match ? match[0] : String(text || '').replace(/```json?\n?/g, '').replace(/```/g, '').trim();
-  return JSON.parse(cleaned); // throws SyntaxError — caller retries once
+  return extractJson(text); // throws SyntaxError — caller retries once
 }
 
 // An assistant transcript entry. `content` stays the flat text the next

@@ -82,6 +82,12 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [activeStrategy, setActiveStrategy] = useState(STRATEGY_LIST[0].id);
   const [transcript, setTranscript] = useState([]);
   const [extractedState, setExtractedState] = useState(emptyExtractedState());
+  // The draft as it is right now. An AI turn takes seconds, and the person can
+  // correct, remove, link or move things in the draft while it thinks; the
+  // turn must merge its reply into THIS, not into the draft as it stood when
+  // the question was sent, or those edits are overwritten and saved over.
+  const extractedRef = useRef(extractedState);
+  function applyDraft(next) { extractedRef.current = next; setExtractedState(next); }
   // Not persisted (ADR-017) - resets on reload, so the convergence and
   // switch signals take a couple of turns to reappear after resuming.
   const [recentDeltaSizes, setRecentDeltaSizes] = useState([]);
@@ -133,7 +139,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           // An older saved session may still hold the candidate variable a
           // stock was later formalised from; collapse it so the draft shows
           // one element.
-          setExtractedState(collapseFormalisedVariables({ ...emptyExtractedState(), ...stored }));
+          applyDraft(collapseFormalisedVariables({ ...emptyExtractedState(), ...stored }));
         }
       }
       if (!cancelled) setSessionLoading(false);
@@ -173,12 +179,12 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         parsed = parseTurnJson(await callLLM(`${prompt}\n\n(Your previous reply was not valid JSON. Reply with ONLY the JSON object described above.)`, 1500));
       }
 
-      const { state: newExtractedState, deltaSize } = mergeExtractedStateDelta(extractedState, parsed.extractedDelta || {});
+      const { state: newExtractedState, deltaSize } = mergeExtractedStateDelta(extractedRef.current, parsed.extractedDelta || {});
       const newRecentDeltaSizes = userMsg ? [...recentDeltaSizes, deltaSize].slice(-10) : recentDeltaSizes;
       const finalTranscript = [...newTranscript, assistantTurnMessage(parsed)];
       const addedIds = collectDeltaIds(parsed.extractedDelta || {});
       setTranscript(finalTranscript);
-      setExtractedState(newExtractedState);
+      applyDraft(newExtractedState);
       setUndoStack([]);
       setRecentDeltaSizes(newRecentDeltaSizes);
       if (addedIds.length) setLastTurnIds(addedIds);
@@ -271,7 +277,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
     setSessionId(null);
     creatingSessionRef.current = null;
     setTranscript([]);
-    setExtractedState(emptyExtractedState());
+    applyDraft(emptyExtractedState());
     setRecentDeltaSizes([]);
     setSwitchSuggestion(null);
     setCompleteDismissed(false);
@@ -290,7 +296,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   // so the Draw-map banner can point back if the draft was already formalised.
   function commitDraftEdit(nextState) {
     if (!nextState || nextState === extractedState) return;
-    setExtractedState(nextState);
+    applyDraft(nextState);
     setSwitchSuggestion(null);
     setCompleteDismissed(false);
     if (sessionId) {
