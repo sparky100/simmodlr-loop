@@ -399,6 +399,7 @@ export function runModel(model, config) {
   // using a simple registry keyed by (variableId, [element,] callIndex)
   const delayStates = {}; // key → delay state
 
+  const delayEpochs = {}; // key → drawEpoch of the last evaluation that set its input
   const delayWarnedKeys = new Set(); // per-call-site DELAY_FIXED drift warnings, pushed once each
   let warnedEulerDelaysUnderRk4 = false;
 
@@ -433,6 +434,13 @@ export function runModel(model, config) {
       }
     }
     const state = delayStates[key];
+    // RK4 evaluates every equation four times per outer step (k1..k4, the
+    // last at t+dt). A delay advances by ONE Euler step per outer step, so
+    // it must integrate the input as of the step's start (k1), exactly as
+    // Euler does. Taking the k4 value made every delay run one DT short.
+    const firstThisStep = delayEpochs[key] !== drawEpoch;
+    delayEpochs[key] = drawEpoch;
+    if (!firstThisStep) return state.output();
     if (state.setDelayTime) {
       // 3A (FN-03/D3): exponential delays track a time-varying T (e.g. a
       // stock-dependent average_lifespan) instead of freezing it at its

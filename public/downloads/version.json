@@ -1,5 +1,5 @@
 {
-  "version": "0.8.116",
-  "notes": "Equation function calls now need the right number of arguments: MAX(a, b, c), ROUND(x, 2) and IF_THEN_ELSE with two arguments used to run silently as something else and are now reported. The step-size warning now judges DELAY3 and DELAY_N against one stage of the delay. A DATA() series imported after a failed run is now seen straight away.",
-  "serverSha256": "b5483360bacf814bc57700ab2fa38111ad778e6aac60bd402d2cf53d16f6e470"
+  "version": "0.8.117",
+  "notes": "Delays and smooths (DELAY1, DELAY3, SMOOTH, TREND, NPV and the rest) now give the same timing under RK4 as under Euler. Under RK4 they used to run about one DT short, so a one-month delay at DT 0.25 behaved like 0.75 months. Results of RK4 models that use delays move slightly, towards the true value.",
+  "serverSha256": "33a0a168bc274a6f16643858cb36c18cbda41548a1d392bc5cf0ad9c17d5403b"
 }
