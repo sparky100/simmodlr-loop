@@ -1,5 +1,5 @@
 {
-  "version": "0.8.115",
-  "notes": "Template walkthrough notes now name the renamed Design tabs (Details instead of Define).",
-  "serverSha256": "f16f04eeaaade28c90bb0f3f6f0200f244234305e9a25a0eae04ff0562fa00df"
+  "version": "0.8.116",
+  "notes": "Equation function calls now need the right number of arguments: MAX(a, b, c), ROUND(x, 2) and IF_THEN_ELSE with two arguments used to run silently as something else and are now reported. The step-size warning now judges DELAY3 and DELAY_N against one stage of the delay. A DATA() series imported after a failed run is now seen straight away.",
+  "serverSha256": "b5483360bacf814bc57700ab2fa38111ad778e6aac60bd402d2cf53d16f6e470"
 }

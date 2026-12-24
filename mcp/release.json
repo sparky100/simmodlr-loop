@@ -1,3 +1,3 @@
 {
-  "notes": "Template walkthrough notes now name the renamed Design tabs (Details instead of Define)."
+  "notes": "Equation function calls now need the right number of arguments: MAX(a, b, c), ROUND(x, 2) and IF_THEN_ELSE with two arguments used to run silently as something else and are now reported. The step-size warning now judges DELAY3 and DELAY_N against one stage of the delay. A DATA() series imported after a failed run is now seen straight away."
 }

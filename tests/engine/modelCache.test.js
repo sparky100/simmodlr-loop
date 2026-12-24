@@ -68,6 +68,27 @@ describe('cachedValidationErrors', () => {
     expect(validationKey({ ...base, graph: { nodes: { a: {} } }, notes: 'x', tests: [{ id: 't' }] })).toBe(validationKey(base));
   });
 
+  test('importing a data series clears a "not a data series" error in the same worker', () => {
+    const needsSeries = { ...clone(referenceModels[0]), evidence: [] };
+    needsSeries.auxiliaries = [...needsSeries.auxiliaries, { id: 'aux_data', name: 'observed', units: 'people', equation: 'DATA(sales)' }];
+    expect(cachedValidationErrors(needsSeries).some(e => /'sales' is not a data series/.test(e))).toBe(true);
+    const imported = clone(needsSeries);
+    imported.evidence = [{ id: 'e1', type: 'data', name: 'Sales', seriesName: 'sales', dataPoints: [{ time: 0, value: 1 }, { time: 5, value: 6 }] }];
+    expect(cachedValidationErrors(imported).some(e => /'sales' is not a data series/.test(e))).toBe(false);
+    // and it goes the other way when the points are removed again
+    const emptied = clone(imported);
+    emptied.evidence[0].dataPoints = [];
+    expect(cachedValidationErrors(emptied).some(e => /'sales' is not a data series/.test(e))).toBe(true);
+  });
+
+  test('evidence that defines no series, and the points themselves, are not in the key', () => {
+    const a = { ...clone(referenceModels[0]), evidence: [{ id: 'e1', seriesName: 'sales', dataPoints: [{ time: 0, value: 1 }] }, { id: 'e2', name: 'A note', description: 'one' }] };
+    const b = clone(a);
+    b.evidence[0].dataPoints.push({ time: 1, value: 2 });
+    b.evidence[1].description = 'two';
+    expect(validationKey(a)).toBe(validationKey(b));
+  });
+
   test('the shared result cannot be changed by a caller', () => {
     expect(Object.isFrozen(cachedValidationErrors(broken))).toBe(true);
   });

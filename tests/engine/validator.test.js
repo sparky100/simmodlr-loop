@@ -972,6 +972,24 @@ describe('W2: DT against named time constants', () => {
     const { warnings } = validateModel(base({ dt: 0.25 }));
     expect(warnings.some(w => /may be too large for delay time/.test(w))).toBe(false);
   });
+  test('judges a multi-stage delay against one stage, not the whole delay time', () => {
+    // DELAY_N(x, 2, 20) is 20 lags of 0.1; at DT 0.25 an explicit Euler step is unstable
+    // (it diverged to 1e23 in a run) although DT is well under a quarter of T=2.
+    const model = base({ dt: 0.25 });
+    model.flows[0].equation = 'DELAY_N(stock, 2, 20)';
+    const warning = validateModel(model).warnings.find(w => /may be too large for delay time/.test(w));
+    expect(warning).toMatch(/DT=0.25 may be too large for delay time 2 \(it runs as 20 stages of 0.1 each\)\. Consider DT ≤ 0.025\..*unstable/);
+  });
+  test('DELAY3 is three stages of T/3', () => {
+    const model = base({ dt: 0.25 });
+    model.flows[0].equation = 'DELAY3(stock, 2)';
+    expect(validateModel(model).warnings.some(w => /delay time 2 \(it runs as 3 stages of 0.667 each\)\. Consider DT ≤ 0.167\./.test(w))).toBe(true);
+  });
+  test('a delay with comfortable stages stays quiet', () => {
+    const model = base({ dt: 0.25 });
+    model.flows[0].equation = 'DELAY_N(stock, 8, 4)';
+    expect(validateModel(model).warnings.some(w => /may be too large for delay time/.test(w))).toBe(false);
+  });
   test('ignores a divisor whose units are not the time unit', () => {
     const model = base();
     model.constants[1].units = 'units';

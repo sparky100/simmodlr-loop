@@ -67,8 +67,9 @@ function constantShape(c) {
 /**
  * The key the blocking validation errors are cached under: every part of
  * the model the error checks read, with constant values left out. Canvas
- * layout, evidence, notes and tests are not read by those checks and are
- * not in the key, so editing them does not miss the cache.
+ * layout, notes and tests are not read by those checks and are not in the key,
+ * so editing them does not miss the cache. Evidence is in it only as the data
+ * series it defines (see dataSeriesShape).
  */
 export function validationKey(model) {
   const m = model || {};
@@ -76,7 +77,26 @@ export function validationKey(model) {
     m.stocks || [], m.flows || [], m.auxiliaries || [],
     (m.constants || []).map(constantShape),
     m.tableFunctions || [], m.subscriptRanges || [], m.experimentDefaults || {},
+    dataSeriesShape(m.evidence),
   ]);
+}
+
+// What the DATA() checks read from the evidence: which records name a series,
+// that name, and whether it has any usable points. Without this, a run that
+// failed with "DATA: 'x' is not a data series" kept failing in the same worker
+// after the series was imported, because nothing in the key had changed. The
+// points themselves are left out (they are large and only their presence
+// matters to a blocking error), as are records with no series name.
+function dataSeriesShape(evidence) {
+  if (!Array.isArray(evidence)) return [];
+  const shape = [];
+  for (const e of evidence) {
+    const name = typeof e?.seriesName === 'string' ? e.seriesName.trim() : '';
+    if (!name) continue;
+    const usable = (e.dataPoints || []).some(p => p && Number.isFinite(p.time) && Number.isFinite(p.value));
+    shape.push([e.id ?? null, name, usable, e.unit ?? null]);
+  }
+  return shape;
 }
 
 /**
