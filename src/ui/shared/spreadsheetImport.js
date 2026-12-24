@@ -194,6 +194,12 @@ export function buildPoints(rows, { timeCol, valueCol, experimentDefaults = {} }
   if (skipped) issues.push({ level: 'note', text: `${skipped} row${skipped === 1 ? '' : 's'} skipped (the time or value was blank or not a number).` });
   if (beforeStart) issues.push({ level: 'note', text: `${beforeStart} row${beforeStart === 1 ? '' : 's'} dated before the model's start date left out.` });
   if (duplicates) issues.push({ level: 'note', text: `${duplicates} repeated date${duplicates === 1 ? '' : 's'}: the last value for each is kept.` });
+  // Excel stores a date as a day count (about 36,500 to 55,000 for 2000 to 2050).
+  // A date column whose cells lost their date format arrives as these plain
+  // numbers and would be read as a time axis, putting every point far out.
+  if (!dated && points.length >= 2 && points.every(p => Number.isInteger(p.time) && p.time >= 30000 && p.time <= 60000)) {
+    issues.push({ level: 'note', text: 'The time column holds whole numbers between 30,000 and 60,000, which is how Excel stores dates that have lost their date format. If these are dates, format the column as dates in Excel (or save it as text such as 2026-01-31) and import again; otherwise they are used as model time as they stand.' });
+  }
   if (points.length === 0) issues.push({ level: 'error', text: 'No usable rows for these columns.' });
   return { points, issues };
 }

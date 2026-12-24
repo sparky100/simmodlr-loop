@@ -215,6 +215,6 @@ describe('XMILE export', () => {
     const { modelJsonToXmileWithReport } = await import('../../src/engine/xmile.js');
     const { xml, report } = modelJsonToXmileWithReport(model());
     expect(xml).toContain('DATA(price)');
-    expect(JSON.stringify(report)).toMatch(/DATA has no XMILE equivalent/);
+    expect(JSON.stringify(report)).toMatch(/imported data series/);
   });
 });

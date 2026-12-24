@@ -1,5 +1,5 @@
 {
-  "version": "0.8.121",
-  "notes": "Calibrate now checks each range is two numbers with min below max instead of searching a reversed or malformed range. Edits no longer accept true or a one-item list as a number, and an unreadable stop time or step is refused rather than replaced by the model's own.",
-  "serverSha256": "8ab8a9499af9872285b9e1651332142846127f451286373cbb490bd6d8436fba"
+  "version": "0.8.122",
+  "notes": "New warnings: a minus directly before a power (-x^2 reads as (-x)^2, as in Vensim and Excel), a stop time that is not a whole number of steps (the run ends at the nearest whole step), and a DELAY_FIXED time that is not a whole number of steps. Calibrate checks its ranges, and edits no longer accept true as a number. Run results are unchanged.",
+  "serverSha256": "473445c24591e103aed31ea6cce9e1b81fec3bea26640af8b233d6a96a7a191b"
 }

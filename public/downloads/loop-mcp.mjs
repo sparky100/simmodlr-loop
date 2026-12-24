@@ -36293,6 +36293,45 @@ function validateModel(modelJson, { errorsOnly = false } = {}) {
       }
     }
   }
+  {
+    const UNARY_MINUS_POWER = /(?:^|[(,+\-*/^<>=]\s*)-\s*(?:\d+\.?\d*|[A-Za-z_][A-Za-z0-9_]*)\s*\^/;
+    for (const v of [...stocks.map((x) => [x, x.initialEquation]), ...flows.map((x) => [x, x.equation]), ...auxiliaries.map((x) => [x, x.equation])]) {
+      const [el, text3] = v;
+      if (typeof text3 === "string" && UNARY_MINUS_POWER.test(text3)) {
+        warnings.push(`'${el.name}': "${text3.trim()}" has a minus directly before a power. Loop applies the minus first, so -x^2 means (-x)^2, the same as Vensim and Excel but not as in standard maths, where it means -(x^2). Add brackets to say which you intend.`);
+      }
+    }
+  }
+  {
+    const dtv = Number(experimentDefaults.dt ?? 0.25);
+    const t0 = Number(experimentDefaults.startTime ?? 0);
+    const t1 = Number(experimentDefaults.stopTime ?? 100);
+    if (dtv > 0 && Number.isFinite(t0) && Number.isFinite(t1) && t1 > t0) {
+      const ratio = (t1 - t0) / dtv;
+      if (Math.abs(ratio - Math.round(ratio)) > 1e-6) {
+        const endsAt = Number((t0 + Math.round(ratio) * dtv).toPrecision(6));
+        warnings.push(`Experiment: the run from ${t0} to ${t1} is not a whole number of steps of ${dtv}, so it ends at ${endsAt}, not ${t1}. Choose a stop time that is a whole multiple of the step.`);
+      }
+    }
+  }
+  {
+    const dtv = Number(experimentDefaults.dt ?? 0.25);
+    if (dtv > 0) {
+      for (const el of [...flows, ...auxiliaries]) {
+        if (!el.equation) continue;
+        const r = parseEquation(el.equation, allNames);
+        if (!r.ok) continue;
+        for (const c of getDelayCalls(r.ast)) {
+          if (c.name !== "DELAY_FIXED" || !(c.time > 0)) continue;
+          const ratio = c.time / dtv;
+          if (Math.abs(ratio - Math.round(ratio)) > 1e-6) {
+            const used = Number((Math.max(1, Math.round(ratio)) * dtv).toPrecision(6));
+            warnings.push(`'${el.name}': DELAY_FIXED time ${c.time} is not a whole number of steps of ${dtv}, so the delay actually used is ${used}. Choose a delay that is a whole multiple of the step.`);
+          }
+        }
+      }
+    }
+  }
   for (const v of [...stocks, ...flows, ...auxiliaries, ...constants]) {
     if (!v.units || v.units.trim() === "") {
       warnings.push(`${labelFor(kindOf(v))} '${v.name}': no units defined. Dimensional analysis skipped.`);
@@ -46159,7 +46198,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.121";
+var VERSION = "0.8.122";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;

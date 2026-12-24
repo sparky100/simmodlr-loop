@@ -154,3 +154,16 @@ describe('slash date order', () => {
     expect(issues[0].level).toBe('error');
   });
 });
+
+describe('Excel day numbers', () => {
+  test('a time column of day numbers gets a note rather than a guess', () => {
+    const rows = [['Day', 'Value'], [46023, 1], [46054, 2], [46082, 3]];
+    const { points, issues } = buildPoints(rows, { timeCol: 0, valueCol: 1, experimentDefaults: {} });
+    expect(points.map(p => p.time)).toEqual([46023, 46054, 46082]);
+    expect(issues.some(i => /Excel stores dates/.test(i.text) || /Excel/.test(i.text))).toBe(true);
+  });
+  test('years and small times are not flagged', () => {
+    const { issues } = buildPoints([['Year', 'V'], [2026, 1], [2027, 2]], { timeCol: 0, valueCol: 1, experimentDefaults: {} });
+    expect(issues.filter(i => /Excel/.test(i.text))).toHaveLength(0);
+  });
+});

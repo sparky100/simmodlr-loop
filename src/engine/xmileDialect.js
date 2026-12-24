@@ -1015,7 +1015,9 @@ function callToXmile(node, ctx, out, w) {
     default: break;
   }
   if (LOOP_TO_XMILE[node.name]) { changed(); return `${LOOP_TO_XMILE[node.name]}(${a.map(w).join(', ')})`; }
-  if (NO_XMILE_EQUIVALENT.has(node.name)) {
+  if (node.name === 'DATA') {
+    ctx.note('review', `export:DATA`, `DATA(${node.args[0]?.name ?? 'series'}) reads an imported data series. The series' points are not part of the XMILE file, so the equation was written unchanged and other tools will not find the data. Re-enter the series there, for example as a lookup (graphical function).`);
+  } else if (NO_XMILE_EQUIVALENT.has(node.name)) {
     ctx.note('review', `export:${node.name}`, `${node.name} has no XMILE equivalent and was written unchanged; other tools will not recognise it.`);
   }
   return `${node.name}(${a.map(w).join(', ')})`;
