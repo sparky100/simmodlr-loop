@@ -1,3 +1,3 @@
 {
-  "notes": "The step-size check in loop_assess_model and loop_design_review now halves the step the run actually used, so a run with its own dt is compared with its true half. loop_assert_model's JSON passed, failed and unevaluated counts now include goal assertions, so they add up to the total."
+  "notes": "Delays now take the same time under RK4 as under Euler. Before, models using DELAY1, DELAY3, SMOOTH or similar with RK4 could behave as if the delay were one step shorter than set. Results for models that use delays can change slightly (usually well under a step's worth of drift); models without delays are unchanged. Re-run any model whose numbers you have already quoted."
 }

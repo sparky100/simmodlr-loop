@@ -12,6 +12,24 @@ which lives in MCP-bundled files.
 
 ---
 
+## Engine: delays time the same under RK4 as under Euler (engine 0.7.1)
+**Date:** December 2026 | **Status:** Complete
+
+Under RK4 a delay (DELAY1/3, SMOOTH, DELAY_FIXED, TREND, FORECAST, NPV) was fed the
+input of each RK4 sub-step in turn, so it lagged one DT short of the time set. Now the delay
+takes its input once per outer step, as under Euler (ADR-002 still holds: delays advance by
+Euler either way). Found in the 24 December code review. For example SMOOTH(TIME,1) at
+t=10, DT .25 gave 9.25 under RK4 before and 9.0000 now.
+
+**Numbers move.** Models that use delays under RK4 give slightly different results; models
+with no delays do not. Two reference models changed in tests/engine/fixtures/results-baseline.json
+(inventory oscillation, order fulfilment). `ENGINE_VERSION` defaults to 0.7.1 so saved runs
+show an engine change and Reproduce warns correctly. If the deployed site sets
+`VITE_ENGINE_VERSION` itself (Cloudflare Pages, sd-studio project, Settings, Variables and
+Secrets), set it to 0.7.1 there too, or the default is ignored. MCP 0.8.120.
+
+---
+
 ## Run: "Behaviour you described" in At a glance; larger map text on phones
 **Date:** December 2026 | **Status:** Complete
 
