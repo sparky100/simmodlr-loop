@@ -364,6 +364,17 @@ describe('SimulatorPage — review fixes', () => {
     expect(window.location.search).toBe('?case=sc1&set=c1%3A7');
   });
 
+  test('a link cannot change a parameter the author did not expose', async () => {
+    window.history.replaceState(null, '', '/?set=c1%3A7&set=hidden%3A99');
+    getPublishedSimulator.mockResolvedValue({ data: payload(), error: null });
+    render(<SimulatorPage modelId="m1" />);
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    const ran = run.mock.calls[0][0];
+    expect(ran.constants.find(c => c.id === 'c1').value).toBe(7);
+    // The unexposed id is not applied and not written back to the address.
+    expect(window.location.search).toBe('?set=c1%3A7');
+  });
+
   test('a case that sets a stock\u2019s starting value names it', async () => {
     getPublishedSimulator.mockResolvedValue({
       data: payload({ exposedScenarios: [{ id: 'sc2', name: 'Big start', overrides: { s1: 50 } }] }),
