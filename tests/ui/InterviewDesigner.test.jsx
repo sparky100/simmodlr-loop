@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 
 vi.mock('../../src/llm/apiClient.js', () => ({ callLLM: vi.fn() }));
 vi.mock('../../src/db/models.js', () => ({
@@ -512,4 +512,46 @@ describe('InterviewDesigner - mobile layout', () => {
     expect(await screen.findByText('Switched to Structural / iceberg.')).toBeTruthy();
   });
 
+});
+
+
+describe('voice', () => {
+  afterEach(() => { delete window.webkitSpeechRecognition; delete window.speechSynthesis; delete window.SpeechSynthesisUtterance; localStorage.clear(); });
+
+  test('shows no voice buttons where the browser has no speech features', async () => {
+    await ready();
+    expect(screen.queryByRole('button', { name: /Say your answer/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Read questions aloud/ })).toBeNull();
+  });
+
+  test('a spoken answer lands in the answer box for checking, and is not sent until Send', async () => {
+    let rec;
+    window.webkitSpeechRecognition = function R() { rec = this; this.start = vi.fn(); this.stop = vi.fn(); };
+    callLLM.mockResolvedValueOnce(turn());
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    fireEvent.click(screen.getByRole('button', { name: 'Say your answer' }));
+    expect(rec.start).toHaveBeenCalled();
+    act(() => rec.onresult({ results: [[{ transcript: 'runners get injured' }]] }));
+    expect(screen.getByLabelText('Your answer').value).toBe('runners get injured');
+    act(() => rec.onend());
+    expect(callLLM).toHaveBeenCalledTimes(1);
+  });
+
+  test('reads the next question aloud once the person turns that on', async () => {
+    const spoken = [];
+    window.speechSynthesis = { cancel: vi.fn(), speak: u => spoken.push(u.text) };
+    window.SpeechSynthesisUtterance = function U(text) { this.text = text; };
+    callLLM.mockResolvedValueOnce(turn()).mockResolvedValueOnce(turn({ restatement: 'Training adds load.', question: 'What limits recovery?' }));
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: /Start with "Causal mapping"/ }));
+    await screen.findByTestId('interview-turn');
+    fireEvent.click(screen.getByRole('button', { name: 'Read questions aloud' }));
+    expect(spoken).toEqual(['What worries you?']);
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Too much running' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(spoken).toHaveLength(2));
+    expect(spoken[1]).toBe('Training adds load. What limits recovery?');
+  });
 });
