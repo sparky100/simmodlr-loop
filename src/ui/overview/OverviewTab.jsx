@@ -143,7 +143,7 @@ export default function OverviewTab({ model, onChange, onNavigateToTab, validati
         <div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: t.space.sm }}>
             <label style={labelStyle}>Notes</label>
-            {!readOnly && model?.notes && (
+            {!readOnly && (
               <button
                 onClick={() => setNotesEditing(v => !v)}
                 style={{ background: 'none', border: 'none', color: d.accent, cursor: 'pointer', fontSize: t.fontSize.xs, fontWeight: t.fontWeight.semibold }}
@@ -152,7 +152,7 @@ export default function OverviewTab({ model, onChange, onNavigateToTab, validati
               </button>
             )}
           </div>
-          {readOnly || (!notesEditing && model?.notes) ? (
+          {readOnly || !notesEditing ? (
             <div
               onClick={() => !readOnly && setNotesEditing(true)}
               style={{ cursor: readOnly ? 'default' : 'text' }}
@@ -160,7 +160,7 @@ export default function OverviewTab({ model, onChange, onNavigateToTab, validati
               {model?.notes ? (
                 <Markdown text={model.notes} d={d} style={{ fontSize: t.fontSize.base, lineHeight: t.lineHeight.loose }} />
               ) : (
-                <div style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>No notes yet.</div>
+                <div style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>{readOnly ? 'No notes yet.' : 'No notes yet. Click to add some.'}</div>
               )}
             </div>
           ) : (
