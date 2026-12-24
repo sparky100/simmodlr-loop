@@ -1,22 +1,10 @@
 import React, { useId } from 'react';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { draftElementList } from '../../llm/interview/formalisation.js';
-import { layoutDraftMap, primaryRingLoop, routeLinkControl, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
+import { layoutDraftMap, primaryRingLoop, routeLinkControl, wrapName, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
 
+export { wrapName };
 
-// Two lines at most, broken at a space, so long interview names stay readable.
-export function wrapName(name, perLine = 20) {
-  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [''];
-  const lines = [''];
-  for (const word of words) {
-    const cur = lines[lines.length - 1];
-    if (!cur) lines[lines.length - 1] = word;
-    else if ((cur + ' ' + word).length <= perLine || lines.length >= 2) lines[lines.length - 1] = `${cur} ${word}`;
-    else lines.push(word);
-  }
-  return lines.slice(0, 2).map(l => (l.length > perLine + 2 ? `${l.slice(0, perLine + 1)}…` : l));
-}
 
 // Shape says the role, so no jargon on the box: a level that builds up is a
 // squared box with a heavier edge, a rate is a pill, an outside input is

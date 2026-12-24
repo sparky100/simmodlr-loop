@@ -8445,3 +8445,14 @@ shown when there are readability notes. Sound's findings are advisory, so they
 are not design-review or critique findings. `loop_assess_model` text gains them
 under "Worth a look" and the new Readable headline.
 
+
+---
+## Interview picture report
+**Date:** December 2026 | **Status:** Complete
+
+A **Picture report** menu in the Interview draft pane (shared `DocumentMenu`: web page, Save as PDF, Markdown, HTML).
+`src/reports/interviewPictureReport.js` (pure, no AI call) builds purpose, diagram (SVG, same layout as the map, uses
+`state.layout` saved positions when present), boundary, loops in plain English, behaviour/goals/evidence, what still
+needs checking, and a provenance table: every variable and link is marked Stated (said, confirmed or drawn) or Guessed
+(AI inferred, unconfirmed). `wrapName` moved to `draftMapLayout.js`. Test: `interviewPictureReport.test.js`. UI only, no MCP change.
+Sample: `interview-report/` in project files.
