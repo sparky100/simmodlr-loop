@@ -83,7 +83,7 @@ function describeBadPath(exportable, path) {
 // tabs that have no sub-tabs worth telling apart. Exported for unit
 // testing — see tests/ui/ModelDetail.helpAssistantTab.test.js.
 const HELP_TAB_BY_AUTHORING_MODE = { table: 'table', visual: 'draw', forms: 'define', ai: 'describe', ask: 'ask' };
-const HELP_TAB_BY_EXECUTE_TAB = { run: 'run', sensitivity: 'sensitivity', scenarios: 'scenarios', fit: 'fit', tests: 'tests', loops: 'dominance', assess: 'assess', ai: 'aiInsights' };
+const HELP_TAB_BY_EXECUTE_TAB = { run: 'run', sensitivity: 'sensitivity', scenarios: 'scenarios', fit: 'fit', tests: 'tests', loops: 'dominance', ai: 'aiInsights' };
 export function helpAssistantTab(activeView, authoringMode, executeTab) {
   if (activeView === 'model') return HELP_TAB_BY_AUTHORING_MODE[authoringMode] || 'draw';
   if (activeView === 'interview') return 'interview';

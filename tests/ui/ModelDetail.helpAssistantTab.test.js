@@ -4,7 +4,7 @@ import { getSuggestedQuestions, getWorkflowMode } from '../../src/ui/shared/Help
 import { buildHelpAssistantSystemPrompt } from '../../src/llm/helpAssistant.js';
 
 const AUTHORING_MODES = ['table', 'visual', 'forms', 'ai', 'ask'];
-const EXECUTE_TABS = ['run', 'sensitivity', 'scenarios', 'fit', 'tests', 'loops', 'assess', 'ai'];
+const EXECUTE_TABS = ['run', 'sensitivity', 'scenarios', 'fit', 'tests', 'loops', 'ai'];
 const OTHER_VIEWS = ['overview', 'interview', 'history', 'access', 'versions'];
 
 describe('helpAssistantTab', () => {
@@ -15,7 +15,7 @@ describe('helpAssistantTab', () => {
 
   test('each Run sub-tab has its own key', () => {
     expect(EXECUTE_TABS.map(tab => helpAssistantTab('execute', 'visual', tab)))
-      .toEqual(['run', 'sensitivity', 'scenarios', 'fit', 'tests', 'dominance', 'assess', 'aiInsights']);
+      .toEqual(['run', 'sensitivity', 'scenarios', 'fit', 'tests', 'dominance', 'aiInsights']);
   });
 
   test('the other tabs pass their own key, not Draw', () => {
