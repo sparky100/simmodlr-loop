@@ -873,6 +873,60 @@ export function validateModel(modelJson, { errorsOnly = false } = {}) {
     }
   }
 
+  // ── W24: unbracketed minus before a power (-x^2) ─────────────────────────────
+  // Loop (like Vensim and Excel) applies the minus first, so -x^2 is (-x)^2:
+  // 9 for x = 3, where standard maths and many other tools give -9. The result
+  // is not wrong, but a modeller who expects the other reading gets a quietly
+  // different number, so say how it is read. Brackets make the intent explicit.
+  {
+    const UNARY_MINUS_POWER = /(?:^|[(,+\-*/^<>=]\s*)-\s*(?:\d+\.?\d*|[A-Za-z_][A-Za-z0-9_]*)\s*\^/;
+    for (const v of [...stocks.map(x => [x, x.initialEquation]), ...flows.map(x => [x, x.equation]), ...auxiliaries.map(x => [x, x.equation])]) {
+      const [el, text] = v;
+      if (typeof text === 'string' && UNARY_MINUS_POWER.test(text)) {
+        warnings.push(`'${el.name}': "${text.trim()}" has a minus directly before a power. Loop applies the minus first, so -x^2 means (-x)^2, the same as Vensim and Excel but not as in standard maths, where it means -(x^2). Add brackets to say which you intend.`);
+      }
+    }
+  }
+
+  // ── W25: run length is not a whole number of steps ───────────────────────────
+  // The integrator takes round((stop - start) / dt) steps, so stop 1 at dt 0.3
+  // quietly ends at 0.9 and stop 1 at dt 0.4 ends at 1.2. The last results are
+  // then not the ones at the stop time.
+  {
+    const dtv = Number(experimentDefaults.dt ?? 0.25);
+    const t0 = Number(experimentDefaults.startTime ?? 0);
+    const t1 = Number(experimentDefaults.stopTime ?? 100);
+    if (dtv > 0 && Number.isFinite(t0) && Number.isFinite(t1) && t1 > t0) {
+      const ratio = (t1 - t0) / dtv;
+      if (Math.abs(ratio - Math.round(ratio)) > 1e-6) {
+        const endsAt = Number((t0 + Math.round(ratio) * dtv).toPrecision(6));
+        warnings.push(`Experiment: the run from ${t0} to ${t1} is not a whole number of steps of ${dtv}, so it ends at ${endsAt}, not ${t1}. Choose a stop time that is a whole multiple of the step.`);
+      }
+    }
+  }
+
+  // ── W26: DELAY_FIXED time is not a whole number of steps ──────────────────────
+  // A pipeline delay holds a whole number of steps, so DELAY_FIXED(x, 1.4) at
+  // DT 0.25 is really 1.5 and gives different numbers from the one written.
+  {
+    const dtv = Number(experimentDefaults.dt ?? 0.25);
+    if (dtv > 0) {
+      for (const el of [...flows, ...auxiliaries]) {
+        if (!el.equation) continue;
+        const r = parseEquation(el.equation, allNames);
+        if (!r.ok) continue;
+        for (const c of getDelayCalls(r.ast)) {
+          if (c.name !== 'DELAY_FIXED' || !(c.time > 0)) continue;
+          const ratio = c.time / dtv;
+          if (Math.abs(ratio - Math.round(ratio)) > 1e-6) {
+            const used = Number((Math.max(1, Math.round(ratio)) * dtv).toPrecision(6));
+            warnings.push(`'${el.name}': DELAY_FIXED time ${c.time} is not a whole number of steps of ${dtv}, so the delay actually used is ${used}. Choose a delay that is a whole multiple of the step.`);
+          }
+        }
+      }
+    }
+  }
+
   // ── W1: Missing units ─────────────────────────────────────────────────────────
   for (const v of [...stocks, ...flows, ...auxiliaries, ...constants]) {
     if (!v.units || v.units.trim() === '') {

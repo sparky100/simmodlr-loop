@@ -195,6 +195,13 @@ test('a run over the step limit is refused with a way out', async () => {
   assert.match(res.text, /step limit/);
 });
 
+test('an unreadable stopTime or dt is refused', async () => {
+  for (const bad of [{ stopTime: 'soon' }, { dt: 'fine' }]) {
+    const res = await call('loop_run_model', { model: bass, ...bad });
+    assert.equal(res.isError, true, JSON.stringify(bad));
+  }
+});
+
 test('Excel or Loop? gives a verdict', async () => {
   const res = await call('loop_check_approach', { model: bass });
   assert.equal(res.isError, false, res.text);

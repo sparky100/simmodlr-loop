@@ -48,7 +48,7 @@ import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
 import { withChangeProvenance } from '../../src/engine/provenance.js';
 
-export const VERSION = '0.8.120';
+export const VERSION = '0.8.122';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -298,8 +298,14 @@ function num(v, fallback) {
 export function runConfig(model, args = {}) {
   const ed = model.experimentDefaults || {};
   const config = {};
-  if (args.stopTime != null) config.stopTime = num(args.stopTime, undefined);
-  if (args.dt != null) config.dt = num(args.dt, undefined);
+  // An unreadable value is an error, not a silent fall-back to the model's own
+  // setting (the answer would then describe a different run from the one asked for).
+  for (const key of ['stopTime', 'dt']) {
+    if (args[key] == null) continue;
+    const n = num(args[key], undefined);
+    if (n === undefined) throw new ToolError(`${key} must be a number (got ${JSON.stringify(args[key])}).`);
+    config[key] = n;
+  }
   const start = num(config.startTime ?? ed.startTime, 0);
   const stop = num(config.stopTime ?? ed.stopTime, 100);
   const dt = num(config.dt ?? ed.dt, 0.25);
@@ -1805,6 +1811,12 @@ export async function calibrate(args, folder) {
     if (!v) throw new ToolError(`No constant called "${w}". Constants: ${overridable.map(o => o.name).join(', ')}.`);
     const own = model.constants.find(c => c.id === v.baseId);
     const range = args.ranges?.[w];
+    if (range !== undefined) {
+      const [lo, hi] = Array.isArray(range) ? range.map(Number) : [NaN, NaN];
+      if (!(Array.isArray(range) && range.length === 2 && Number.isFinite(lo) && Number.isFinite(hi) && lo < hi)) {
+        throw new ToolError(`The range for "${w}" must be two numbers [min, max] with min below max (got ${JSON.stringify(range)}).`);
+      }
+    }
     const b = Array.isArray(range) && range.length === 2 ? { min: Number(range[0]), max: Number(range[1]) }
       : own?.min != null && own?.max != null ? { min: Number(own.min), max: Number(own.max) }
       : defaultBounds(v.value);

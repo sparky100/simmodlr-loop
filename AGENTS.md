@@ -26,7 +26,7 @@ with no delays do not. Two reference models changed in tests/engine/fixtures/res
 (inventory oscillation, order fulfilment). `ENGINE_VERSION` defaults to 0.7.1 so saved runs
 show an engine change and Reproduce warns correctly. If the deployed site sets
 `VITE_ENGINE_VERSION` itself (Cloudflare Pages, sd-studio project, Settings, Variables and
-Secrets), set it to 0.7.1 there too, or the default is ignored. MCP 0.8.120.
+Secrets), set it to 0.7.1 there too, or the default is ignored. MCP 0.8.122.
 
 ---
 

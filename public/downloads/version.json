@@ -1,5 +1,5 @@
 {
-  "version": "0.8.120",
-  "notes": "Delays now take the same time under RK4 as under Euler. Before, models using DELAY1, DELAY3, SMOOTH or similar with RK4 could behave as if the delay were one step shorter than set. Results for models that use delays can change slightly (usually well under a step's worth of drift); models without delays are unchanged. Re-run any model whose numbers you have already quoted.",
-  "serverSha256": "d7b351daced1998cc1a352607d417612d5523d43bde9a78f33258253ccfa3f30"
+  "version": "0.8.122",
+  "notes": "New warnings: a minus directly before a power (-x^2 reads as (-x)^2, as in Vensim and Excel), a stop time that is not a whole number of steps (the run ends at the nearest whole step), and a DELAY_FIXED time that is not a whole number of steps. Calibrate checks its ranges, and edits no longer accept true as a number. Run results are unchanged.",
+  "serverSha256": "473445c24591e103aed31ea6cce9e1b81fec3bea26640af8b233d6a96a7a191b"
 }

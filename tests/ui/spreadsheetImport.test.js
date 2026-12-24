@@ -130,3 +130,40 @@ describe('buildPoints', () => {
     expect(buildPoints(wide, { timeCol: 0, valueCol: 2, experimentDefaults: monthly }).points.map(p => p.value)).toEqual([100, 200]);
   });
 });
+
+describe('slash date order', () => {
+  const table = (dates) => [['Date', 'Value'], ...dates.map((d, i) => [d, i + 1])];
+  const opts = { timeCol: 0, valueCol: 1, experimentDefaults: { startDate: '2026-01-01', timeUnit: 'days' } };
+  test('a month-first column (a part above 12 in second place) is read month first', () => {
+    const { points } = buildPoints(table(['01/05/2026', '01/13/2026']), opts);
+    expect(points.map(p => p.time)).toEqual([4, 12]);
+    // 01/05 is 5 January, not 1 May.
+  });
+  test('a day-first column is read day first', () => {
+    const { points } = buildPoints(table(['05/01/2026', '13/01/2026']), opts);
+    expect(points.map(p => p.time)).toEqual([4, 12]);
+  });
+  test('an all-ambiguous column is read day first, with a note', () => {
+    const { points, issues } = buildPoints(table(['03/04/2026', '04/04/2026']), opts);
+    expect(points[0].time).toBe(92);
+    expect(issues.some(i => /day first/.test(i.text))).toBe(true);
+  });
+  test('a column mixing both orders is refused', () => {
+    const { points, issues } = buildPoints(table(['13/01/2026', '01/13/2026']), opts);
+    expect(points).toEqual([]);
+    expect(issues[0].level).toBe('error');
+  });
+});
+
+describe('Excel day numbers', () => {
+  test('a time column of day numbers gets a note rather than a guess', () => {
+    const rows = [['Day', 'Value'], [46023, 1], [46054, 2], [46082, 3]];
+    const { points, issues } = buildPoints(rows, { timeCol: 0, valueCol: 1, experimentDefaults: {} });
+    expect(points.map(p => p.time)).toEqual([46023, 46054, 46082]);
+    expect(issues.some(i => /Excel stores dates/.test(i.text) || /Excel/.test(i.text))).toBe(true);
+  });
+  test('years and small times are not flagged', () => {
+    const { issues } = buildPoints([['Year', 'V'], [2026, 1], [2027, 2]], { timeCol: 0, valueCol: 1, experimentDefaults: {} });
+    expect(issues.filter(i => /Excel/.test(i.text))).toHaveLength(0);
+  });
+});
