@@ -71,9 +71,15 @@ describe('CausalLinkEdge — polarity badge is keyboard-operable (UX-28)', () =>
     expect(onTogglePolarity).not.toHaveBeenCalled();
   });
 
-  test('toggling from "-" flips back to "+"', () => {
+  test('toggling from "-" goes to "?" (cycle is ? then + then -)', () => {
     const { onTogglePolarity } = renderEdge({ polarity: '-' });
     fireEvent.click(screen.getByRole('button', { name: 'Causal link polarity -' }));
+    expect(onTogglePolarity).toHaveBeenCalledWith('cl1', '?');
+  });
+
+  test('toggling from "?" goes to "+"', () => {
+    const { onTogglePolarity } = renderEdge({ polarity: '?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Causal link polarity ?' }));
     expect(onTogglePolarity).toHaveBeenCalledWith('cl1', '+');
   });
 
