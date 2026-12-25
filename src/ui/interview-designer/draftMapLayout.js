@@ -45,6 +45,34 @@ function subsetState(state, elements, links) {
   };
 }
 
+// The distinct section names in use, in first-seen order (outside inputs
+// are never part of a section).
+export function draftGroupNames(state) {
+  const names = [];
+  for (const el of draftElementList(state)) if (el.group && el.role !== 'outside' && !names.includes(el.group)) names.push(el.group);
+  return names;
+}
+
+// One section on its own: its members plus anything they are linked to, so a
+// link that leaves the section still shows where it goes. `otherIds` are the
+// neighbours from other sections, drawn faded.
+export function groupFocusState(state, groupName) {
+  const elements = draftElementList(state);
+  const members = elements.filter(e => e.group === groupName && e.role !== 'outside');
+  if (members.length === 0) return { state, otherIds: new Set() };
+  const links = (state?.causalLinks || []).filter(l => l?.fromId && l?.toId);
+  const memberIds = new Set(members.map(e => e.id));
+  const ids = new Set(memberIds);
+  for (const l of links) {
+    if (memberIds.has(l.fromId)) ids.add(l.toId);
+    if (memberIds.has(l.toId)) ids.add(l.fromId);
+  }
+  const subsetLinks = links.filter(l => memberIds.has(l.fromId) || memberIds.has(l.toId));
+  const sub = subsetState(state, elements.filter(e => ids.has(e.id)), subsetLinks);
+  const { layout: _layout, ...withoutLayout } = sub;
+  return { state: withoutLayout, otherIds: new Set([...ids].filter(id => !memberIds.has(id))) };
+}
+
 function mostConnectedElement(elements, links) {
   const degree = new Map(elements.map(e => [e.id, 0]));
   for (const link of links) {
@@ -166,6 +194,40 @@ function applySavedPositions(positions, saved, layout, ids) {
   return any;
 }
 
+// Sections: a variable may carry an optional `group`. The map is laid out in
+// sections only when two or more different group values are in use.
+export function hasGroups(elements) {
+  return new Set(elements.map(e => e.group || '')).size >= 2 && elements.some(e => e.group);
+}
+
+// Group names in first-seen order, variables with no group last.
+function groupBlocks(elements) {
+  const map = new Map();
+  for (const el of elements) {
+    const g = el.group || '';
+    if (!map.has(g)) map.set(g, []);
+    map.get(g).push(el);
+  }
+  return [...map.entries()].sort((a, b) => (a[0] === '' ? 1 : 0) - (b[0] === '' ? 1 : 0));
+}
+
+// A tinted rectangle round each named group, from where its boxes ended up.
+function groupRects(layout, elements) {
+  const names = [];
+  for (const el of elements) if (el.group && el.role !== 'outside' && !names.includes(el.group)) names.push(el.group);
+  if (names.length === 0 || !hasGroups(elements.filter(e => e.role !== 'outside'))) return [];
+  return names.map((name, index) => {
+    const ids = elements.filter(e => e.group === name && e.role !== 'outside' && layout.positions.has(e.id)).map(e => e.id);
+    let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity;
+    for (const id of ids) {
+      const p = layout.positions.get(id);
+      minX = Math.min(minX, p.x - NODE_WIDTH / 2); maxX = Math.max(maxX, p.x + NODE_WIDTH / 2);
+      minY = Math.min(minY, p.y - NODE_HEIGHT / 2); maxY = Math.max(maxY, p.y + NODE_HEIGHT / 2);
+    }
+    return { name, index, ids, x: minX - 10, y: minY - 24, width: maxX - minX + 20, height: maxY - minY + 34 };
+  }).filter(g => g.ids.length > 0);
+}
+
 function layoutOnce(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false, ringLoop = null, saved = null } = {}) {
   const outside = elements.filter(e => e.role === 'outside');
   const inside = elements.filter(e => e.role !== 'outside');
@@ -197,7 +259,8 @@ function layoutOnce(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIG
     h: boundary.height - 62,
   };
   const insideIds = new Set(inside.map(e => e.id));
-  const ringNodes = ringLoop ? ringLoop.nodeIds.filter(id => insideIds.has(id)) : [];
+  const grouped = hasGroups(inside);
+  const ringNodes = ringLoop && !grouped ? ringLoop.nodeIds.filter(id => insideIds.has(id)) : [];
   let ring = null;
   let rest = inside;
   if (ringNodes.length >= 2 && ringNodes.length === ringLoop.nodeIds.length) {
@@ -250,7 +313,33 @@ function layoutOnce(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIG
       });
     }
   }
-  if (!ring && inside.length > 0) {
+  if (grouped) {
+    // Each section is a block with its own grid; blocks flow left to right and
+    // wrap, so a phone map stacks them and the map grows taller to fit.
+    const PAD = 14;
+    const HEAD = 26;
+    const cellW = NODE_WIDTH + GAP_X;
+    const cellH = NODE_HEIGHT + GAP_Y + 4;
+    const maxCols = Math.max(1, Math.floor((area.w - 2 * PAD + GAP_X) / cellW));
+    let x = area.x;
+    let y = area.y;
+    let rowH = 0;
+    for (const [, members] of groupBlocks(inside)) {
+      const cols = Math.min(members.length, maxCols, Math.max(1, Math.ceil(Math.sqrt(members.length * 1.5))));
+      const rows = Math.ceil(members.length / cols);
+      const blockW = cols * cellW - GAP_X + 2 * PAD;
+      const blockH = HEAD + rows * cellH - GAP_Y + PAD;
+      if (x > area.x && x + blockW > area.x + area.w) { x = area.x; y += rowH + 14; rowH = 0; }
+      members.forEach((el, i) => {
+        const row = Math.floor(i / cols);
+        const col = i - row * cols;
+        positions.set(el.id, { x: x + PAD + col * cellW + NODE_WIDTH / 2, y: y + HEAD + row * cellH + NODE_HEIGHT / 2 });
+      });
+      x += blockW + 14;
+      rowH = Math.max(rowH, blockH);
+    }
+    boundary.height = Math.max(boundary.height, y + rowH + 16 - boundary.y + 16);
+  } else if (!ring && inside.length > 0) {
     if (inside.length === 1) {
       positions.set(inside[0].id, { x: width / 2, y: boundary.y + boundary.height / 2 + 10 });
     } else {
@@ -356,6 +445,7 @@ export function layoutDraftMap(elements, opts = {}) {
     if (!layoutHasOverlap(layout) || fixed.size > 0 && attempt >= 3) break;
     height += 70;
   }
+  layout.groups = groupRects(layout, elements);
   // The ring marker sits in the middle of the ring; if the boxes were moved
   // over it, leave it off rather than draw it half hidden.
   if (layout.ring) {

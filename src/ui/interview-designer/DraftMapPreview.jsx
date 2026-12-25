@@ -1,7 +1,10 @@
 import React, { useId, useRef, useState } from 'react';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { draftElementList } from '../../llm/interview/formalisation.js';
-import { layoutDraftMap, moveBounds, primaryRingLoop, routeLinkControl, wrapName, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
+import { layoutDraftMap, moveBounds, primaryRingLoop, routeLinkControl, wrapName, draftGroupNames, groupFocusState, NODE_WIDTH, NODE_HEIGHT } from './draftMapLayout.js';
+
+// Section tints; the map picks them in order, so a section keeps its colour.
+const GROUP_COLOURS = ['#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#10b981', '#ec4899', '#14b8a6', '#a16207'];
 
 export { wrapName };
 
@@ -32,12 +35,18 @@ function boxEdge(center, toward, hw, hh) {
 // it, tap another to link them, tap a link's sign to change it, tap empty space
 // to cancel. onNodeTap(id), onSignTap(linkId) and onBackgroundTap() are given
 // only when the host wants the map editable.
-export default function DraftMapPreview({ state, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null, moveMode = false, onMoveEnd = null, largeText = false }) {
+export default function DraftMapPreview({ state: fullState, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null, moveMode = false, onMoveEnd = null, largeText = false }) {
   const editable = !!(onNodeTap || onSignTap || (moveMode && onMoveEnd));
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
+  const [focusGroup, setFocusGroup] = useState(null);
   const { C: d } = useTheme();
   const uid = useId().replace(/:/g, '');
+  const groupNames = draftGroupNames(fullState);
+  const activeGroup = focusGroup && groupNames.includes(focusGroup) ? focusGroup : null;
+  const focus = activeGroup ? groupFocusState(fullState, activeGroup) : null;
+  const state = focus ? focus.state : fullState;
+  const fadedIds = focus ? focus.otherIds : new Set();
   const elements = draftElementList(state);
   const links = (state?.causalLinks || []).filter(l => l?.fromId && l?.toId);
   const outsideText = typeof state?.boundary?.outside === 'string' ? state.boundary.outside.trim() : '';
@@ -70,7 +79,7 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
     const b = moveBounds(layout, id);
     return { x: Math.min(b.maxX, Math.max(b.minX, pt.x)), y: Math.min(b.maxY, Math.max(b.minY, pt.y)) };
   };
-  const dragging = moveMode && !!onMoveEnd;
+  const dragging = moveMode && !!onMoveEnd && !focus;
   const startDrag = (ev, id) => {
     if (!dragging) return;
     const pt = toMapPoint(ev);
@@ -148,6 +157,21 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
         border: `1px solid ${d.border}`, borderRadius: 8, background: d.surface, overflow: 'hidden',
       }}
     >
+      {groupNames.length >= 2 && (
+        <div data-testid="draft-group-chips" role="group" aria-label="Show a section" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '6px 10px', borderBottom: `1px solid ${d.border}` }}>
+          {[null, ...groupNames].map(name => {
+            const on = name === activeGroup;
+            const colour = name ? GROUP_COLOURS[groupNames.indexOf(name) % GROUP_COLOURS.length] : d.accent;
+            return (
+              <button key={name || 'all'} type="button" aria-pressed={on} onClick={() => setFocusGroup(name)}
+                style={{ padding: '3px 10px', minHeight: 28, borderRadius: 14, border: `1px solid ${on ? colour : d.border}`, background: on ? `${colour}22` : 'none', color: d.text, fontSize: 12, fontWeight: on ? 700 : 500, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {name && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 4, background: colour }} />}
+                {name || 'All sections'}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         width="100%"
@@ -184,6 +208,17 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           <text x={layout.boundary.x + 16} y={layout.boundary.y + 22} fontSize={12} fontWeight={700} fill={d.accent}>Inside the model</text>
         </g>
 
+        {(layout.groups || []).map(g => {
+          const colour = GROUP_COLOURS[groupNames.indexOf(g.name) % GROUP_COLOURS.length];
+          const faded = !!activeGroup && g.name !== activeGroup;
+          return (
+            <g key={`group-${g.name}`} data-testid={`draft-group-${g.name}`} opacity={faded ? 0.5 : 1} pointerEvents="none">
+              <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={12} fill={colour} fillOpacity={0.09} stroke={colour} strokeOpacity={0.6} strokeWidth={1.2} />
+              <text x={g.x + 10} y={g.y + 16} fontSize={largeText ? 15 : 12} fontWeight={700} fill={colour}>{clip(g.name, 34)}</text>
+            </g>
+          );
+        })}
+
         {layout.ring && (
           <g data-testid="draft-ring-marker" data-kind={layout.ring.kind}>
             <circle cx={layout.ring.cx} cy={layout.ring.markerY} r={26} fill={d.surface} stroke={d.accent} strokeWidth={1.5} />
@@ -211,7 +246,7 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
           const p = positions.get(el.id);
           if (!p) return null;
           return (
-            <g key={el.id} data-testid={`draft-node-${el.id}`} data-role={el.role}
+            <g key={el.id} data-testid={`draft-node-${el.id}`} data-role={el.role} opacity={fadedIds.has(el.id) ? 0.55 : 1}
               onClick={onNodeTap && !dragging ? e => { e.stopPropagation(); onNodeTap(el.id); } : undefined}
               onPointerDown={dragging ? e => startDrag(e, el.id) : undefined}
               onPointerMove={dragging ? moveDrag : undefined}
