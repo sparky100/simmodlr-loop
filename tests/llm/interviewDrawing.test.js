@@ -95,3 +95,16 @@ describe('moving variables by hand', () => {
     expect(layoutDraftMap(els, { saved: {} }).moved).toBe(false);
   });
 });
+
+describe('section names on draft variables', () => {
+  test('editDraftElement sets, trims and clears a section; draftElementList exposes it', async () => {
+    const { editDraftElement } = await import('../../src/llm/interview/draftEdits.js');
+    const { draftElementList } = await import('../../src/llm/interview/formalisation.js');
+    let state = { variables: [{ id: 'v1', name: 'Funding', role: 'factor' }] };
+    state = editDraftElement(state, 'v1', { group: '  Policy   and funding ' });
+    expect(draftElementList(state)[0].group).toBe('Policy and funding');
+    state = editDraftElement(state, 'v1', { group: '' });
+    expect(draftElementList(state)[0].group).toBe('');
+    expect('group' in state.variables[0]).toBe(false);
+  });
+});

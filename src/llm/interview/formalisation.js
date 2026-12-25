@@ -32,6 +32,14 @@ const ROLE_ALIASES = new Map([
   ['variable', 'factor'],
 ]);
 
+// An optional section name ("Policy and funding") a variable belongs to, used
+// only to organise the picture. Short, single line, no case folding.
+export const MAX_GROUP_NAME = 40;
+export function cleanGroupName(raw) {
+  const s = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  return s.length > MAX_GROUP_NAME ? s.slice(0, MAX_GROUP_NAME).trim() : s;
+}
+
 export function normaliseDraftRole(raw) {
   const key = String(raw || '').trim().toLowerCase();
   return ROLE_ALIASES.get(key) || 'factor';
@@ -57,6 +65,7 @@ export function draftElementList(state) {
       basis: item.basis === 'stated' || item.basis === 'inferred' ? item.basis : null,
       units: typeof item.units === 'string' ? item.units.trim() : '',
       value: item.value,
+      group: cleanGroupName(item.group),
     });
   };
   for (const item of state?.variables || []) add(item, item.role || item.type, 'variables');

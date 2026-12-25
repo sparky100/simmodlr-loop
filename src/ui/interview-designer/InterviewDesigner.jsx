@@ -14,7 +14,7 @@ import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import DocumentMenu from '../shared/DocumentMenu.jsx';
 import { buildInterviewPictureReport, interviewPictureHtml, interviewPictureMarkdown } from '../../reports/interviewPictureReport.js';
 import { safeFileStem } from '../../reports/reportDownload.js';
-import { canShowFullDraft, defaultReviewFocus, focusedDraftState, isLargeDraft, primaryRingLoop } from './draftMapLayout.js';
+import { canShowFullDraft, defaultReviewFocus, draftGroupNames, focusedDraftState, isLargeDraft, primaryRingLoop } from './draftMapLayout.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
@@ -107,7 +107,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   const [elementSearch, setElementSearch] = useState('');
   const [lastTurnIds, setLastTurnIds] = useState([]);
   const [editingElementId, setEditingElementId] = useState(null);
-  const [editElementDraft, setEditElementDraft] = useState({ name: '', description: '', role: 'factor' });
+  const [editElementDraft, setEditElementDraft] = useState({ name: '', description: '', role: 'factor', group: '' });
   const [editingLinkId, setEditingLinkId] = useState(null);
   const [editLinkDraft, setEditLinkDraft] = useState({ polarity: 'unknown', delay: 'none' });
   const [confirmRemove, setConfirmRemove] = useState(null);
@@ -353,7 +353,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   function startEditingElement(el) {
     setEditingLinkId(null);
     setEditingElementId(el.id);
-    setEditElementDraft({ name: el.name, description: el.description || '', role: el.role || 'factor' });
+    setEditElementDraft({ name: el.name, description: el.description || '', role: el.role || 'factor', group: el.group || '' });
   }
 
   function saveElementEdit(e, el) {
@@ -567,6 +567,16 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
               {Object.entries(DRAFT_ROLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+          {el.role !== 'outside' && (
+            <label style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Section (optional)
+              <input aria-label="Element section" list="draft-section-names" maxLength={40} value={editElementDraft.group}
+                placeholder="For example Policy and funding"
+                onChange={e => setEditElementDraft(v => ({ ...v, group: e.target.value }))} style={editField} />
+              <datalist id="draft-section-names">
+                {draftGroupNames(extractedState).map(g => <option key={g} value={g} />)}
+              </datalist>
+            </label>
+          )}
           <div style={saveCancelRow}>
             <button type="submit" disabled={!editElementDraft.name.trim()} style={{ ...rowActionBtn, fontWeight: t.fontWeight.semibold }}>Save</button>
             <button type="button" onClick={() => setEditingElementId(null)} style={{ ...rowActionBtn, color: d.textMuted }}>Cancel</button>
@@ -584,6 +594,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             </button>
           ) : <strong>{el.name}</strong>}
           <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.role === 'outside' ? 'Outside input' : el.roleLabel}`}</span>
+          {el.group && el.role !== 'outside' && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.group}`}</span>}
           {el.basis && <span style={{ color: el.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.basis}`}</span>}
           {canEdit && (
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>

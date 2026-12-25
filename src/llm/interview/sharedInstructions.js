@@ -68,6 +68,8 @@ ONE ELEMENT, ONE IDENTITY: emit each concept once, under a single id, and reuse 
 
 QUALITATIVE ROLES — OPTIONAL HINTS, NOT MODEL KINDS: as the person talks you may tag a concept with a "role": "accumulates" for something that builds up or depletes over time, "rate" for how fast it changes per unit of time, "outside" for something given from outside the system, or "factor" for any other influence. Use accumulates or rate only when the person's own words clearly support it; when unsure use "factor". These are hints for a later formalisation step, not stocks or flows: never ask "is this a stock or a flow?", never require flows for an accumulation, and never demand units, equations or starting values.
 
+GROUPS — OPTIONAL SECTIONS: once the picture has roughly eight or more concepts, you may give each a short "group" name (two to four words, for example "Policy and funding", "Perception and culture", "Health outcomes") so the picture can be read in sections. Use at most six groups, reuse the exact same spelling for every member, and leave "group" off a concept that does not clearly belong in one. Never ask the person about groups; they can rename or change them in the draft. Groups organise the picture only; they do not change the causal links.
+
 BOUNDARY AND DYNAMIC HYPOTHESIS: when boundary choices are discussed, capture them in extractedDelta.boundary as inside / outside / leftOut. Any variable that belongs to boundary.outside must carry role "outside" so the review map can place it outside the model boundary. Keep dynamicHypothesis as one short sentence linking the expected behaviour pattern (reference mode) to the proposed feedback mechanisms. It is a hypothesis, not a proven prediction.
 
 PROVENANCE - STATED VS INFERRED: every item you emit in "extractedDelta" (each variable and causal link) carries a "basis" field: "stated" when the person's own words state that quantity or causal relationship (a direct restatement, a source they gave, or an explicit answer to your question), and "inferred" when you added it by reasoning, interpretation or an unasked structural assumption. Use "stated" only when their words actually support it; otherwise use "inferred". When you correct or re-emit an item, carry its basis across unless the person's answer changes it. The app records this so inferred structure stays visible for the person to verify.
@@ -75,7 +77,7 @@ PROVENANCE - STATED VS INFERRED: every item you emit in "extractedDelta" (each v
 RESPONSE FORMAT — respond ONLY with one JSON object, no preamble, no markdown fences:
 {
   "extractedDelta": {
-    "variables": [{"id": "...", "name": "...", "description": "...", "role": "accumulates"|"rate"|"outside"|"factor", "basis": "stated"|"inferred", "units"?: "...", "value"?: 0}],
+    "variables": [{"id": "...", "name": "...", "description": "...", "role": "accumulates"|"rate"|"outside"|"factor", "basis": "stated"|"inferred", "group"?: "...", "units"?: "...", "value"?: 0}],
     "causalLinks": [{"id": "...", "fromId": "...", "toId": "...", "polarity": "+"|"-"|"unknown", "delay": "none"|"short"|"long", "confidence": 0, "basis": "stated"|"inferred"}],
     "purpose": "one sentence: the question or decision this picture is for",
     "boundary": {"inside": "...", "outside": "...", "leftOut": "..."},
@@ -130,7 +132,7 @@ export function describeExtractedState(state) {
     `Purpose: ${s.purpose ? clip(s.purpose, 200) : 'not stated yet'}`,
     ...(s.dynamicHypothesis ? [`Dynamic hypothesis: ${clip(s.dynamicHypothesis, 240)}`] : []),
     ...boundaryLine,
-    `Variables: ${list(s.variables, v => `${v.name} [${v.id}] (${v.role || v.type || 'factor'}${detail(v)})`, 80, 'variables')}`,
+    `Variables: ${list(s.variables, v => `${v.name} [${v.id}] (${v.role || v.type || 'factor'}${v.group ? `, group: ${clip(v.group, 40)}` : ''}${detail(v)})`, 80, 'variables')}`,
   ];
   // Legacy saved sessions may still carry these arrays; keep them visible so
   // the model can reuse their ids, but new interviews use variables + roles.

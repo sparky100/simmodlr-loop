@@ -46198,7 +46198,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.122";
+var VERSION = "0.8.123";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -48669,6 +48669,11 @@ var ROLE_ALIASES = /* @__PURE__ */ new Map([
   ["auxiliary", "factor"],
   ["variable", "factor"]
 ]);
+var MAX_GROUP_NAME = 40;
+function cleanGroupName(raw) {
+  const s = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
+  return s.length > MAX_GROUP_NAME ? s.slice(0, MAX_GROUP_NAME).trim() : s;
+}
 function normaliseDraftRole(raw) {
   const key = String(raw || "").trim().toLowerCase();
   return ROLE_ALIASES.get(key) || "factor";
@@ -48688,7 +48693,8 @@ function draftElementList(state) {
       roleLabel: DRAFT_ROLE_LABELS[role],
       basis: item.basis === "stated" || item.basis === "inferred" ? item.basis : null,
       units: typeof item.units === "string" ? item.units.trim() : "",
-      value: item.value
+      value: item.value,
+      group: cleanGroupName(item.group)
     });
   };
   for (const item of state?.variables || []) add(item, item.role || item.type, "variables");

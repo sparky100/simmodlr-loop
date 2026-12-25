@@ -3,7 +3,7 @@
 // state to sd_interview_sessions; the live model is not touched until the
 // normal Describe formalisation is accepted.
 
-import { normaliseDraftRole } from './formalisation.js';
+import { normaliseDraftRole, cleanGroupName } from './formalisation.js';
 
 const ELEMENT_KEYS = ['variables', 'stocks', 'flows', 'auxiliaries', 'constants'];
 const LINK_POLARITIES = new Set(['+', '-', 'unknown']);
@@ -31,6 +31,13 @@ export function editDraftElement(state, id, changes) {
       if (changes.role !== undefined) {
         const role = normaliseDraftRole(changes.role);
         if (role !== (updated.role || 'factor')) { updated.role = role; fieldChanged = true; }
+      }
+      if (changes.group !== undefined) {
+        const group = cleanGroupName(changes.group);
+        if (group !== (updated.group || '')) {
+          if (group) updated.group = group; else delete updated.group;
+          fieldChanged = true;
+        }
       }
       if (!fieldChanged) return item;
       updated.basis = 'stated';
