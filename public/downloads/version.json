@@ -1,5 +1,5 @@
 {
-  "version": "0.8.122",
-  "notes": "New warnings: a minus directly before a power (-x^2 reads as (-x)^2, as in Vensim and Excel), a stop time that is not a whole number of steps (the run ends at the nearest whole step), and a DELAY_FIXED time that is not a whole number of steps. Calibrate checks its ranges, and edits no longer accept true as a number. Run results are unchanged.",
-  "serverSha256": "473445c24591e103aed31ea6cce9e1b81fec3bea26640af8b233d6a96a7a191b"
+  "version": "0.8.123",
+  "notes": "Interview drafts can now carry optional section names for variables (used to group the map). Model building and run results are unchanged.",
+  "serverSha256": "b6a44103f4ba191626d71c065ba948fe210983fe1adfd94b11fb5288c1802049"
 }
