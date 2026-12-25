@@ -29,6 +29,7 @@ import CanvasToolbar from './panels/CanvasToolbar.jsx';
 import { IconTarget, IconInfo, IconLink } from '../shared/Icon.jsx';
 import DownloadDiagramButton from './panels/DownloadDiagramButton.jsx';
 import ModelDocumentationButton from './panels/ModelDocumentationButton.jsx';
+import DocumentationPackButton from './panels/DocumentationPackButton.jsx';
 import ViewMenu from './panels/ViewMenu.jsx';
 import LayoutMenu from './panels/LayoutMenu.jsx';
 import { TidyPreviewOverlay, TidyPreviewBar } from './panels/TidyPreview.jsx';
@@ -4288,6 +4289,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
                 look like a report are how a reader ends up holding the
                 wrong one. */}
             {!readOnly && <ModelDocumentationButton compact={isMobile} model={model} />}
+            {!readOnly && <DocumentationPackButton compact={isMobile} model={model} />}
           </CanvasToolbar>
         </div>
 
