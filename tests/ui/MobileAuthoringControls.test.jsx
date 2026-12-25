@@ -23,7 +23,7 @@ describe('mobile authoring controls', () => {
     const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const { container } = render(<VisualDesigner model={model} onChange={vi.fn()} />);
     const toolbar = within(screen.getByTestId('canvas-toolbar-container'));
-    for (const name of ['View: Full', 'Layout', 'Download diagram', 'Documentation']) {
+    for (const name of ['View: Full', 'Layout', 'Download diagram', 'Report']) {
       const button = toolbar.getByRole('button', { name, exact: true });
       expect(button.style.width).toBe('44px');
       expect(button.style.minHeight).toBe('44px');
@@ -41,7 +41,7 @@ describe('mobile authoring controls', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(toolbar.getByRole('button', { name: 'Download diagram' }));
     await waitFor(() => expect(download).toHaveBeenCalledOnce());
-    fireEvent.click(toolbar.getByRole('button', { name: 'Documentation' }));
+    fireEvent.click(toolbar.getByRole('button', { name: 'Report' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open as web page' }));
     await waitFor(() => expect(openDocument).toHaveBeenCalledOnce());
     fireEvent.click(container.querySelector('.react-flow__node[data-id="s"]'));
@@ -65,7 +65,7 @@ describe('mobile authoring controls', () => {
     expect(toolbar.getByRole('button', { name: 'View: Full' }).textContent).toContain('View');
     expect(toolbar.getByRole('button', { name: 'Layout' }).textContent).toContain('Layout');
     expect(toolbar.getByRole('button', { name: 'Diagram' }).textContent).toBe('Diagram');
-    expect(toolbar.getByRole('button', { name: /Documentation/ }).textContent).toContain('Documentation');
+    expect(toolbar.getByRole('button', { name: /Report/ }).textContent).toContain('Report');
   });
   test.each([360, 390, 430])('%ipx Details keeps all categories in a local scroll row and scrolls the active tab into view', width => {
     viewport(width);

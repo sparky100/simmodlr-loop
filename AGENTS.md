@@ -8540,3 +8540,18 @@ greyed. Open as web page, PDF, Markdown or HTML, as for the other reports. The p
 the layout the person left (sections, hand-moved variables). `documentationPack.js` only
 joins the built parts; wording stays in each report. UI only, no MCP change.
 Tests: `documentationPack.test.js`, `DocumentationPackButton.test.jsx`.
+
+---
+
+## One Report button on Interview, Design and Run
+**Date:** December 2026 | **Status:** Complete (agreed with Simon; follows the Pack button, PR #588)
+
+Design had two page-icon buttons (Documentation and Pack) that overlapped on a phone, and Interview
+offered only its own Picture report. Now one **Report** button (`ui/shared/ReportButton.jsx`) sits on
+Interview, Design and Run (and Run History through `ReportActions`). Same menu everywhere: Causal
+picture, Model documentation, Run report. The part for the page you are on is ticked; one part is
+that report on its own, more than one is the documentation pack (picture, model, run, in story
+order). A part with nothing behind it is greyed. On Interview the picture is the live draft; on Run
+it is the run being looked at; elsewhere the latest saved Interview session and latest run.
+Replaces Picture report, Documentation, Pack and Run report. UI only, no MCP change.
+Tests: `ReportButton.design.test.jsx`, `ReportButton.pack.test.jsx`, `ReportActions.test.jsx`.

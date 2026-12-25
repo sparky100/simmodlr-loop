@@ -9,8 +9,9 @@ vi.mock('../../src/reports/reportGenerator.js', () => ({
 }));
 // The shared menu is tested on its own; here it is a button that hands its
 // props to the test once clicked.
+vi.mock('../../src/db/models.js', () => ({ getInterviewSessions: vi.fn(), getInterviewSession: vi.fn(), getRuns: vi.fn(), getRun: vi.fn() }));
 vi.mock('../../src/ui/shared/DocumentMenu.jsx', () => ({
-  default: (props) => <button onClick={async () => { await props.buildHtml(); await props.buildMarkdown(); globalThis.__menu = props; }}>{props.label}</button>,
+  default: (props) => <button onClick={async () => { await props.buildHtml(); globalThis.__menu = props; }}>{props.label}</button>,
 }));
 
 import { buildRunReport, runReportHtml, runReportMarkdown } from '../../src/reports/reportGenerator.js';
@@ -42,16 +43,16 @@ describe('ReportActions', () => {
 
   test('offers the run report through the shared document menu, named for the model', async () => {
     render(<ReportActions model={model} run={run} />);
-    fireEvent.click(screen.getByText('Run report'));
+    fireEvent.click(screen.getByText('Report'));
     await waitFor(() => expect(globalThis.__menu).toBeTruthy());
     expect(globalThis.__menu.documentTitle).toContain('Energy pathways');
     expect(globalThis.__menu.fileStem).toBe('Energy-pathways-report');
   });
 
-  test('HTML and Markdown come from one built report, made from the run\'s own snapshot, settings and provenance', async () => {
+  test('The run report is made from the run\'s own snapshot, settings and provenance', async () => {
     globalThis.__menu = null;
     render(<ReportActions model={model} run={run} />);
-    fireEvent.click(screen.getByText('Run report'));
+    fireEvent.click(screen.getByText('Report'));
     await waitFor(() => expect(globalThis.__menu).toBeTruthy());
     expect(buildRunReport).toHaveBeenCalledTimes(1);
     const [snapshot, result, config, meta] = buildRunReport.mock.calls[0];
@@ -60,6 +61,5 @@ describe('ReportActions', () => {
     expect(config).toBe(run.experiment_config);
     expect(meta).toMatchObject({ runId: 'run-1', runLabel: 'Baseline', engineVersion: '0.6.0', seed: 42 });
     expect(runReportHtml).toHaveBeenCalledWith({ built: true });
-    expect(runReportMarkdown).toHaveBeenCalledWith({ built: true });
   });
 });
