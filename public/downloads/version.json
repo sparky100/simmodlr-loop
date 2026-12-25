@@ -1,5 +1,5 @@
 {
-  "version": "0.8.124",
+  "version": "0.8.125",
   "notes": "Interview drafts can now carry optional section names for variables (used to group the map). Model building and run results are unchanged.",
-  "serverSha256": "c61dc7aab68e21dc957d372b26417d229458ec9fc11bbcc00369ea194693da39"
+  "serverSha256": "091938d60631e09c1b1f428f7380726d11dac897f01a9801830693b47ed43fcf"
 }

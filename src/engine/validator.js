@@ -927,6 +927,27 @@ export function validateModel(modelJson, { errorsOnly = false } = {}) {
     }
   }
 
+  // ── W27: PULSE with a width typed as 0 ───────────────────────────────────────
+  // PULSE(h, start, 0) is on for no time, so it gives nothing. Vensim reads a
+  // zero width as a one-step pulse, so a model brought over from Vensim, or
+  // written by someone expecting a quick kick, will not do what was meant.
+  // Only a literal 0 is flagged: a width held in a variable that happens to be
+  // 0 (no promotion this run) is correctly no pulse and says nothing.
+  {
+    const hasZeroWidthPulse = (node) => {
+      if (!node || typeof node !== 'object') return false;
+      if (node.type === 'Call' && node.name === 'PULSE' && node.args?.[2]?.type === 'Num' && node.args[2].value === 0) return true;
+      return [node.left, node.right, node.operand, ...(node.args || [])].some(hasZeroWidthPulse);
+    };
+    for (const el of [...flows, ...auxiliaries]) {
+      if (!el.equation) continue;
+      const r = parseEquation(el.equation, allNames);
+      if (r.ok && hasZeroWidthPulse(r.ast)) {
+        warnings.push(`'${el.name}': PULSE with a width of 0 is on for no time, so it gives no pulse at all. (Vensim treats a width of 0 as a pulse one step long.) Give the width you want, for example the length of one step.`);
+      }
+    }
+  }
+
   // ── W1: Missing units ─────────────────────────────────────────────────────────
   for (const v of [...stocks, ...flows, ...auxiliaries, ...constants]) {
     if (!v.units || v.units.trim() === '') {
