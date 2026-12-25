@@ -33,7 +33,11 @@ function computeMetrics(observed, simulated) {
   const absErrors = errors.map(e => Math.abs(e));
   const rmse = Math.sqrt(squared.reduce((a, b) => a + b, 0) / n);
   const mae = absErrors.reduce((a, b) => a + b, 0) / n;
-  const mape = pairs.reduce((sum, p) => sum + (p.obs !== 0 ? Math.abs((p.sim - p.obs) / p.obs) : 0), 0) / n;
+  // Mean absolute % error over the points whose observed value is not zero:
+  // a zero observation has no % error, and counting it as a perfect 0 would
+  // flatter the fit. null when every observation is zero.
+  const scaled = pairs.filter(p => p.obs !== 0);
+  const mape = scaled.length ? scaled.reduce((sum, p) => sum + Math.abs((p.sim - p.obs) / p.obs), 0) / scaled.length : null;
 
   const meanObs = pairs.reduce((sum, p) => sum + p.obs, 0) / n;
   const ssTot = pairs.reduce((sum, p) => sum + (p.obs - meanObs) ** 2, 0);
@@ -203,7 +207,14 @@ export function compareEmpiricalData(model, result) {
     const series = targetSeries(result, target);
     if (!series) continue;
 
-    const points = target.points.map(p => {
+    // A data point before the run starts or after it ends has no simulated
+    // value to compare with; reading the nearest end of the run instead
+    // would score the model against numbers it never produced.
+    const t0 = result.timeAxis[0];
+    const t1 = result.timeAxis[result.timeAxis.length - 1];
+    const slack = 1e-9 * Math.max(1, Math.abs(t1 - t0));
+    const inRun = target.points.filter(p => p.time >= t0 - slack && p.time <= t1 + slack);
+    const points = inRun.map(p => {
       const simulated = linearInterpolate(result.timeAxis, series, p.time);
       return { time: p.time, observed: p.value, simulated };
     }).filter(p => Number.isFinite(p.observed) && Number.isFinite(p.simulated));
@@ -223,6 +234,7 @@ export function compareEmpiricalData(model, result) {
       label: target.label,
       kind: target.kind,
       points,
+      outsideRun: target.points.length - inRun.length,
       ...metrics,
     });
   }
@@ -231,7 +243,7 @@ export function compareEmpiricalData(model, result) {
     ? {
         rmse: comparisons.reduce((sum, c) => sum + c.rmse, 0) / comparisons.length,
         mae: comparisons.reduce((sum, c) => sum + c.mae, 0) / comparisons.length,
-        mape: comparisons.reduce((sum, c) => sum + c.mape, 0) / comparisons.length,
+        mape: (() => { const m = comparisons.map(c => c.mape).filter(Number.isFinite); return m.length ? m.reduce((a, b) => a + b, 0) / m.length : null; })(),
         count: comparisons.reduce((sum, c) => sum + c.count, 0),
       }
     : null;
