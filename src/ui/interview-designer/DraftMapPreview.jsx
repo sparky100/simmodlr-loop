@@ -118,7 +118,7 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
     const len = Math.hypot(dx, dy) || 1;
     const bend = (total === 1 ? 16 : 12) * (index % 2 === 0 ? 1 : -1) + (index > 1 ? (index - 1) * 4 : 0);
     const others = [...positions.entries()].filter(([id]) => id !== link.fromId && id !== link.toId).map(([, p]) => p);
-    const { control } = routeLinkControl(from, to, others, { hw, hh, baseBend: bend });
+    const { control } = routeLinkControl(from, to, others, { hw, hh, baseBend: bend, bounds: { minX: 24, maxX: layout.width - 24, minY: 8, maxY: layout.height - 8 } });
     const start = boxEdge(from, control, hw, hh);
     const end = boxEdge(to, control, hw, hh);
     // Sign label on the curve, slid along it if another label is already there.
@@ -151,11 +151,11 @@ export default function DraftMapPreview({ state, height = 420, testId = 'draft-m
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         width="100%"
-        height={fill ? '100%' : height}
+        height={fill ? '100%' : compact ? undefined : height}
         ref={svgRef}
         preserveAspectRatio="xMidYMid meet"
         role="img" aria-label="Causal map preview"
-        style={{ display: 'block', width: '100%', height: fill ? '100%' : height, flex: fill ? 1 : undefined, minHeight: 0, touchAction: dragging ? 'none' : editable ? 'manipulation' : undefined, userSelect: dragging ? 'none' : undefined }}
+        style={{ display: 'block', width: '100%', height: fill ? '100%' : compact ? 'auto' : height, flex: fill ? 1 : undefined, minHeight: 0, touchAction: dragging ? 'none' : editable ? 'manipulation' : undefined, userSelect: dragging ? 'none' : undefined }}
         onClick={editable && onBackgroundTap ? () => onBackgroundTap() : undefined}
       >
         <defs>
