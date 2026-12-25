@@ -11,9 +11,7 @@ import { OPENING_TURN, parseTurnJson, assistantTurnMessage, extractedNameLookup,
 import DraftMapPreview from './DraftMapPreview.jsx';
 import DrawControls from './DrawControls.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
-import DocumentMenu from '../shared/DocumentMenu.jsx';
-import { buildInterviewPictureReport, interviewPictureHtml, interviewPictureMarkdown } from '../../reports/interviewPictureReport.js';
-import { safeFileStem } from '../../reports/reportDownload.js';
+import ReportButton from '../shared/ReportButton.jsx';
 import { canShowFullDraft, defaultReviewFocus, draftGroupNames, focusedDraftState, isLargeDraft, primaryRingLoop } from './draftMapLayout.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
@@ -797,11 +795,6 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   }
   const mapTap = { moveMode, onMoveEnd: moveVariable, selectedId: pickedId, selectedLinkId: pickedLinkId, hint: mapHint, hintActions: mapActions, onNodeTap: tapNode, onSignTap: tapSign, onBackgroundTap: cancelPick };
 
-  const buildPictureReport = () => buildInterviewPictureReport(extractedState, {
-    title: model?.name || 'Interview picture',
-    dateStr: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
-  });
-
   const draftPanel = (
     <>
       {purposeSection()}
@@ -863,14 +856,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           Check the picture →
         </button>
         {draftItemCount > 0 && (
-          <DocumentMenu
-            label="Picture report"
-            title="A report on this picture: purpose, diagram, loops in plain English, what still needs checking and what the AI guessed"
-            documentTitle={`${model?.name || 'Interview'} — Interview picture report`}
-            fileStem={`${safeFileStem(model?.name)}-interview-picture`}
-            buildHtml={() => interviewPictureHtml(buildPictureReport())}
-            buildMarkdown={() => interviewPictureMarkdown(buildPictureReport())}
-          />
+          <ReportButton page="interview" model={model} pictureState={extractedState} />
         )}
         <div style={{ fontSize: t.fontSize.xs, maxWidth: '380px', lineHeight: 1.4, color: d.textMuted }}>
           Check the picture, then build a model from it in Describe. Nothing changes in the model until you accept Describe&apos;s proposal.

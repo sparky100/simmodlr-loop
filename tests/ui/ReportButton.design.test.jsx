@@ -1,6 +1,6 @@
 import { describe, test, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
-import ModelDocumentationButton from '../../src/ui/visual-designer/panels/ModelDocumentationButton.jsx';
+import ReportButton from '../../src/ui/shared/ReportButton.jsx';
 
 vi.mock('../../src/reports/reportDownload.js', () => ({
   downloadBlob: vi.fn(),
@@ -9,6 +9,7 @@ vi.mock('../../src/reports/reportDownload.js', () => ({
   safeFileStem: (name) => String(name || 'model').replace(/\s+/g, '-'),
   blobToText: (blob) => Promise.resolve(String(blob)),
 }));
+vi.mock('../../src/db/models.js', () => ({ getInterviewSessions: vi.fn(), getInterviewSession: vi.fn(), getRuns: vi.fn(), getRun: vi.fn() }));
 vi.mock('../../src/ui/shared/downloadText.js', () => ({
   downloadText: vi.fn(),
 }));
@@ -26,15 +27,15 @@ const model = {
 };
 
 function choose(item) {
-  fireEvent.click(screen.getByText('Documentation'));
+  fireEvent.click(screen.getByText('Report'));
   fireEvent.click(screen.getByText(item));
 }
 
-describe('ModelDocumentationButton', () => {
+describe('ReportButton', () => {
   test('is one button with a menu of formats', () => {
-    render(<ModelDocumentationButton model={model} />);
+    render(<ReportButton page="design" model={model} />);
     expect(screen.queryByText('.md')).toBeNull();
-    fireEvent.click(screen.getByText('Documentation'));
+    fireEvent.click(screen.getByText('Report'));
     expect(screen.getAllByRole('menuitem').map(b => b.textContent)).toEqual([
       'Open as web page', 'Save as PDF…', 'Download Markdown (.md)', 'Download web page (.html)',
     ]);
@@ -43,7 +44,7 @@ describe('ModelDocumentationButton', () => {
   // Simon: the documentation should show on screen, not go straight to
   // the print dialog.
   test('opens as a web page without the print dialog', async () => {
-    render(<ModelDocumentationButton model={model} />);
+    render(<ReportButton page="design" model={model} />);
     choose('Open as web page');
     await waitFor(() => expect(openPrintableHtml).toHaveBeenCalled());
     expect(openAndPrintHtml).not.toHaveBeenCalled();
@@ -54,14 +55,14 @@ describe('ModelDocumentationButton', () => {
   });
 
   test('saves as PDF through the print dialog', async () => {
-    render(<ModelDocumentationButton model={model} />);
+    render(<ReportButton page="design" model={model} />);
     choose('Save as PDF…');
     await waitFor(() => expect(openAndPrintHtml).toHaveBeenCalled());
     expect(openAndPrintHtml.mock.calls[0][0]).toContain('Capacity');
   });
 
   test('downloads it as Markdown', async () => {
-    render(<ModelDocumentationButton model={model} />);
+    render(<ReportButton page="design" model={model} />);
     choose('Download Markdown (.md)');
     await waitFor(() => expect(downloadText).toHaveBeenCalled());
     const [text, filename] = downloadText.mock.calls[0];
@@ -71,7 +72,7 @@ describe('ModelDocumentationButton', () => {
   });
 
   test('downloads it as an HTML file', async () => {
-    render(<ModelDocumentationButton model={model} />);
+    render(<ReportButton page="design" model={model} />);
     choose('Download web page (.html)');
     await waitFor(() => expect(downloadBlob).toHaveBeenCalled());
     expect(downloadBlob.mock.calls[0][1]).toBe('Energy-pathways-documentation.html');
@@ -79,7 +80,7 @@ describe('ModelDocumentationButton', () => {
 
   test('a blocked window falls back to downloading it', async () => {
     openPrintableHtml.mockReturnValueOnce(false);
-    render(<ModelDocumentationButton model={model} />);
+    render(<ReportButton page="design" model={model} />);
     choose('Open as web page');
     await waitFor(() => expect(downloadBlob).toHaveBeenCalled());
     expect(await screen.findByText(/blocked the new window/i)).toBeTruthy();
@@ -88,7 +89,7 @@ describe('ModelDocumentationButton', () => {
   // The documentation is built from the live model, so it includes
   // unsaved edits — that is the right thing for a design document.
   test('documents the model as it is now, edits included', async () => {
-    render(<ModelDocumentationButton model={{
+    render(<ReportButton page="design" model={{
       ...model,
       stocks: [...model.stocks, { id: 's2', name: 'Emissions', units: 't/yr', initialEquation: '5' }],
     }} />);
