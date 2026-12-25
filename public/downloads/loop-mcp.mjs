@@ -36341,6 +36341,20 @@ function validateModel(modelJson, { errorsOnly = false } = {}) {
       }
     }
   }
+  {
+    const hasZeroWidthPulse = (node) => {
+      if (!node || typeof node !== "object") return false;
+      if (node.type === "Call" && node.name === "PULSE" && node.args?.[2]?.type === "Num" && node.args[2].value === 0) return true;
+      return [node.left, node.right, node.operand, ...node.args || []].some(hasZeroWidthPulse);
+    };
+    for (const el of [...flows, ...auxiliaries]) {
+      if (!el.equation) continue;
+      const r = parseEquation(el.equation, allNames);
+      if (r.ok && hasZeroWidthPulse(r.ast)) {
+        warnings.push(`'${el.name}': PULSE with a width of 0 is on for no time, so it gives no pulse at all. (Vensim treats a width of 0 as a pulse one step long.) Give the width you want, for example the length of one step.`);
+      }
+    }
+  }
   for (const v of [...stocks, ...flows, ...auxiliaries, ...constants]) {
     if (!v.units || v.units.trim() === "") {
       warnings.push(`${labelFor(kindOf(v))} '${v.name}': no units defined. Dimensional analysis skipped.`);
@@ -46207,7 +46221,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.124";
+var VERSION = "0.8.125";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
