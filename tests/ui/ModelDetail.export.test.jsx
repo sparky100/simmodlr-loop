@@ -264,7 +264,7 @@ describe('ModelDetail - AI provenance review', () => {
 // UX-35: undo/redo used to be gated on activeView === 'model', but every
 // tab except Run History wires edits into the same historyHook.
 describe('ModelDetail — undo/redo visible wherever onChange is live (UX-35)', () => {
-  test('mobile: Save is an icon beside Undo/Redo and the title row does not wrap', async () => {
+  test('mobile: Save is an icon beside Undo/Redo and the title row keeps Save beside Undo/Redo', async () => {
     const previous = window.matchMedia;
     window.matchMedia = query => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} });
     try {
@@ -273,7 +273,9 @@ describe('ModelDetail — undo/redo visible wherever onChange is live (UX-35)', 
       const save = await screen.findByRole('button', { name: 'Save now' });
       expect(save.textContent).toBe('');
       expect(save.parentElement).toBe(screen.getByRole('button', { name: 'Undo' }).parentElement.parentElement);
-      expect(save.parentElement.style.flexWrap).toBe('nowrap');
+      // The row may wrap (Back, Private and the AI chip first, then name and
+      // actions) so nothing is pushed past the edge of a 360px screen.
+      expect(save.parentElement.style.flexWrap).toBe('wrap');
     } finally { window.matchMedia = previous; }
   });
   test('mobile More retains secondary routing and marks its active destination', async () => {

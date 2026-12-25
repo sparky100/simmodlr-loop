@@ -80,3 +80,19 @@ describe('large draft review focus', () => {
     expect(recent.state.causalLinks.map(l => l.id)).toEqual(['l2']);
   });
 });
+
+describe('layoutDraftMap spacing', () => {
+  const mk = n => Array.from({ length: n }, (_, i) => ({ id: `v${i}`, name: `Variable ${i}`, role: 'factor' }));
+  test('ten variables on a phone-width map never overlap, and the map grows taller to fit', async () => {
+    const { layoutDraftMap, layoutHasOverlap } = await import('../../src/ui/interview-designer/draftMapLayout.js');
+    const layout = layoutDraftMap(mk(10), { width: 640, height: 440 });
+    expect(layoutHasOverlap(layout)).toBe(false);
+    expect(layout.height).toBeGreaterThanOrEqual(440);
+  });
+  test('a variable the person moved keeps its spot', async () => {
+    const { layoutDraftMap } = await import('../../src/ui/interview-designer/draftMapLayout.js');
+    const layout = layoutDraftMap(mk(10), { width: 640, height: 440, saved: { v3: { x: 0.5, y: 0.5 } } });
+    const p = layout.positions.get('v3');
+    expect(Math.round(p.x)).toBe(320);
+  });
+});

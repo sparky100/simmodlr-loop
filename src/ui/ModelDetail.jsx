@@ -1043,7 +1043,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
 
     // ── Row 2: back / title / visibility badge / undo-redo / export / save ─
     !zenMode && React.createElement('div', {
-      style: { display: 'flex', flexWrap: isMobile ? 'nowrap' : 'wrap', alignItems: 'center', gap: t.space.sm, padding: `${t.space.sm} ${t.space.lg}`, borderBottom: `1px solid ${d.border}`, flexShrink: 0 },
+      style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: t.space.sm, padding: `${t.space.sm} ${t.space.lg}`, borderBottom: `1px solid ${d.border}`, flexShrink: 0 },
     },
       React.createElement('button', {
         onClick: handleBackToLibrary,
@@ -1061,7 +1061,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
           })
         : React.createElement('span', {
             onClick: () => { if (model.is_locked || viewOnly) return; setTempName(model.name); setEditingName(true); },
-            style: { fontWeight: t.fontWeight.bold, fontSize: t.fontSize.lg, cursor: model.is_locked || viewOnly ? 'default' : 'text', color: d.text, whiteSpace: 'nowrap', flexShrink: isMobile ? 1 : 0, minWidth: isMobile ? 0 : undefined, overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: isMobile ? '160px' : 'none' },
+            style: { fontWeight: t.fontWeight.bold, fontSize: t.fontSize.lg, cursor: model.is_locked || viewOnly ? 'default' : 'text', color: d.text, whiteSpace: 'nowrap', flexShrink: isMobile ? 1 : 0, minWidth: isMobile ? 0 : undefined, overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: isMobile ? '160px' : 'none', flex: isMobile ? '1 1 90px' : undefined },
           }, model.name),
 
       React.createElement('span', {

@@ -166,7 +166,7 @@ function applySavedPositions(positions, saved, layout, ids) {
   return any;
 }
 
-export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false, ringLoop = null, saved = null } = {}) {
+function layoutOnce(elements, { width = DRAFT_MAP_WIDTH, height = DRAFT_MAP_HEIGHT, outsideText = false, ringLoop = null, saved = null } = {}) {
   const outside = elements.filter(e => e.role === 'outside');
   const inside = elements.filter(e => e.role !== 'outside');
   const positions = new Map();
@@ -254,7 +254,9 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
     if (inside.length === 1) {
       positions.set(inside[0].id, { x: width / 2, y: boundary.y + boundary.height / 2 + 10 });
     } else {
-      const cols = Math.min(inside.length, Math.max(2, Math.min(5, Math.ceil(Math.sqrt(inside.length * 1.35)))));
+      // Never more columns than fit side by side, so a narrow phone map goes taller.
+      const fitCols = Math.max(1, Math.floor(area.w / (NODE_WIDTH + GAP_X)));
+      const cols = Math.min(inside.length, fitCols, Math.max(2, Math.min(5, Math.ceil(Math.sqrt(inside.length * 1.35)))));
       const rows = Math.ceil(inside.length / cols);
       const gapX = Math.min(220, area.w / cols);
       const gapY = Math.min(145, area.h / rows);
@@ -284,11 +286,91 @@ export function layoutDraftMap(elements, { width = DRAFT_MAP_WIDTH, height = DRA
   return result;
 }
 
+const GAP_X = 14;
+const GAP_Y = 12;
+
+function overlapAmount(a, b) {
+  const ox = NODE_WIDTH + GAP_X - Math.abs(a.x - b.x);
+  const oy = NODE_HEIGHT + GAP_Y - Math.abs(a.y - b.y);
+  return ox > 0 && oy > 0 ? { ox, oy } : null;
+}
+
+export function layoutHasOverlap(layout) {
+  const pts = [...layout.positions.values()];
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) if (overlapAmount(pts[i], pts[j])) return true;
+  }
+  return false;
+}
+
+// Nudge boxes apart so none sit on top of another. A box the person moved by
+// hand stays where they put it; only Loop's own placements give way.
+function relaxOverlaps(layout, fixedIds) {
+  const ids = [...layout.positions.keys()];
+  for (let pass = 0; pass < 80; pass++) {
+    let moved = false;
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = layout.positions.get(ids[i]);
+        const b = layout.positions.get(ids[j]);
+        const o = overlapAmount(a, b);
+        if (!o) continue;
+        const fa = fixedIds.has(ids[i]);
+        const fb = fixedIds.has(ids[j]);
+        if (fa && fb) continue;
+        const shareA = fa ? 0 : fb ? 1 : 0.5;
+        const shareB = fb ? 0 : fa ? 1 : 0.5;
+        // Push along the shorter way out (vertical when the pair is stacked).
+        if (o.oy <= o.ox) {
+          const dir = a.y <= b.y ? -1 : 1;
+          a.y += dir * o.oy * shareA; b.y -= dir * o.oy * shareB;
+        } else {
+          const dir = a.x <= b.x ? -1 : 1;
+          a.x += dir * o.ox * shareA; b.x -= dir * o.ox * shareB;
+        }
+        for (const id of [ids[i], ids[j]]) {
+          if (fixedIds.has(id)) continue;
+          const p = layout.positions.get(id);
+          const bd = moveBounds(layout, id);
+          p.x = Math.min(bd.maxX, Math.max(bd.minX, p.x));
+          p.y = Math.min(bd.maxY, Math.max(bd.minY, p.y));
+        }
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+// Lays the elements out so no two boxes overlap. Loop's own arrangement is
+// nudged first; if that is not enough the map grows taller (it never grows
+// wider) until it fits, so a phone map scrolls rather than piling boxes up.
+export function layoutDraftMap(elements, opts = {}) {
+  const saved = opts.saved && typeof opts.saved === 'object' ? opts.saved : null;
+  const fixed = new Set(saved ? elements.filter(e => saved[e.id] && Number.isFinite(saved[e.id].x) && Number.isFinite(saved[e.id].y)).map(e => e.id) : []);
+  let height = opts.height ?? DRAFT_MAP_HEIGHT;
+  let layout = null;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    layout = layoutOnce(elements, { ...opts, height });
+    relaxOverlaps(layout, fixed);
+    if (!layoutHasOverlap(layout) || fixed.size > 0 && attempt >= 3) break;
+    height += 70;
+  }
+  // The ring marker sits in the middle of the ring; if the boxes were moved
+  // over it, leave it off rather than draw it half hidden.
+  if (layout.ring) {
+    const { cx, markerY } = layout.ring;
+    const covered = [...layout.positions.values()].some(p => Math.abs(p.x - cx) < NODE_WIDTH / 2 + 28 && Math.abs(p.y - markerY) < NODE_HEIGHT / 2 + 28);
+    if (covered) layout.ring = null;
+  }
+  return layout;
+}
+
 // A link's curve must not run behind another element, where its sign would be
 // hidden and it would look like a duplicate of a neighbouring link. Try the
 // normal gentle bend first, then bend further to alternating sides until the
 // curve (and so its sign label at the middle) clears every other box.
-export function routeLinkControl(from, to, others, { hw = NODE_WIDTH / 2, hh = NODE_HEIGHT / 2, baseBend = 16, margin = 8 } = {}) {
+export function routeLinkControl(from, to, others, { hw = NODE_WIDTH / 2, hh = NODE_HEIGHT / 2, baseBend = 16, margin = 8, bounds = null } = {}) {
   const mx = (from.x + to.x) / 2;
   const my = (from.y + to.y) / 2;
   const dx = to.x - from.x;
@@ -312,6 +394,8 @@ export function routeLinkControl(from, to, others, { hw = NODE_WIDTH / 2, hh = N
   }
   for (const bend of tries) {
     const control = controlFor(bend);
+    // A curve bent off the edge of the map would be cut off, so keep it on.
+    if (bounds && (control.x < bounds.minX || control.x > bounds.maxX || control.y < bounds.minY || control.y > bounds.maxY)) continue;
     if (!blocked(control)) return { control, bend };
   }
   return { control: controlFor(baseBend), bend: baseBend };
