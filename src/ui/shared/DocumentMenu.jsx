@@ -22,6 +22,7 @@ import { IconFile } from './Icon.jsx';
 
 export default function DocumentMenu({
   label, title, documentTitle, fileStem, buildHtml, buildMarkdown, disabled = false, compact = false,
+  options = null, onOpen = null,
 }) {
   const { C: d } = useTheme();
   const { open, setOpen, triggerRef, popoverRef, pos } = usePopover();
@@ -93,7 +94,7 @@ export default function DocumentMenu({
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', minWidth: 0 }}>
       <button
         ref={triggerRef}
-        onClick={() => setOpen(o => !o)}
+        onClick={() => { if (!open && onOpen) onOpen(); setOpen(o => !o); }}
         disabled={disabled || working}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -115,6 +116,17 @@ export default function DocumentMenu({
             boxShadow: t.shadow.md, padding: '4px', opacity: pos.visible ? 1 : 0,
           }}
         >
+          {options && options.length > 0 && (
+            <div role="group" aria-label="Include in this document" style={{ padding: '6px 10px 8px', borderBottom: `1px solid ${d.border}`, marginBottom: 4 }}>
+              <div style={{ fontSize: t.fontSize.xs, color: d.textMuted, marginBottom: 4 }}>Include</div>
+              {options.map(o => (
+                <label key={o.key} title={o.note || undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: compact ? 36 : 28, fontSize: t.fontSize.sm, color: o.disabled ? d.textMuted : d.text, cursor: o.disabled ? 'default' : 'pointer' }}>
+                  <input type="checkbox" checked={!!o.checked && !o.disabled} disabled={o.disabled} onChange={e => o.onChange(e.target.checked)} />
+                  <span>{o.label}{o.note ? <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}> — {o.note}</span> : null}</span>
+                </label>
+              ))}
+            </div>
+          )}
           {items.map(item => (
             <button
               key={item.key}

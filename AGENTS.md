@@ -8526,3 +8526,17 @@ A **Picture report** menu in the Interview draft pane (shared `DocumentMenu`: we
 needs checking, and a provenance table: every variable and link is marked Stated (said, confirmed or drawn) or Guessed
 (AI inferred, unconfirmed). `wrapName` moved to `draftMapLayout.js`. Test: `interviewPictureReport.test.js`. UI only, no MCP change.
 Sample: `interview-report/` in project files.
+
+---
+
+## Documentation pack: the whole story in one document
+**Date:** December 2026 | **Status:** Complete (placement chosen by Simon: one Pack button on the Draw canvas)
+
+A **Pack** button beside Documentation on the Draw canvas builds one document from three
+existing reports, in reading order: the causal picture (from the model's saved Interview
+session, optional), the model documentation, and the latest run report. A checkbox list in
+the menu chooses the parts; a part with nothing behind it (no Interview picture, no run) is
+greyed. Open as web page, PDF, Markdown or HTML, as for the other reports. The picture keeps
+the layout the person left (sections, hand-moved variables). `documentationPack.js` only
+joins the built parts; wording stays in each report. UI only, no MCP change.
+Tests: `documentationPack.test.js`, `DocumentationPackButton.test.jsx`.
