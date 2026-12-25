@@ -47,6 +47,7 @@ const SUGGESTED_QUESTIONS = {
     'How does the Interview tab decide what to ask next?',
     'Can I switch from Interview to Draw partway through?',
     'Can I draw the diagram myself or answer by voice?',
+    'What are sections on the Interview map?',
   ],
   ask: [
     'How is Ask different from AI Insights?',
