@@ -22,7 +22,7 @@ export function shapeOf(vals) {
   }
   if (turns.length >= 3) return 'oscillates';
   const first = vals[0], last = vals.at(-1);
-  if (turns.length === 2) return turns[0] === 'peak' ? 'falls, then recovers' : 'rises, falls, then rises';
+  if (turns.length === 2) return turns[0] === 'peak' ? 'rises, falls, then rises' : 'falls, rises, then falls';
   if (turns.length === 1) return turns[0] === 'peak' ? 'rises, then falls' : 'falls, then recovers';
   return last > first ? 'rises' : 'falls';
 }

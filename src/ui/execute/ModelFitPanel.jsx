@@ -117,7 +117,7 @@ export default function ModelFitPanel({ model, result, onImprove = null }) {
             <div style={{ display: 'flex', gap: t.space.sm, flexWrap: 'wrap', marginBottom: t.space.lg }}>
               <MetricCard label="RMSE" value={fit.summary.rmse.toExponential(3)} />
               <MetricCard label="MAE" value={fit.summary.mae.toExponential(3)} />
-              <MetricCard label="MAPE" value={`${(fit.summary.mape * 100).toFixed(1)}%`} />
+              <MetricCard label="MAPE" value={Number.isFinite(fit.summary.mape) ? `${(fit.summary.mape * 100).toFixed(1)}%` : '—'} />
               <MetricCard label="Points" value={fit.summary.count} />
             </div>
           )}
@@ -139,7 +139,7 @@ export default function ModelFitPanel({ model, result, onImprove = null }) {
                     <td style={{ padding: '8px', color: d.text, fontWeight: t.fontWeight.medium }}>{c.label || c.name}</td>
                     <td style={{ textAlign: 'right', padding: '8px', color: d.text }}>{c.rmse.toExponential(3)}</td>
                     <td style={{ textAlign: 'right', padding: '8px', color: d.text }}>{c.mae.toExponential(3)}</td>
-                    <td style={{ textAlign: 'right', padding: '8px', color: d.text }}>{(c.mape * 100).toFixed(1)}%</td>
+                    <td style={{ textAlign: 'right', padding: '8px', color: d.text }}>{Number.isFinite(c.mape) ? `${(c.mape * 100).toFixed(1)}%` : '—'}</td>
                     <td style={{ textAlign: 'right', padding: '8px', color: d.text }}>{c.r2 != null ? c.r2.toFixed(3) : '—'}</td>
                     <td style={{ textAlign: 'right', padding: '8px', color: d.text }}>{c.count}</td>
                   </tr>

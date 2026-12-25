@@ -32351,7 +32351,8 @@ function computeMetrics(observed, simulated) {
   const absErrors = errors.map((e) => Math.abs(e));
   const rmse = Math.sqrt(squared.reduce((a, b) => a + b, 0) / n);
   const mae = absErrors.reduce((a, b) => a + b, 0) / n;
-  const mape = pairs.reduce((sum, p) => sum + (p.obs !== 0 ? Math.abs((p.sim - p.obs) / p.obs) : 0), 0) / n;
+  const scaled = pairs.filter((p) => p.obs !== 0);
+  const mape = scaled.length ? scaled.reduce((sum, p) => sum + Math.abs((p.sim - p.obs) / p.obs), 0) / scaled.length : null;
   const meanObs = pairs.reduce((sum, p) => sum + p.obs, 0) / n;
   const ssTot = pairs.reduce((sum, p) => sum + (p.obs - meanObs) ** 2, 0);
   const ssRes = squared.reduce((a, b) => a + b, 0);
@@ -32475,7 +32476,11 @@ function compareEmpiricalData(model, result) {
     if (target.ambiguous) continue;
     const series = targetSeries(result, target);
     if (!series) continue;
-    const points = target.points.map((p) => {
+    const t0 = result.timeAxis[0];
+    const t1 = result.timeAxis[result.timeAxis.length - 1];
+    const slack = 1e-9 * Math.max(1, Math.abs(t1 - t0));
+    const inRun = target.points.filter((p) => p.time >= t0 - slack && p.time <= t1 + slack);
+    const points = inRun.map((p) => {
       const simulated2 = linearInterpolate(result.timeAxis, series, p.time);
       return { time: p.time, observed: p.value, simulated: simulated2 };
     }).filter((p) => Number.isFinite(p.observed) && Number.isFinite(p.simulated));
@@ -32492,13 +32497,17 @@ function compareEmpiricalData(model, result) {
       label: target.label,
       kind: target.kind,
       points,
+      outsideRun: target.points.length - inRun.length,
       ...metrics
     });
   }
   const summary = comparisons.length > 0 ? {
     rmse: comparisons.reduce((sum, c) => sum + c.rmse, 0) / comparisons.length,
     mae: comparisons.reduce((sum, c) => sum + c.mae, 0) / comparisons.length,
-    mape: comparisons.reduce((sum, c) => sum + c.mape, 0) / comparisons.length,
+    mape: (() => {
+      const m = comparisons.map((c) => c.mape).filter(Number.isFinite);
+      return m.length ? m.reduce((a, b) => a + b, 0) / m.length : null;
+    })(),
     count: comparisons.reduce((sum, c) => sum + c.count, 0)
   } : null;
   return { comparisons, summary };
@@ -43855,7 +43864,7 @@ function shapeOf2(vals) {
   }
   if (turns2.length >= 3) return "oscillates";
   const first = vals[0], last = vals.at(-1);
-  if (turns2.length === 2) return turns2[0] === "peak" ? "falls, then recovers" : "rises, falls, then rises";
+  if (turns2.length === 2) return turns2[0] === "peak" ? "rises, falls, then rises" : "falls, rises, then falls";
   if (turns2.length === 1) return turns2[0] === "peak" ? "rises, then falls" : "falls, then recovers";
   return last > first ? "rises" : "falls";
 }
@@ -46198,7 +46207,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.123";
+var VERSION = "0.8.124";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
