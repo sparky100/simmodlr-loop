@@ -2,6 +2,8 @@
 
 Browser-based, no-code System Dynamics modelling tool implementing the Forrester-Sterman methodology.
 
+Build a model by answering an **Interview**, describing it to AI (**Describe**), or drawing it (**Draw**); run it, see which feedback loop drives the behaviour, test sensitivity and scenarios, fit it to data, and publish it as a stand-alone simulator. An AI assistant on your computer can also build, run and save Loop models through the [local MCP server](mcp/README.md). New to Loop? Read the **[User Guide](USER_GUIDE.md)** (the in-app Help Assistant is grounded in it).
+
 ## Getting Started
 
 ```bash
@@ -20,7 +22,7 @@ See **[DEPLOY.md](DEPLOY.md)**: Supabase setup (platform SQL, migrations, auth),
 - @xyflow/react for visual canvas
 - Recharts for charts
 - Supabase for persistence
-- Vitest for testing
+- Vitest for unit and integration tests, Playwright for browser end-to-end tests
 
 ## Scripts
 
@@ -32,6 +34,9 @@ See **[DEPLOY.md](DEPLOY.md)**: Supabase setup (platform SQL, migrations, auth),
 | `npm test` | Run all tests |
 | `npm run test:engine` | Run engine tests (node) |
 | `npm run test:ui` | Run UI tests (jsdom) |
+| `npm run test:fast` | Node-side tests only (engine, MCP, db); skips the UI, benchmarks and real-Postgres suites |
+| `npm run test:db` | Database integration tests (migrations and row-level security) |
+| `npm run test:e2e` | Browser end-to-end tests (Playwright) |
 | `npm run bench` | Run benchmark register |
 
 ## Architecture
@@ -44,9 +49,10 @@ Key constraint: **three-directory separation** — `src/engine/` (pure JS), `src
 
 | Looking for | Go to |
 |---|---|
-| **The plan** — what is being built, in what order, and why | **[docs/PLAN.md](docs/PLAN.md)** |
+| Using Loop | [USER_GUIDE.md](USER_GUIDE.md) |
+| Connecting an AI assistant (local MCP server) | [mcp/README.md](mcp/README.md) |
+| The model JSON format | [docs/model-json-format.md](docs/model-json-format.md) |
 | Deploying your own copy | [DEPLOY.md](DEPLOY.md) |
-| What Loop can actually do | [docs/capability-register.md](docs/capability-register.md) |
 | What shipped, and the decisions behind it | [AGENTS.md](AGENTS.md) |
 | The architectural contract | [Claude.md](Claude.md) |
 | Architectural decisions (ADRs) | [docs/decisions/](docs/decisions/) |
