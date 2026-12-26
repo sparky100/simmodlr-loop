@@ -72,3 +72,12 @@ describe('buildLlmRequest', () => {
     expect(req.model).toBeUndefined();
   });
 });
+
+describe('buildLlmRequest feature tag', () => {
+  const messages = [{ role: 'user', content: 'hi' }];
+  test('keeps a known feature id and drops an unknown one', () => {
+    expect(buildLlmRequest({ messages, feature: 'help' }).feature).toBe('help');
+    expect(buildLlmRequest({ messages, feature: 'nope' })).not.toHaveProperty('feature');
+    expect(buildLlmRequest({ messages })).not.toHaveProperty('feature');
+  });
+});

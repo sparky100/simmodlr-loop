@@ -134,7 +134,7 @@ export default function AskPanel({ model, modelId, run = null, pendingQuestion, 
       let answer = '';
       await new Promise((resolve, reject) => {
         controller.signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
-        streamNarrative({ messages: [{ role: 'user', content: context.prompt }], maxTokens: 700 }, {
+        streamNarrative({ messages: [{ role: 'user', content: context.prompt }], maxTokens: 700, feature: 'ask_model' }, {
           signal: controller.signal,
           onToken: token => {
             if (controller.signal.aborted) return;

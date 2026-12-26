@@ -22,6 +22,17 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const fields = { provider: 'anthropic', model: 'claude-haiku-5-5', temperature: 0.3, maxTokensPerRun: 8192, rateLimitPerHour: 25 };
 
+describe('buildLlmConfigValue per-feature models', () => {
+  it('changes only the features this app lists and keeps other apps\' picks', () => {
+    const base = { provider: 'anthropic', model: 'm', temperature: 0.3, maxTokensPerRun: 450, rateLimitPerHour: 25, buildModel: '', apiKey: '' };
+    const stored = { featureModels: { help: 'old', classify: 'lens-pick' } };
+    expect(buildLlmConfigValue(stored, { ...base, featureModels: { help: 'haiku', results: '' } }).featureModels)
+      .toEqual({ help: 'haiku', classify: 'lens-pick' });
+    expect(buildLlmConfigValue({ featureModels: { help: 'old' } }, { ...base, featureModels: { help: '' } })).not.toHaveProperty('featureModels');
+    expect(buildLlmConfigValue(stored, base).featureModels).toEqual(stored.featureModels);
+  });
+});
+
 describe('buildLlmConfigValue', () => {
   test('keeps stored fields this form does not edit, such as a stored API key or another app’s setting', () => {
     const value = buildLlmConfigValue({ apiKey: 'stored', someOtherSetting: 1, model: 'old' }, { ...fields, buildModel: '', apiKey: '' });

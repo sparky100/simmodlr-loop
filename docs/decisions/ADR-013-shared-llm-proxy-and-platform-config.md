@@ -161,3 +161,13 @@ units, algebraic loops, or running out of tokens), while every other call
   row with their fields laid over it, instead of a fresh object, so one
   app's save can't silently drop a field another app's panel (or a stored
   API key) relies on.
+
+## Amendment (2026-12-26): optional model per feature
+
+`platform_config` `llm` may hold `featureModels` (`{ featureId: model }`), set in
+Admin → AI Settings → Model per feature. A request tagged with a `feature` id
+(`LLM_FEATURES` in `src/llm/contracts.js`: help, results, ask_model) runs on that
+model; with none set, behaviour is unchanged. The shared proxy (Flow repo) does the
+routing; each app's Admin panel edits only the ids it lists, so one app's save
+never drops another's. Feature ids are shared across Flow, Loop and Lens: never
+rename one.

@@ -34,7 +34,7 @@ function extractResponseText(payload) {
 // the person something they can act on instead of a 401.
 export const SIGN_IN_REQUIRED = 'Sign in to use the AI features.';
 
-export async function callLLM(prompt, maxTokens = 450) {
+export async function callLLM(prompt, maxTokens = 450, { feature } = {}) {
   const { data: { session } } = await supabase.auth.getSession();
   const accessToken = session?.access_token;
   // Without this the header went out as the literal "Bearer undefined"
@@ -49,6 +49,7 @@ export async function callLLM(prompt, maxTokens = 450) {
     },
     body: JSON.stringify(buildLlmRequest({
       kind: LLM_TASKS.NARRATIVE,
+      feature,
       messages: [{ role: 'user', content: prompt }],
       maxTokens,
       stream: false,
@@ -153,6 +154,7 @@ export async function streamNarrative(prompt, { onToken, onComplete, onError, si
       },
       body: JSON.stringify(buildLlmRequest({
         kind: prompt.kind || LLM_TASKS.NARRATIVE,
+        feature: prompt.feature,
         messages: prompt.messages,
         maxTokens: prompt.maxTokens || 800,
         stream: true,
