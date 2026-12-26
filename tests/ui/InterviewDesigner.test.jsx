@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 
-vi.mock('../../src/llm/apiClient.js', () => ({ callLLM: vi.fn() }));
+vi.mock('../../src/llm/apiClient.js', () => ({ callLLMMessages: vi.fn() }));
 vi.mock('../../src/db/models.js', () => ({
   getInterviewSessions: vi.fn().mockResolvedValue({ data: [] }),
   getInterviewSession: vi.fn(),
@@ -10,7 +10,7 @@ vi.mock('../../src/db/models.js', () => ({
 }));
 
 import InterviewDesigner from '../../src/ui/interview-designer/InterviewDesigner.jsx';
-import { callLLM } from '../../src/llm/apiClient.js';
+import { callLLMMessages as callLLM } from '../../src/llm/apiClient.js';
 import { updateInterviewSession } from '../../src/db/models.js';
 
 const model = { id: 'm1', stocks: [{ id: 'S_POP', name: 'population' }], flows: [], auxiliaries: [], constants: [], causalLinks: [] };
@@ -36,7 +36,7 @@ describe('InterviewDesigner', () => {
     expect(bubble.textContent).toContain('What worries you?');
     expect(bubble.textContent).toContain('Why: start with the problem');
     // The opening prompt tells the AI what the model already contains.
-    expect(callLLM.mock.calls[0][0]).toContain('Stocks: population');
+    expect(callLLM.mock.calls[0][0].messages[0].content).toContain('Stocks: population');
     expect(updateInterviewSession).toHaveBeenCalledWith('sess1', expect.objectContaining({ formalised_at: null }));
   });
 

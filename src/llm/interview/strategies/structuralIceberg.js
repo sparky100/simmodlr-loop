@@ -5,6 +5,7 @@
 // Describe formalisation handoff.
 
 import { evidenceAssumptionInstructions, leveragePointNudgeInstructions, scopeAndHorizonInstructions, responseFormatInstructions, describeExtractedState, existingModelInstructions, roughNumbersInstructions } from '../sharedInstructions.js';
+import { buildTurnRequest } from '../turnMessages.js';
 import { STRATEGY_IDS, defaultIsConverged, defaultExtractModel } from '../strategyInterface.js';
 
 const TECHNIQUE_INSTRUCTIONS = `You are conducting an iceberg-model (events -> patterns -> structure -> mental models) elicitation interview. Guide the conversation top-down through these levels, but if the person's answer jumps ahead (e.g. straight to a structural explanation), follow them there rather than forcing the order:
@@ -41,6 +42,12 @@ ${describeExtractedState(sessionState?.extractedState)}
 ${responseFormatInstructions()}
 
 ${history ? `Conversation so far:\n${history}\n\n` : ''}User: ${userAnswer}`;
+}
+
+// The same turn as chat messages, so the fixed instructions and the
+// conversation so far can be cached (see ../turnMessages.js).
+export function buildTurnMessages(sessionState, userAnswer) {
+  return buildTurnRequest(TECHNIQUE_INSTRUCTIONS, sessionState, userAnswer);
 }
 
 export const isConverged = defaultIsConverged;

@@ -65,6 +65,25 @@ export async function callLLM(prompt, maxTokens = 450) {
   return extractResponseText(payload);
 }
 
+// Same call as callLLM but with a prepared message list (system message first)
+// and an optional cache hint, for callers whose prompt has a large unchanging
+// start (Interview). Returns the reply text.
+export async function callLLMMessages({ messages, cache }, maxTokens = 450) {
+  const { data: { session } } = await supabase.auth.getSession();
+  const accessToken = session?.access_token;
+  if (!accessToken) throw new Error(SIGN_IN_REQUIRED);
+  const resp = await fetch(getProxyUrl(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${accessToken}` },
+    body: JSON.stringify(buildLlmRequest({
+      kind: LLM_TASKS.NARRATIVE, messages, maxTokens, stream: false,
+      responseFormat: LLM_RESPONSE_FORMATS.TEXT, cache,
+    })),
+  });
+  if (!resp.ok) throw new Error(`LLM proxy returned ${resp.status}: ${await resp.text()}`);
+  return extractResponseText(await resp.json());
+}
+
 // GET diagnostics from the proxy itself — used by the admin AI Settings tab
 // to show whether a provider key is configured (and a short, safe preview
 // of it) without ever loading the real key into the browser.
