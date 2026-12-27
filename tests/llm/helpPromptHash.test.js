@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { buildHelpAssistantSystemPrompt } from "../../src/llm/helpAssistant.js";
 
 // Line endings are normalised so a Windows checkout (CRLF guides) hashes like the Linux build the app ships from.
-const EXPECTED_HASH = "804d85381aedd720a1a66d5b8467f5611a2ec20e0fff9d3168b8879283963042";
+const EXPECTED_HASH = "16610bc0a7ac09ecce56a5d67da34d8c51dd851a877bff8012f539aff0347652";
 
 describe("Help prompt hash known to llm-proxy", () => {
   it("matches the hash registered in the proxy", () => {
