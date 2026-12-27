@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { describeDb, connectDb, createDb } from './harness.js';
 
-describeDb('database schema after migrations 001-026', () => {
+describeDb('database schema after migrations 001-027', () => {
   let client;
   let db;
 

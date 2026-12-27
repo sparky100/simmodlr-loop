@@ -91,6 +91,13 @@ export async function saveSimulatorSettings(modelId, settings = {}) {
     .select(SETTINGS_COLUMNS)
     .single();
   if (error) return { data: null, error };
+  // Switched off: the stored results are public by link, so they go too.
+  // Switching on again stores a fresh set.
+  if (row.enabled === false) {
+    const files = await deletePrecomputedResults(modelId);
+    if (files.error) return { data: null, error: files.error };
+    await supabase.from(TABLE).update({ results_fingerprint: null }).eq('model_id', modelId);
+  }
   return { data, error: null };
 }
 
@@ -99,6 +106,10 @@ export async function saveSimulatorSettings(modelId, settings = {}) {
  * off, but leaves no row behind.
  */
 export async function deleteSimulatorSettings(modelId) {
+  // Files first: if they cannot be removed the row stays, so the owner can
+  // try again, rather than leaving numbers behind with nothing pointing at them.
+  const files = await deletePrecomputedResults(modelId);
+  if (files.error) return { error: files.error };
   const { error } = await supabase
     .from(TABLE)
     .delete()
@@ -150,6 +161,27 @@ export async function savePrecomputedResults(modelId, fingerprint, files) {
     if (error) return { error };
   }
   const { error } = await supabase.from(TABLE).update({ results_fingerprint: fingerprint }).eq('model_id', modelId);
+  return { error: error || null };
+}
+
+/**
+ * Deletes every stored result file of a model from the public bucket
+ * (<model id>/<fingerprint>/<run>.json.gz). Used when the simulator is
+ * unpublished, switched off, or its model is deleted, because the bucket is
+ * public and the files would otherwise stay readable by anyone with the link.
+ */
+export async function deletePrecomputedResults(modelId) {
+  const bucket = supabase.storage.from(RESULTS_BUCKET);
+  const paths = [];
+  const { data: sets, error: listError } = await bucket.list(modelId, { limit: 1000 });
+  if (listError) return { error: listError };
+  for (const entry of sets || []) {
+    const { data: files, error } = await bucket.list(`${modelId}/${entry.name}`, { limit: 1000 });
+    if (error) return { error };
+    for (const f of files || []) paths.push(`${modelId}/${entry.name}/${f.name}`);
+  }
+  if (paths.length === 0) return { error: null };
+  const { error } = await bucket.remove(paths);
   return { error: error || null };
 }
 
