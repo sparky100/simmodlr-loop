@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, useRef, forwardRef } from 'react';
-import { ReactFlow, Background, Controls, MiniMap, MarkerType, Handle, Position, BaseEdge, getBezierPath, useNodesState, useEdgesState } from '@xyflow/react';
+import { ReactFlow, Background, Controls, MiniMap, Handle, Position, BaseEdge, getBezierPath, useNodesState, useEdgesState } from '@xyflow/react';
 import './reactFlowHandleChrome.css';
 import StockNode from './nodes/StockNode.jsx';
 import FlowNode from './nodes/FlowNode.jsx';
@@ -19,7 +19,7 @@ import { LoopRankingContext, indexRanking, CANVAS_CHIP_LOOPS } from './loopRanki
 import { LoopCodesContext, buildLoopCodes, withLoopCode, loopNameWithCode, loopCodeOf } from '../shared/loopCodes.js';
 import RightPanel from './panels/RightPanel.jsx';
 import { avoidPinnedObstacles, modelLayoutNodes, pinnedConflicts } from './fixedObstacles.js';
-import { containerRects, containerConflicts, fixedSubModels, resolveContainerCollisions, subModelContainerGeometry, refitSubModelContainers } from './subModelCollisions.js';
+import { containerRects, containerConflicts, fixedSubModels, refitSubModelContainers } from './subModelCollisions.js';
 import RightPanelRail from './panels/RightPanelRail.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import VariableExplorer, { elementRangeValue } from './VariableExplorer.jsx';
@@ -53,23 +53,26 @@ import CloudNode from './nodes/CloudNode.jsx';
 import LoopLabelNode from './nodes/LoopLabelNode.jsx';
 import { buildCloudOverlay, parseCloudNodeId } from './cloudOverlay.js';
 import { useStableItems, useStableCallbacks } from './stableRenderItems.js';
-import {
-  buildLoopLabelOverlay, parseLoopLabelNodeId, selectLabelledLoops, loopLabelModeUsesRanking,
-  normalizeLoopLabelMode, normalizeLoopLabelTopN, DEFAULT_LOOP_LABEL_MODE, DEFAULT_LOOP_LABEL_TOP_N,
-} from './loopLabelOverlay.js';
+import { buildLoopLabelOverlay, parseLoopLabelNodeId, selectLabelledLoops, loopLabelModeUsesRanking, normalizeLoopLabelTopN, DEFAULT_LOOP_LABEL_MODE, DEFAULT_LOOP_LABEL_TOP_N } from './loopLabelOverlay.js';
 import { resolveNodesDelete } from './resolveNodesDelete.js';
-import { isGhostNodeId, resolveVariableId, buildGhostNodes, setGhostPosition, ghostEntryIdFromNodeId, ghostableKind, addGhostEntry, removeGhostEntry, cascadeDeleteGhostsForVariable, buildInstancesByVariableId, buildCollapsedContainerMap, resolveNearestInstancePair, primaryInstancesOnly } from './ghosts.js';
+import { isGhostNodeId, resolveVariableId, ghostEntryIdFromNodeId, ghostableKind, addGhostEntry, removeGhostEntry, buildInstancesByVariableId, buildCollapsedContainerMap, resolveNearestInstancePair, primaryInstancesOnly } from './ghosts.js';
 import { VARIABLE_LIST_KEY, createVariable, uniqueVariableName } from '../shared/variableFactory.js';
-import { NODE_SHAPES, DEFAULT_SHAPE, autoPosition } from './nodeShapes.js';
-import { collapsedPinsFor, buildCollapsedPinMap } from './subModelPins.js';
+import { NODE_SHAPES, autoPosition } from './nodeShapes.js';
+import { buildCollapsedPinMap } from './subModelPins.js';
 import { computeLayoutMetrics, buildLayoutMetricsInput } from './layoutMetrics.js';
-import { classifySatelliteConstants, applySatelliteDocking, visualHostId, SATELLITE_CHIP_WIDTH, SATELLITE_CHIP_HEIGHT, isDockedSatelliteEdge, chipRowExtent } from './satellites.js';
+import { classifySatelliteConstants, applySatelliteDocking, isDockedSatelliteEdge, chipRowExtent } from './satellites.js';
 import { isPinned, pinIds, unpinIds, pinsKeyFor, subModelVariableIds, PINS_KEY, STRUCTURE_PINS_KEY } from './pinning.js';
 import { edgeCrossesLane } from './laneLayout.js';
 import { computeFlowPeaks, computeFlowRates, computeStockTrends, flowIdOfPipe } from './replayMotion.js';
 import { runSDAwareLayoutPipeline } from './layoutPipeline.js';
 import { balanceInitialSubModels, computeBalancedStructureLayout } from './initialSubModelLayout.js';
 import { computeBundlePoints } from './edgeBundling.js';
+import { PIPE_DEFAULT_MARKER_END, STRUCTURE_VIEW_KINDS, MIN_ZOOM, LOW_DETAIL_ZOOM, MID_DETAIL_ZOOM } from './canvasConstants.js';
+import { allVariablesForLayout, buildGraphForRender, liveNodeCenter, seedStructureLayout, structureKey, structureNodesOrSeed } from './modelGraph.js';
+import { computeScrubValues, computeScrubElementValues, computeScrubHistory } from './scrubValues.js';
+import { applySubModelFoldChanges, buildMovedNodesGraphPatch, containerMemberMoves } from './graphPatches.js';
+import { resolveReconnect } from './resolveReconnect.js';
+import { ALWAYS_VISIBLE_KINDS, NO_FOLD_OVERRIDE, loadLinkedOverlayPrefs, loadLoopLabelsPref, loadRightPanelPrefs, loadStructureViewPref, loadViewPrefs, saveRightPanelPrefs, saveSharedStructureViewPref, saveViewPrefs, withFoldOverride } from './viewPrefs.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
@@ -103,17 +106,6 @@ function DropGhostEdge({ id, sourceX, sourceY, sourcePosition, targetX, targetY,
   return <BaseEdge id={id} path={path} style={{ stroke: PIPE_STROKE_COLOR, strokeWidth: 6, strokeDasharray: '5 4', pointerEvents: 'none' }} />;
 }
 
-// Fit view can zoom out to MIN_ZOOM; below LOW_DETAIL_ZOOM, where a node's
-// 13px name is under 5px on screen, nodes show as plain coloured shapes and
-// sub-models get a large title instead.
-export const MIN_ZOOM = 0.1;
-export const LOW_DETAIL_ZOOM = 0.35;
-// Mid detail (layout stream C3): between LOW_DETAIL_ZOOM and this, stocks and
-// flows keep their names and values, while auxiliaries, constants and table
-// functions show only their shape. Their names are too small to read there,
-// but the backbone still is.
-export const MID_DETAIL_ZOOM = 0.6;
-
 const NODE_TYPES = {
   stock: StockNode,
   flow: FlowNode,
@@ -126,802 +118,27 @@ const NODE_TYPES = {
   cloud: CloudNode,
   loopLabel: LoopLabelNode,
 };
-// Kind → member-list key, restricted to the kinds that can belong to a
-// sub-model (annotations are excluded — they aren't variables at all; table
-// functions were also excluded on ADR-007's "tightly coupled" rationale until
-// sub-model membership opened up to them). See ADR-024-sub-models.md.
-const SUBMODEL_MEMBER_KINDS = { stocks: 'stock', flows: 'flow', auxiliaries: 'auxiliary', constants: 'constant', tableFunctions: 'tableFunction' };
-// SUBMODEL_PADDING/SUBMODEL_HEADER_HEIGHT now live in nodeShapes.js — see
-// buildSubModelContainers below, and laneLayout.js's chrome-aware lane
-// stacking (ADR-030), which needs the same numbers.
 const EDGE_TYPES = { causalLink: CausalLinkEdge, pipeFlow: PipeFlowEdge, dropGhost: DropGhostEdge };
 
-// Both Design and Flow/Replay (readOnly) start on a reduced default rather
-// than this full set (see visibleTypes below) -- ALL_VISIBLE_TYPES remains
-// the full-set constant for anywhere that still needs it (e.g. tests).
-export const ALL_VISIBLE_TYPES = ['stock', 'flow', 'auxiliary', 'constant', 'tableFunction'];
-// The subset Structure view forces visibleTypes down to (see
-// effectiveVisibleTypes below) -- the kinds the Stocks & flows tidy lays out.
-const STRUCTURE_VIEW_KINDS = ['stock', 'flow'];
-
-// 2G4 (ADR-031/UX-05): loop labels default OFF (a canvas full of R/B chips
-// on top of an already-busy diagram is a lot to opt INTO, not out of) --
-// same localStorage-preference convention GuidedAddFlow.jsx's own
-// SHOW_ALL_KINDS_KEY already uses (a plain lazy useState initializer +
-// one write-through effect, not the four-preference showCausalLinks/
-// visibleTypes/structureView/flattenSubModels bundle further down, since
-// this is the only one of its kind).
-const LOOP_LABELS_KEY = 'sd.pref.loopLabels';
-
-// markerUnits: 'userSpaceOnUse' keeps this a fixed-size arrowhead no matter
-// what strokeWidth the edge it terminates ends up with -- SVG's own default
-// ('strokeWidth') scales the marker proportionally to the referencing
-// edge's stroke width, which used to balloon into a huge arrowhead back
-// when pipe stroke width varied with flow rate (a since-removed animated-
-// flow-rate feature). 22x22 (was 16x16) -- at 16px it was hard to tell
-// whether a causal link's thin (1.5px), floating-endpoint curve actually
-// reached a node's connection point versus just passing near it; sized up
-// for both edge kinds since pipes share this same marker.
-export const PIPE_DEFAULT_MARKER_END = { type: MarkerType.ArrowClosed, color: PIPE_STROKE_COLOR, width: 22, height: 22, markerUnits: 'userSpaceOnUse' };
-// 2G1 (ADR-031/UX-03): pipes got visibly heavier (6px outer stroke, was
-// 2px) — their arrowhead scales to match so it doesn't look undersized
-// against the new line weight, while causal links explicitly stay on
-// PIPE_DEFAULT_MARKER_END above, unchanged, per the plan ("causal links
-// unchanged (1.5px, curved)"). Set per-edge on pipeFlow edges themselves
-// (buildGraphFromModel, the only place they're created — pipes are
-// derived from flow.sourceStockId/destStockId, never hand-drawn via
-// onConnect) rather than in defaultEdgeOptions, since that default is
-// shared by both edge types and causal links must not inherit this size.
-export const PIPE_MARKER_END = { type: MarkerType.ArrowClosed, color: PIPE_STROKE_COLOR, width: 30, height: 30, markerUnits: 'userSpaceOnUse' };
-
-// Bounding box enclosing every box in the list (which must be non-empty —
-// both call sites below already bail out on a container with no members to
-// bound).
-function unionBounds(boxes) {
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (const b of boxes) {
-    left = Math.min(left, b.left); top = Math.min(top, b.top);
-    right = Math.max(right, b.right); bottom = Math.max(bottom, b.bottom);
-  }
-  return { left, top, right, bottom };
-}
-
-// One member's on-canvas box, in flow coordinates. Live measured size wins
-// over the fixed NODE_SHAPES fallback — same precedence (and same "not yet
-// measured on first paint" tolerance) as alignmentGuides.js's nodeBounds and
-// ghosts.js's nodeCenter.
-function memberBox(kind, pos, measured) {
-  const shape = NODE_SHAPES[kind] || DEFAULT_SHAPE;
-  const w = measured?.width  ?? (shape.shape === 'circle' ? shape.diameter : shape.width);
-  const h = measured?.height ?? (shape.shape === 'circle' ? shape.diameter : shape.height);
-  return { left: pos.x, top: pos.y, right: pos.x + w, bottom: pos.y + h };
-}
-
-// Center point of a live (fittedNodes-shaped) node — reuses memberBox above
-// rather than a third copy of the same NODE_SHAPES-fallback sizing calc
-// (ghosts.js's own nodeCenter and CausalLinkEdge.jsx's toFloatingNode each
-// already have their own, for the same reason: each lives in a layer — a
-// model-aware helper vs. a specific edge's live internal-node access — that
-// doesn't share an obvious common import point without a bigger refactor).
-// Used by edge bundling (Ticket 5, ADR-029) to find where a cross-lane
-// edge's two ends actually sit on screen right now.
-function liveNodeCenter(node) {
-  const box = memberBox(node.type, node.position, node.measured);
-  return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
-}
-
-// The container node's own {position, style} for a members' bounding box —
-// the single place the padding/header offsets are applied, shared by the
-// model-driven build (buildSubModelContainers) and the live drag-time re-fit
-// (refitSubModelContainers) so the two can never drift apart. A collapsed
-// container is a fixed-size box (SubModelNode sizes itself), so it only
-// takes a position — anchored to its members' top-left the same way the
-// expanded box is, minus the padding it isn't drawing.
-// Sub-model containers — a named, colored visual boundary around a group's
-// member stocks/flows/auxiliaries/constants (ADR-024, "Sectors v2" from
-// docs/roadmap-ideas.md). Bounds are computed live from members' own
-// positions every call, Figma-"Group" style (auto-fits to content) rather
-// than React Flow's parentId/extent:'parent' node-nesting (a real
-// upgrade path, deliberately not taken in this v1 — see ADR-024's
-// Trade-offs: adopting parentId would mean converting every position a
-// member node carries to parent-relative, and retrofitting that through
-// alignmentGuides.js, autoLayout.js, duplicateNode, and this function's own
-// ghost/pipe placement logic was a materially larger, riskier lift than
-// what collapse/reuse actually needed). One consequence worth being
-// explicit about: dragging the container itself does not carry its members
-// along — only individual member drags are supported in v1; the container
-// simply re-fits around wherever they end up.
-// measuredSizeByNodeId (optional Map<id, {width,height}>): live React Flow
-// measured sizes, when available, override the fixed NODE_SHAPES fallback
-// per member below -- a member grown taller than its kind's default (a
-// long wrapped name) is otherwise invisible to this bounding-box math,
-// which would then clip a container around a member that's actually
-// poking out past it. Falls back to exactly today's behavior (NODE_SHAPES/
-// DEFAULT_SHAPE) when a member has no entry yet -- same "first paint, not
-// yet measured" gap every other measurement-aware call site in this file
-// already accepts (PipeFlowEdge.jsx, CausalLinkEdge.jsx, SelectionToolbar.jsx,
-// alignmentGuides.js, ghosts.js).
-// useStructureNodes/sn: Amounts+Flows (structure) view lays out stock/flow
-// members at their OWN independent position map (model.graph.structureNodes,
-// via structurePositionMapKey) and hides every other member kind entirely
-// (STRUCTURE_VIEW_KINDS/effectiveVisibleTypes above). Bounds computed from
-// gn alone — the Design-view map — would fit wherever members sit in
-// Design, not wherever the current view actually rendered them, so the
-// container drifts out of sync with its own members the moment someone
-// switches views (reported: "nodes don't appear correctly in boundaries").
-function buildSubModelContainers(model, gn, measuredSizeByNodeId = null, { useStructureNodes = false, sn = gn, hiddenSubModelIds = null } = {}) {
-  const membersBySubModel = new Map(); // subModelId -> [{id, kind}]
-  for (const [listKey, kind] of Object.entries(SUBMODEL_MEMBER_KINDS)) {
-    for (const v of (model[listKey] || [])) {
-      if (!v.subModelId) continue;
-      const list = membersBySubModel.get(v.subModelId) || [];
-      list.push({ id: v.id, kind });
-      membersBySubModel.set(v.subModelId, list);
-    }
-  }
-  const layout = model.graph?.subModelLayout || {};
-  const containerNodes = [];
-  for (const sm of (model.subModels || [])) {
-    // Toggled off via the View menu's Sub-models section — no container, no members
-    // (their own `hidden:true`, set below via hiddenIfCollapsed, keeps them
-    // out of the canvas regardless; skipping the container here just means
-    // an empty colored box doesn't linger behind nothing).
-    if (hiddenSubModelIds?.has(sm.id)) continue;
-    const allMembers = membersBySubModel.get(sm.id) || [];
-    if (allMembers.length === 0) continue; // nothing to bound — the registry entry itself persists regardless (ADR-007's "sector can be empty" precedent)
-    // Only stock/flow ever render in structure view — an auxiliary/
-    // constant/table-function member is hidden by the type filter there, so
-    // it must not pull the box toward wherever it happens to sit in Design;
-    // memberCount below still reports the sector's TOTAL membership, not
-    // just this view's visible subset.
-    const boundingMembers = useStructureNodes ? allMembers.filter(m => STRUCTURE_VIEW_KINDS.includes(m.kind)) : allMembers;
-    if (boundingMembers.length === 0) continue; // none of this sector's members render in the current view
-    const bounds = unionBounds(boundingMembers.map(m => {
-      const posMap = (useStructureNodes && STRUCTURE_VIEW_KINDS.includes(m.kind)) ? sn : gn;
-      return memberBox(m.kind, posMap[m.id] || autoPosition(m.kind, 0), measuredSizeByNodeId?.get(m.id));
-    }));
-    const collapsed = !!layout[sm.id]?.collapsed;
-    const containerNodeId = `subModel:${sm.id}`;
-    containerNodes.push({
-      id: containerNodeId, type: 'subModel',
-      // Not a React Flow drag: a draggable node gets React Flow's `nopan`
-      // class, which would stop the canvas panning anywhere inside a big
-      // expanded box. SubModelNode drives the move itself from its header
-      // (or the whole collapsed box) through data.onGroupDrag*, which move
-      // every member by the same offset (containerMemberMoves). The box is
-      // re-fitted from its members every render, so it has no stored
-      // position of its own. Selectable (opens the Inspector on the
-      // sub-model); its header also handles rename/collapse locally.
-      draggable: false,
-      ...subModelContainerGeometry(bounds, collapsed),
-      // pins (ADR-042): a declared sub-model's ports, drawn on the edge of
-      // its collapsed box. Only computed while collapsed — the expanded box
-      // shows the port members themselves.
-      data: { ...sm, collapsed, memberCount: allMembers.length, pins: collapsed ? collapsedPinsFor(model, sm.id) : [] },
-    });
-  }
-  return containerNodes;
-}
+// The canvas's pure helpers live in their own modules. Re-exported here so
+// existing importers keep working.
+export { MIN_ZOOM, LOW_DETAIL_ZOOM, MID_DETAIL_ZOOM, ALL_VISIBLE_TYPES, PIPE_DEFAULT_MARKER_END } from './canvasConstants.js';
+export { buildGraphFromModel, seedStructureLayout, structureNodesOrSeed } from './modelGraph.js';
+export { computeScrubValues, computeScrubElementValues } from './scrubValues.js';
+export { applySubModelFoldChanges, buildMovedNodesGraphPatch, containerMemberMoves, structurePositionMapKey } from './graphPatches.js';
+export { resolveReconnect } from './resolveReconnect.js';
+export { withFoldOverride } from './viewPrefs.js';
 
 // Kept as a public export for existing geometry consumers and tests.
 export { refitSubModelContainers };
-
-export function buildGraphFromModel(model, { useStructureNodes = false, measuredSizeByNodeId = null, flattenSubModels = false, hiddenSubModelIds = null } = {}) {
-  const gn = model.graph?.nodes || {};
-  // Amounts+Flows view's own persisted layout (see ADR/plan for
-  // graph.structureNodes) -- only stocks/flows ever read from this; every
-  // other kind below (auxiliaries, constants, table functions, annotations)
-  // always reads gn, since they never appear in that view and have no
-  // structure-specific position of their own. Sub-model containers are the
-  // one exception: they're computed from whichever member positions are
-  // actually on screen, so buildSubModelContainers below gets both maps
-  // (see its own comment).
-  // A stock/flow with no structure-view position yet (added before this
-  // view was ever saved, or the map was only partly written) falls back to
-  // its Full-diagram position rather than autoPosition's index stacking, so
-  // one missing entry can't pile nodes on top of each other.
-  const sn = useStructureNodes ? { ...gn, ...(model.graph?.structureNodes || {}) } : gn;
-  const nodes = [], edges = [];
-  const subModelLayout = model.graph?.subModelLayout || {};
-  const hiddenSubModels = hiddenSubModelIds || new Set();
-  // A variable is hidden from the canvas if its sub-model is either
-  // COLLAPSED (folded shut, members tucked behind the container) or fully
-  // HIDDEN (toggled off via the View menu's Sub-models section — see
-  // VisualDesigner's own hiddenSubModelIds state). Unassigned variables use
-  // the null membership bucket. Only hides that bucket too; ordinary
-  // sub-model toggles leave it alone. React Flow hides connected edges
-  // once the node itself carries hidden:true, so pipe/causal-link edges
-  // need no separate handling here.
-  // flattenSubModels is a pure render-time override (see the view-pref
-  // comment in the component): no containers, no COLLAPSE-hidden members —
-  // every sub-model is treated as expanded and flat, regardless of each
-  // one's graph.subModelLayout fold state. It has no effect on
-  // hiddenSubModelIds — a sub-model toggled off stays off whether flattened
-  // or not, same as it stays off in Structure/Stocks & Flows view.
-  const collapsedSubModelIds = flattenSubModels
-    ? new Set()
-    : new Set((model.subModels || []).filter(sm => subModelLayout[sm.id]?.collapsed).map(sm => sm.id));
-  function hiddenIfCollapsed(subModelId) {
-    return collapsedSubModelIds.has(subModelId) || hiddenSubModels.has(subModelId || null) ? { hidden: true } : {};
-  }
-
-  // Containers are pushed first so they render BEHIND every member below —
-  // React Flow draws later array entries on top, and this is the only
-  // z-ordering mechanism needed since containers aren't parented to
-  // anything (see buildSubModelContainers above). Flattened view skips them
-  // entirely — members render ungrouped on the bare canvas.
-  if (!flattenSubModels) nodes.push(...buildSubModelContainers(model, gn, measuredSizeByNodeId, { useStructureNodes, sn, hiddenSubModelIds: hiddenSubModels }));
-
-  (model.stocks || []).forEach((s, i) => nodes.push({ id: s.id, type: 'stock', position: sn[s.id] || autoPosition('stock', i), data: { ...s }, ...hiddenIfCollapsed(s.subModelId) }));
-
-  (model.flows || []).forEach((f, i) => {
-    const stocks = model.stocks || [];
-    const si = f.sourceStockId ? stocks.findIndex(s => s.id === f.sourceStockId) : -1;
-    const di = f.destStockId   ? stocks.findIndex(s => s.id === f.destStockId)   : -1;
-    let def;
-    if (si >= 0 && di >= 0) {
-      const sp = sn[f.sourceStockId] || autoPosition('stock', si);
-      const dp = sn[f.destStockId]   || autoPosition('stock', di);
-      def = { x: (sp.x + dp.x) / 2, y: (sp.y + dp.y) / 2 - 60 };
-    } else { def = autoPosition('flow', i); }
-    nodes.push({ id: f.id, type: 'flow', position: sn[f.id] || def, data: { ...f }, ...hiddenIfCollapsed(f.subModelId) });
-    if (f.sourceStockId) edges.push({ id: `e-${f.sourceStockId}-${f.id}`, source: f.sourceStockId, target: f.id, sourceHandle: 'right', targetHandle: 'left', type: 'pipeFlow', markerEnd: PIPE_MARKER_END });
-    if (f.destStockId)   edges.push({ id: `e-${f.id}-${f.destStockId}`, source: f.id, target: f.destStockId, sourceHandle: 'right', targetHandle: 'left', type: 'pipeFlow', markerEnd: PIPE_MARKER_END });
-  });
-
-  (model.auxiliaries    || []).forEach((a, i)  => nodes.push({ id: a.id,  type: 'auxiliary',     position: gn[a.id]  || autoPosition('auxiliary',    i), data: { ...a }, ...hiddenIfCollapsed(a.subModelId)  }));
-  (model.constants      || []).forEach((c, i)  => nodes.push({ id: c.id,  type: 'constant',      position: gn[c.id]  || autoPosition('constant',     i), data: { ...c }, ...hiddenIfCollapsed(c.subModelId)  }));
-  (model.tableFunctions || []).forEach((tf, i) => nodes.push({ id: tf.id, type: 'tableFunction', position: gn[tf.id] || autoPosition('tableFunction', i), data: { ...tf }, ...hiddenIfCollapsed(tf.subModelId) }));
-  (model.annotations    || []).forEach((an, i) => nodes.push({ id: an.id, type: 'annotation',    position: gn[an.id] || autoPosition('annotation',   i), data: { ...an } }));
-
-  const backedCausalLinkIds = new Set((model.backingLinks || []).filter(bl => bl.targetType === 'causal_link').map(bl => bl.targetId));
-  // Every structural pipe's unordered node pair -- a causal link sharing a
-  // pair with a pipe (e.g. an outflow whose rate depends on its own source
-  // stock, the textbook balancing-loop case) needs to bow to the OPPOSITE
-  // side from that pipe, not just a consistent one. Both PipeFlowEdge.jsx
-  // and CausalLinkEdge.jsx route through the same getFloatingCurvedPath,
-  // whose bow side is now a fixed property of the node pair regardless of
-  // which end is source/target (see edgeGeometry.js) -- without this flag,
-  // a pipe and a causal link between the same pair would both pick that
-  // same canonical side and bow the same way, just by different amounts,
-  // reading as two nearly-parallel lines instead of a separated loop shape.
-  // A pair with NO pipe has nothing to avoid, so it just takes the
-  // canonical side directly.
-  const pipePairs = new Set(edges.filter(e => e.type === 'pipeFlow').map(e => [e.source, e.target].sort().join('|')));
-  // Parallel-link index (0, 1, 2…) per unordered {fromId, toId} pair —
-  // multiple causal links between the same two nodes (e.g. a +/- pair) fan
-  // into visually distinct concentric arcs instead of stacking on top of
-  // each other. See edgeGeometry.js's getFloatingCurvedPath.
-  //
-  // A causal link sharing a node pair with a structural pipe is NOT skipped
-  // here, even when it runs the exact same direction as that pipe:
-  // getFloatingCurvedPath's bow is guaranteed non-zero, so a causal-link
-  // curve is always visually distinguishable from a straight pipe between
-  // the same pair. An earlier version of this code suppressed same-direction
-  // pairs; that was just silently hiding real, correctly-detected causal
-  // links (and their loops) whenever the pipe happened to run the same way
-  // -- exactly the case a user hit with an outflow (population -> deaths)
-  // depending on its own source stock. showCausalLinks (the 🔗 toggle) is
-  // the one and only on/off control now, applied uniformly below regardless
-  // of pipe direction.
-  const parallelIndexByPairKey = {};
-  (model.causalLinks || []).forEach(l => {
-    const pairKey = [l.fromId, l.toId].sort().join('|');
-    const parallelIndex = parallelIndexByPairKey[pairKey] || 0;
-    parallelIndexByPairKey[pairKey] = parallelIndex + 1;
-    // 2G4 (ADR-031/UX-04): l.delay ('none'/'short'/'long', already editable
-    // in InspectorPanel) passed straight through — CausalLinkEdge.jsx does
-    // the actual rendering, this is just plumbing the model attribute onto
-    // the edge, same as polarity/unbacked above.
-    edges.push({ id: l.id, source: l.fromId, target: l.toId, type: 'causalLink', reconnectable: true, data: { polarity: l.polarity, onTogglePolarity: null, unbacked: !backedCausalLinkIds.has(l.id), parallelIndex, opposePipe: pipePairs.has(pairKey), delay: l.delay } });
-  });
-
-  // Ghost/shadow variables — extra placements of an already-built
-  // stock (value-only, ADR-043)/auxiliary/constant/table-function node,
-  // additive over the loops above.
-  // See ghosts.js / docs/decisions/ADR-015-ghost-shadow-variables.md.
-  // Ghosts of a member of a collapsed or hidden sub-model are hidden (same
-  // hiddenIfCollapsed treatment as primaries above) so a collapsed container
-  // never leaves an orphan ghost floating on the bare canvas — its edges
-  // still re-route to the container via buildInstancesByVariableId.
-  nodes.push(...buildGhostNodes(model, { collapsedSubModelIds })
-    .map(n => ({ ...n, ...hiddenIfCollapsed(n.data.subModelId) })));
-
-  return { nodes, edges };
-}
-
-// Amounts+Flows view (Design mode's view switcher, and read-only
-// Flow/Replay's canvas, which always shows this view) has its own
-// persisted layout, model.graph.structureNodes — shared identically
-// between both. buildGraphFromModel already reads it for stocks/flows when
-// useStructureLayout is true; the one remaining gap is a model that's
-// never had this view opened (structureNodes empty/absent), which falls
-// back to an ephemeral balanced structure-layout pass purely for this render —
-// it never writes into model.graph.structureNodes (or model.graph.nodes),
-// so nothing is persisted until seedStructureLayout below actually seeds
-// it (Design mode only — read-only has no onChange to persist through, so
-// it keeps recomputing this fallback on every render for a model that's
-// simply never been visited in Design's Amounts+Flows view).
-//
-// The fallback goes in as the structureNodes map rather than over the built
-// nodes' positions: members of a sub-model are positioned relative to its
-// container, and the container is sized from its members, so both have to
-// be built from the same positions.
-function buildGraphForRender(model, useStructureLayout, measuredSizeByNodeId, flattenSubModels = false, hiddenSubModelIds = null) {
-  const opts = { useStructureNodes: useStructureLayout, measuredSizeByNodeId, flattenSubModels, hiddenSubModelIds };
-  if (!useStructureLayout || Object.keys(model.graph?.structureNodes || {}).length > 0) return buildGraphFromModel(model, opts);
-  const structureNodes = seedStructureLayout(model, { flattenSubModels }) || {};
-  return buildGraphFromModel({ ...model, graph: { ...(model.graph || {}), structureNodes } }, opts);
-}
-
-// Returns the one-time auto-tidied stock+flow position map to seed
-// model.graph.structureNodes with, or null if there's nothing to seed
-// (already seeded, or the model has no stock/flow yet). Reuses
-// the same computeBalancedStructureLayout pass so the persisted seed is
-// pixel-identical to whatever the ephemeral fallback above would already
-// have shown for this model -- switching to Amounts+Flows view the first
-// time never visibly "jumps" at the moment it seeds. Exported for direct
-// unit testing; deliberately model-aware (unlike
-// computeBalancedStructureLayout, which stays pure) since it has to decide WHETHER to
-// seed by reading model.graph itself.
-export function seedStructureLayout(model, options = {}) {
-  if (Object.keys(model.graph?.structureNodes || {}).length > 0) return null;
-  if ((model.stocks || []).length + (model.flows || []).length === 0) return null;
-  return computeBalancedStructureLayout(model, options);
-}
-
-// graph.structureNodes, or — if the Stocks & flows diagram has never been
-// saved — the tidied layout it is currently showing (seedStructureLayout).
-export function structureNodesOrSeed(model, options = {}) {
-  const existing = model.graph?.structureNodes || {};
-  return Object.keys(existing).length > 0 ? existing : (seedStructureLayout(model, options) || {});
-}
-
-// Scrubbed value per node id at a given recorded time-step index — powers
-// the value badge on Stock/Flow/Auxiliary nodes in the "Replay" tab.
-// Subscripted (array) outputs are skipped (a per-element value can't be
-// shown as one badge) rather than guessed at. See
-// docs/decisions/ADR-010-canvas-replay.md.
-export function computeScrubValues(simulationResult, scrubIndex) {
-  const values = {};
-  if (!simulationResult?.timeSeries) return values;
-  for (const [id, series] of Object.entries(simulationResult.timeSeries)) {
-    const v = series[scrubIndex];
-    if (typeof v === 'number') values[id] = v;
-  }
-  return values;
-}
-
-// Per-element values at the scrub index for subscripted (array) outputs —
-// the ones computeScrubValues skips because node badges need one number.
-// The Variable Explorer shows these as a live min–max range instead of
-// falling back to the raw equation (user report: "why are some variables
-// shown as formulae and others as values").
-export function computeScrubElementValues(simulationResult, scrubIndex) {
-  const values = {};
-  if (!simulationResult?.timeSeries) return values;
-  for (const [id, series] of Object.entries(simulationResult.timeSeries)) {
-    const v = series[scrubIndex];
-    if (v && typeof v === 'object' && !Array.isArray(v)) values[id] = v;
-  }
-  return values;
-}
-
-// Trailing window of recent values per node id — used for the inline
-// sparkline on each node in the Replay tab. Subscripted (array) outputs
-// are skipped (same guard as computeScrubValues).
-export function computeScrubHistory(simulationResult, scrubIndex, windowSize = 40) {
-  const history = {};
-  if (!simulationResult?.timeSeries) return history;
-  for (const [id, series] of Object.entries(simulationResult.timeSeries)) {
-    if (series.length === 0) continue;
-    const end = Math.min(scrubIndex + 1, series.length);
-    const start = Math.max(0, end - windowSize);
-    const slice = [];
-    for (let i = start; i < end; i++) {
-      const v = series[i];
-      if (typeof v === 'number') slice.push(v);
-    }
-    if (slice.length >= 2) history[id] = slice;
-  }
-  return history;
-}
-
-function allVariablesForLayout(model) {
-  return [...(model.stocks || []), ...(model.flows || []), ...(model.auxiliaries || []), ...(model.constants || []), ...(model.tableFunctions || [])];
-}
-
-// Which graph.* map a dragged primary node's position should persist into,
-// given its kind and whether Amounts+Flows view is active. Ghosts never
-// reach this -- onNodeDragStop's isGhostNodeId branch handles those via
-// graph.ghosts before this is consulted. Exported for direct unit testing,
-// same rationale as resolveReconnect/resolveNodesDelete below (no test in
-// this suite simulates a real React Flow drag gesture).
-export function structurePositionMapKey(nodeType, structureView) {
-  return structureView && STRUCTURE_VIEW_KINDS.includes(nodeType) ? 'structureNodes' : 'nodes';
-}
-
-// Moved-node kinds whose position the model stores. Containers, clouds and
-// loop chips are derived every render; docked satellites follow their
-// consumer.
-const PERSISTED_POSITION_KINDS = new Set(['stock', 'flow', 'auxiliary', 'constant', 'tableFunction', 'annotation']);
-
-// The graph patch for a finished drag of one or more nodes. Every moved node
-// is written, not only the one under the pointer: React Flow moves the whole
-// selection, and writing just the grabbed node let the rest snap back on the
-// next rebuild (switching view, showing a sub-model, any structural edit).
-// Primaries are pinned, ghosts write their own graph.ghosts entry. In the
-// Stocks & flows diagram, stocks/flows land in graph.structureNodes; if that
-// map has never been saved it starts from the tidied layout the view is
-// showing, so the first drag there doesn't send every other stock/flow back
-// to its Full-diagram position. Exported for direct unit testing.
-export function buildMovedNodesGraphPatch(model, movedNodes, { structureView = false, pinMovedNodes = true, flattenSubModels = false } = {}) {
-  const graph = { ...(model.graph || {}) };
-  const originalGhosts = graph.ghosts || [];
-  let ghosts = originalGhosts;
-  const pinnedByKey = {};
-  const maps = {};
-  const mapFor = key => {
-    if (!maps[key]) {
-      maps[key] = { ...(key === 'structureNodes' ? structureNodesOrSeed(model, { flattenSubModels }) : (graph[key] || {})) };
-    }
-    return maps[key];
-  };
-  for (const n of movedNodes) {
-    if (!n?.position) continue;
-    const pos = { x: n.position.x, y: n.position.y };
-    if (isGhostNodeId(n.id)) {
-      const entryId = ghostEntryIdFromNodeId(n.id);
-      if (!ghosts.some(g => g.id === entryId)) continue;
-      ghosts = ghosts.map(g => (g.id === entryId ? { ...g, x: pos.x, y: pos.y } : g));
-      if (pinMovedNodes) (pinnedByKey[PINS_KEY] = pinnedByKey[PINS_KEY] || []).push(n.id);
-      continue;
-    }
-    if (!PERSISTED_POSITION_KINDS.has(n.type) || n.data?.docked) continue;
-    mapFor(structurePositionMapKey(n.type, structureView))[n.id] = pos;
-    if (pinMovedNodes && n.type !== 'annotation') {
-      const key = pinsKeyFor(n.type, structureView);
-      (pinnedByKey[key] = pinnedByKey[key] || []).push(n.id);
-    }
-  }
-  const pins = Object.fromEntries(Object.entries(pinnedByKey).map(([key, ids]) => [key, pinIds(model, ids, key)]));
-  return {
-    ...graph,
-    ...maps,
-    ...(ghosts !== originalGhosts ? { ghosts } : {}),
-    ...pins,
-  };
-}
-
-// Dragging a sub-model container carries its members with it — whether the
-// box is expanded or collapsed (a collapsed box's members are hidden but
-// still positioned, and the box sits at their top-left). Given the drag-start
-// positions and the nodes React Flow is moving, returns the members' new
-// positions as [{ ...node, position }]. Members already being dragged (part
-// of the same selection) are left to React Flow. In the Stocks & flows
-// diagram only stocks/flows move, since the other kinds keep their Full-
-// diagram positions there. Exported for direct unit testing.
-export function containerMemberMoves(liveNodes, startPositions, draggingNodes, { structureView = false } = {}) {
-  const draggingIds = new Set(draggingNodes.map(n => n.id));
-  const deltaBySubModel = new Map();
-  for (const n of draggingNodes) {
-    if (n.type !== 'subModel') continue;
-    const start = startPositions.get(n.id);
-    if (!start) continue;
-    deltaBySubModel.set(n.id.slice('subModel:'.length), { dx: n.position.x - start.x, dy: n.position.y - start.y });
-  }
-  if (deltaBySubModel.size === 0) return [];
-  const moves = [];
-  for (const n of liveNodes) {
-    if (n.type === 'subModel' || draggingIds.has(n.id)) continue;
-    const delta = deltaBySubModel.get(n.data?.subModelId);
-    if (!delta) continue;
-    if (structureView && !STRUCTURE_VIEW_KINDS.includes(n.type)) continue;
-    const start = startPositions.get(n.id);
-    if (!start) continue;
-    moves.push({ ...n, position: { x: start.x + delta.dx, y: start.y + delta.dy } });
-  }
-  return moves;
-}
-
-// Prepare the fold state and rigid translations before the one onChange.
-// Uses exactly the canvas's build -> satellite docking -> container refit.
-export function applySubModelFoldChanges(model, changes, {
-  structureView = false, measuredSizeByNodeId = null, liveNodes = [], hiddenSubModelIds = null, collapsedSizeById = new Map(), visibleTypes = null, hiddenElementIds = new Set(),
-} = {}) {
-  const layout = { ...(model.graph?.subModelLayout || {}) };
-  for (const [id, collapsed] of Object.entries(changes)) layout[id] = { ...layout[id], collapsed };
-  const proposed = { ...model, graph: { ...(model.graph || {}), subModelLayout: layout } };
-  const liveById = new Map(liveNodes.map(n => [n.id, n]));
-  const baseNodes = buildGraphForRender(proposed, structureView, measuredSizeByNodeId, false, hiddenSubModelIds).nodes.map(n => {
-    const live = liveById.get(n.id);
-    const measured = n.type === 'subModel'
-      ? (n.data.collapsed ? (collapsedSizeById.get(n.id) || (live?.data.collapsed ? live.measured : undefined)) : undefined)
-      : measuredSizeByNodeId?.get(n.id);
-    return measured ? { ...n, measured } : n;
-  });
-  const drawn = refitSubModelContainers(applySatelliteDocking(baseNodes, classifySatelliteConstants(proposed), {
-    visibleTypes: structureView ? STRUCTURE_VIEW_KINDS : visibleTypes, hiddenElementIds,
-  }), {
-    boundingKinds: structureView ? STRUCTURE_VIEW_KINDS : visibleTypes, anchorKinds: structureView ? STRUCTURE_VIEW_KINDS : null, hiddenElementIds,
-  });
-  const pins = new Set(model.graph?.[structureView ? STRUCTURE_PINS_KEY : PINS_KEY] || []);
-  const fixed = fixedSubModels(drawn, pins, new Set(model.graph?.pinnedIds || []), { structureView, boundingKinds: structureView ? STRUCTURE_VIEW_KINDS : visibleTypes, hiddenElementIds });
-  const rects = containerRects(drawn);
-  const registered = new Set((model.subModels || []).map(sm => sm.id));
-  // The independent unassigned region from initial placement also stays clear
-  // when a group expands later. Docked chips follow their existing consumers.
-  const drawnById = new Map(drawn.map(n => [n.id, n]));
-  const visibleKinds = structureView ? new Set(STRUCTURE_VIEW_KINDS) : visibleTypes && new Set(visibleTypes);
-  const obstacles = drawn.filter(n => VARIABLE_LIST_KEY[n.type] && n.type !== 'annotation'
-    && (n.data.docked
-      ? !structureView && !registered.has(visualHostId(n, drawnById)) && !n.hidden
-        && (!visibleKinds || visibleKinds.has(n.type)) && !hiddenElementIds.has(n.id)
-      : !registered.has(n.data.subModelId))).map(n => {
-    if (n.data.docked) return { ...n.position, width: SATELLITE_CHIP_WIDTH, height: SATELLITE_CHIP_HEIGHT };
-    const b = memberBox(n.type, n.position, n.measured);
-    return { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top };
-  });
-  const { moves } = resolveContainerCollisions(rects, Object.keys(changes), fixed, { obstacles });
-  if (!moves.size) return proposed;
-  // Use the pre-docking positions for persistence so even a satellite's
-  // stored position keeps its relative offset. Docking follows its consumer.
-  const dragging = baseNodes.filter(n => n.type === 'subModel' && moves.has(n.data.id)).map(n => {
-    const { dx, dy } = moves.get(n.data.id);
-    return { ...n, position: { x: n.position.x + dx, y: n.position.y + dy } };
-  });
-  const memberMoves = containerMemberMoves(baseNodes, new Map(baseNodes.map(n => [n.id, n.position])), dragging, { structureView });
-  return { ...proposed, graph: buildMovedNodesGraphPatch(proposed, memberMoves, { structureView, pinMovedNodes: false }) };
-}
-
-// React Flow calls onReconnect(oldEdge, newConnection) as two positional
-// arguments (see EdgeUpdateAnchors' onConnectEdge in @xyflow/react), not a
-// single { edge, source, target } object — a previous version of this
-// function destructured `edge` off of `oldEdge` itself (which has no
-// `.edge` property), so `edge` was always undefined and `edge.id` threw,
-// meaning dragging to reconnect ANY edge crashed, not just stock/flow
-// pipes. Returns a partial model patch to merge in, or null for a no-op.
-export function resolveReconnect(model, oldEdge, newConnection) {
-  // A ghost's connection point always represents its underlying variable —
-  // resolve BEFORE the self-loop guard and before anything is written, so
-  // a causal link's stored fromId/toId (and a pipe's stockId) are always
-  // real variable ids, never a ghost id: "which instance is nearest" is a
-  // render-time-only choice (see the causal-link edge remap below), never
-  // stored state. A stock's value-only alias (ADR-043) resolves to the
-  // real stock here too, so a pipe reconnect always writes the real id.
-  const newSource = resolveVariableId(newConnection.source, model);
-  const newTarget = resolveVariableId(newConnection.target, model);
-  if (newSource === newTarget) return null; // same self-loop guard as onConnect
-
-  // Causal link (auxiliary/constant influence arrow).
-  const link = (model.causalLinks || []).find(l => l.id === oldEdge.id);
-  if (link) {
-    // Moving an end onto a pair that already has a link would make a second
-    // identical link (onConnect already refuses that), so refuse the move.
-    if ((model.causalLinks || []).some(l => l.id !== link.id && l.fromId === newSource && l.toId === newTarget)) return null;
-    return { causalLinks: (model.causalLinks || []).map(l =>
-      l.id === oldEdge.id ? { ...l, fromId: newSource, toId: newTarget } : l) };
-  }
-
-  // Stock↔flow pipe — this never worked at all (onReconnect only ever
-  // checked causalLinks). Figure out from the OLD edge which pipe this is
-  // (a "sourceStockId" pipe is stock→flow; a "destStockId" pipe is
-  // flow→stock — see buildGraphFromModel's edge construction above), then
-  // apply the new stock end to the matching field on the flow.
-  const oldSourceIsStock = (model.stocks || []).some(s => s.id === oldEdge.source);
-  const flowId = oldSourceIsStock ? oldEdge.target : oldEdge.source;
-  if (!(model.flows || []).some(f => f.id === flowId)) return null; // not a pipe we recognize
-
-  if (oldSourceIsStock) {
-    const newStockId = newSource === flowId ? newTarget : newSource;
-    if (!(model.stocks || []).some(s => s.id === newStockId)) return null;
-    return { flows: (model.flows || []).map(f => f.id === flowId ? { ...f, sourceStockId: newStockId } : f) };
-  }
-  const newStockId = newTarget === flowId ? newSource : newTarget;
-  if (!(model.stocks || []).some(s => s.id === newStockId)) return null;
-  return { flows: (model.flows || []).map(f => f.id === flowId ? { ...f, destStockId: newStockId } : f) };
-}
 
 // resolveNodesDelete lives in its own pure module (no React) so the Loop
 // MCP server can apply the same deletion cascade the canvas does. Re-exported
 // here so existing importers keep working.
 export { resolveNodesDelete };
 
-function structureKey(model) {
-  return [
-    ...(model.stocks        || []).map(s  => `s:${s.id}:${s.name}`),
-    ...(model.flows         || []).map(f  => `f:${f.id}:${f.name}:${f.sourceStockId}:${f.destStockId}`),
-    ...(model.auxiliaries   || []).map(a  => `a:${a.id}:${a.name}`),
-    ...(model.constants     || []).map(c  => `c:${c.id}:${c.name}:${c.value}`),
-    ...(model.tableFunctions|| []).map(tf => `tf:${tf.id}:${tf.name}`),
-    ...(model.causalLinks   || []).map(l  => `l:${l.id}:${l.polarity}`),
-    ...(model.annotations   || []).map(an => `an:${an.id}:${an.text}:${an.color}`),
-    // Ghost identity only (never x/y) — same convention as every other row
-    // above, which omits position too: dragging a ghost persists through
-    // onNodeDragStop straight into React Flow's own node state, and must not
-    // also retrigger this rebuild. But adding/removing a ghost entry changes
-    // neither an id/name/value already covered above, so without this the
-    // rebuild never fires and the canvas silently drifts from model.graph.ghosts.
-    ...(model.graph?.ghosts || []).map(g => `g:${g.id}:${g.variableId}`),
-    // Sub-model membership/registry/collapse state (ADR-024) — same
-    // rationale as the ghost row above: subModelId doesn't change any
-    // id/name/value already covered, and collapsed state lives in
-    // graph.subModelLayout (not a variable field at all), so without these
-    // rows toggling collapse or regrouping a variable would never retrigger
-    // this rebuild and the canvas would silently drift from
-    // model.subModels/model.graph.subModelLayout.
-    ...[...(model.stocks || []), ...(model.flows || []), ...(model.auxiliaries || []), ...(model.constants || []), ...(model.tableFunctions || [])].map(v => `smm:${v.id}:${v.subModelId || ''}`),
-    ...(model.subModels || []).map(sm => `smr:${sm.id}:${sm.name}:${sm.color}:${sm.headlineVariableId || ''}`),
-    ...Object.entries(model.graph?.subModelLayout || {}).map(([id, l]) => `sml:${id}:${l.collapsed ? 1 : 0}`),
-  ].join('|');
-}
-
 let _idCounter = 0;
 function uid(prefix) { return `${prefix}_${Date.now()}_${_idCounter++}`; }
-
-
-// Per-model "how I like to look at this" view preferences -- the causal-
-// link overlay on/off, which kinds are shown on canvas, and the Design vs
-// Amounts+Flows view. Local to this browser/device only, in localStorage
-// next to explorerWidth/inspectorWidth above -- deliberately NOT part of
-// the model itself: toggling "let me peek at Calculations for a second"
-// shouldn't mark the model dirty, need a Save click, enter undo/redo, or
-// change what a collaborator sees by default. Keyed per model.id (unlike
-// explorerWidth/inspectorWidth's single global key) so different models
-// remember different preferences. A model with no id yet (never saved)
-// can't be meaningfully keyed -- reads/writes are both no-ops in that
-// case, falling back to today's plain defaults.
-// Design and the readOnly Run diagram each keep their own per-model prefs
-// under sibling keys for kinds, overlays, hidden elements and folds - a
-// filter set in Design should not silently change the Run diagram. The
-// diagram/layout choice is the deliberate exception: both read Design's
-// shared `structureView` pref (see loadStructureViewPref) so they always
-// render the same position map (structureNodes vs nodes) and coordinates.
-function viewPrefsKey(modelId, readOnly = false) {
-  if (!modelId) return null;
-  return readOnly ? `sd.runViewPrefs.${modelId}` : `sd.viewPrefs.${modelId}`;
-}
-// Stocks and flows are always shown (they're the backbone, and locking them
-// means the canvas can never be filtered to nothing) — enforced here on
-// read as well as in toggleType, so an older saved pref that hid them is
-// healed rather than honoured.
-const ALWAYS_VISIBLE_KINDS = ['stock', 'flow'];
-function withBackbone(types) {
-  const next = new Set(types);
-  for (const k of ALWAYS_VISIBLE_KINDS) next.add(k);
-  return next;
-}
-function loadViewPrefs(modelId, readOnly = false) {
-  const key = viewPrefsKey(modelId, readOnly);
-  if (!key) return null;
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key));
-    if (!parsed || typeof parsed !== 'object') return null;
-    return {
-      showCausalLinks: !!parsed.showCausalLinks,
-      visibleTypes: Array.isArray(parsed.visibleTypes) ? withBackbone(parsed.visibleTypes) : null,
-      structureView: !!parsed.structureView,
-      flattenSubModels: !!parsed.flattenSubModels,
-      hiddenSubModelIds: Array.isArray(parsed.hiddenSubModelIds) ? new Set(parsed.hiddenSubModelIds) : null,
-      showLoopLabels: typeof parsed.showLoopLabels === 'boolean' ? parsed.showLoopLabels : null,
-      hiddenElementIds: Array.isArray(parsed.hiddenElementIds) ? new Set(parsed.hiddenElementIds) : null,
-      loopEdgesOnly: !!parsed.loopEdgesOnly,
-      // ADR-050: which loops get a label, and how many top loops.
-      loopLabelMode: normalizeLoopLabelMode(parsed.loopLabelMode),
-      loopLabelTopN: normalizeLoopLabelTopN(parsed.loopLabelTopN ?? DEFAULT_LOOP_LABEL_TOP_N),
-      // Run-surface sub-model fold overrides: { [subModelId]: collapsed }.
-      // Only read/written by a readOnly canvas (see withFoldOverride); an
-      // unknown shape is ignored rather than trusted.
-      subModelFoldOverride: parsed.subModelFoldOverride && typeof parsed.subModelFoldOverride === 'object' && !Array.isArray(parsed.subModelFoldOverride)
-        ? Object.fromEntries(Object.entries(parsed.subModelFoldOverride).filter(([, v]) => typeof v === 'boolean'))
-        : null,
-    };
-  } catch { return null; }
-}
-
-// A read-only canvas's own fold state, applied over the model's. The model
-// keeps the author's `graph.subModelLayout` (Design's fold state, and the
-// default for every surface); the override records only where a reviewer
-// deviated in Run — "open this box to see how it works" — so collapsing a
-// box there never edits the model, adds undo history, or changes Design.
-// Returns `model` unchanged when there is no override, so Design (which never
-// writes one) is byte-for-byte the old path.
-const NO_FOLD_OVERRIDE = {};
-export function withFoldOverride(model, override) {
-  const ids = override ? Object.keys(override) : [];
-  if (ids.length === 0) return model;
-  const layout = { ...(model.graph?.subModelLayout || {}) };
-  for (const id of ids) layout[id] = { ...layout[id], collapsed: !!override[id] };
-  return { ...model, graph: { ...(model.graph || {}), subModelLayout: layout } };
-}
-
-// Legacy fallback, read only when a surface has no saved bundle yet, so
-// nobody loses a setting on upgrade: the old single global loop-labels switch.
-function loadLegacyLoopLabels() {
-  try { return localStorage.getItem(LOOP_LABELS_KEY) === 'true'; } catch { return false; }
-}
-
-// Design and the read-only Run diagram share ONE diagram/layout choice:
-// Stocks & flows renders graph.structureNodes, Full renders graph.nodes.
-// Other view prefs (kinds, overlays, hidden elements, folds) stay per-surface,
-// but the diagram must not be independent -- otherwise Design opens its
-// arranged Stocks & flows layout while Run silently defaults to Full and
-// reads the other position map, so the same model looks misaligned.
-// Read from Design's view prefs for both surfaces (ignoring any older Run
-// bundle's own structureView). Design's tab passes openOnStocksAndFlows, which
-// is only the default for a model with no saved choice: it reopens on the
-// diagram the modeller last used; a read-only canvas with no saved Design
-// choice mirrors that default rather than falling back to Full.
-function loadStructureViewPref(modelId, readOnly, openOnStocksAndFlows = false) {
-  const fallback = readOnly || openOnStocksAndFlows;
-  if (!modelId) return fallback;
-  const designPrefs = loadViewPrefs(modelId, false);
-  if (designPrefs && typeof designPrefs.structureView === 'boolean') return designPrefs.structureView;
-  return fallback;
-}
-
-// Run's View menu can still switch diagrams for the session; save that
-// choice onto Design's shared pref (preserving every other Design setting)
-// so returning to Run remembers the same diagram instead of snapping back.
-function saveSharedStructureViewPref(modelId, structureView) {
-  if (!modelId) return;
-  const key = viewPrefsKey(modelId, false);
-  if (!key) return;
-  try {
-    const existing = JSON.parse(localStorage.getItem(key) || '{}');
-    const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
-    localStorage.setItem(key, JSON.stringify({ ...base, structureView: !!structureView }));
-  } catch { /* ignore */ }
-}
-// Design always opens with loop labels off (product decision, October 2026:
-// on a model with many loops they crowd the canvas); they can be switched on
-// for the session from the View menu. The Run diagram keeps remembering its
-// own setting.
-function loadLoopLabelsPref(modelId, readOnly) {
-  if (!readOnly) return false;
-  return loadViewPrefs(modelId, readOnly)?.showLoopLabels ?? loadLegacyLoopLabels();
-}
-
-// Causal links and loop labels are a coupled pair (labels annotate the
-// links): links off ⇒ labels off, labels on ⇒ links on. Saved prefs from
-// before the coupling — and the old global loop-labels switch — can still
-// say "labels on, links off"; heal those to links ON at load, so the
-// labels the user asked for are actually visible. One read returns both
-// values, so the showCausalLinks/showLoopLabels initializers and the
-// model.id re-sync effect can never disagree with each other.
-function loadLinkedOverlayPrefs(modelId, readOnly = false) {
-  const labels = loadLoopLabelsPref(modelId, readOnly);
-  // Design and the read-only Run diagram open with causal links shown when
-  // the surface has no saved view yet; a saved choice (including turning
-  // them off) always wins.
-  const saved = loadViewPrefs(modelId, readOnly);
-  const links = (saved ? !!saved.showCausalLinks : true) || labels;
-  return { links, labels };
-}
-
-// Right panel (RightPanel.jsx — the unified Model/Variable tab panel) UI
-// prefs: its own per-model localStorage key, sibling to viewPrefsKey above
-// but deliberately separate from it — this is right-panel CHROME (width,
-// open/closed, which tab was last active), not canvas rendering
-// preferences, so it stays out of the viewPrefs blob and its effect deps.
-// Only `width` is read/written as of Step 1; `open`/`scope` land in Step 3
-// under the same key (merge-write via loadRightPanelPrefs + spread, same
-// idiom loadViewPrefs uses, so an earlier-saved field
-// never gets clobbered by a later save that doesn't know about it yet).
-function rightPanelPrefsKey(modelId) { return modelId ? `sd.rightPanel.${modelId}` : null; }
-function loadRightPanelPrefs(modelId) {
-  const key = rightPanelPrefsKey(modelId);
-  if (!key) return null;
-  try {
-    const parsed = JSON.parse(localStorage.getItem(key));
-    return (parsed && typeof parsed === 'object') ? parsed : null;
-  } catch { return null; }
-}
-function saveRightPanelPrefs(modelId, patch) {
-  const key = rightPanelPrefsKey(modelId);
-  if (!key) return;
-  try { localStorage.setItem(key, JSON.stringify({ ...loadRightPanelPrefs(modelId), ...patch })); } catch { /* ignore */ }
-}
 
 // Shared empty history, so a node with no run data keeps an equal `data`.
 const NO_HISTORY = [];
@@ -999,7 +216,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // ModelDetail.jsx).
   const [focusInspectorField, setFocusInspectorField] = useState(null);
   const [hoveredLoop, setHoveredLoop] = useState(null);
-  // 2G4: opt-in R/B loop-label overlay toggle (LOOP_LABELS_KEY above).
+  // 2G4: opt-in R/B loop-label overlay toggle (LOOP_LABELS_KEY in viewPrefs.js).
   // Persisted with the other view prefs (per model, per surface) — it used
   // to be one global switch shared by every model and by Design and Run.
   const [showLoopLabels, setShowLoopLabels] = useState(() => loadLoopLabelsPref(model.id, readOnly));
@@ -1089,7 +306,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // equations were overflowing the fixed 220px panel. Width is lifted here
   // (like explorerCollapsed) so the node palette's paletteLeft below can hug
   // the panel's right edge as it changes, and persisted across sessions the
-  // same way the right panel's own width is (see rightPanelPrefsKey above)
+  // same way the right panel's own width is (see rightPanelPrefsKey in viewPrefs.js)
   // — this one stays a single global key rather than per-model, since
   // nothing about the Explorer's content is model-view-specific the way
   // the right panel's Model/Variable scope is.
@@ -1283,7 +500,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // choice always wins.
   // The View menu's Causal links checkbox (both modes) is always a way to
   // widen back out. Restored from this model's saved view
-  // prefs if there are any (see loadViewPrefs above) -- otherwise the
+  // prefs if there are any (see loadViewPrefs in viewPrefs.js) -- otherwise the
   // documented off-by-default.
   const [showCausalLinks, setShowCausalLinks] = useState(() => loadLinkedOverlayPrefs(model.id, readOnly).links);
   const [focusNodeId, setFocusNodeId] = useState(null);
@@ -1413,11 +630,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // Run bundle is ignored on read). A model with no id yet (never saved)
   // skips this silently, same as loadViewPrefs does on read.
   useEffect(() => {
-    const key = viewPrefsKey(model.id, readOnly);
-    if (!key) return;
-    try {
-      localStorage.setItem(key, JSON.stringify({ showCausalLinks, visibleTypes: Array.from(visibleTypes), structureView, flattenSubModels, hiddenSubModelIds: Array.from(hiddenSubModelIds), showLoopLabels, hiddenElementIds: Array.from(hiddenElementIds), loopEdgesOnly, subModelFoldOverride, loopLabelMode, loopLabelTopN }));
-    } catch { /* ignore */ }
+    saveViewPrefs(model.id, readOnly, { showCausalLinks, visibleTypes: Array.from(visibleTypes), structureView, flattenSubModels, hiddenSubModelIds: Array.from(hiddenSubModelIds), showLoopLabels, hiddenElementIds: Array.from(hiddenElementIds), loopEdgesOnly, subModelFoldOverride, loopLabelMode, loopLabelTopN });
   }, [readOnly, model.id, showCausalLinks, visibleTypes, structureView, flattenSubModels, hiddenSubModelIds, showLoopLabels, hiddenElementIds, loopEdgesOnly, subModelFoldOverride, loopLabelMode, loopLabelTopN]);
 
   // Belt-and-suspenders re-sync if this same component instance ever ends

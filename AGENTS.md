@@ -1,3 +1,21 @@
+## Design canvas: pure functions and view preferences out of VisualDesigner.jsx
+**Date:** December 2026 | **Status:** Complete (steps 1 and 2 of 4)
+
+`VisualDesigner.jsx` was 4,703 lines, too long to review and a regular source of
+merge conflicts (27 December code review, item 4). Code moved as it was, with no
+change in behaviour, into modules beside it:
+- `modelGraph.js`: the canvas's nodes and edges from a model.
+- `graphPatches.js`: model changes for moving nodes and folding sub-models.
+- `resolveReconnect.js`, `scrubValues.js`, `canvasConstants.js`.
+- `viewPrefs.js`: every per-model view and right-panel preference in
+  localStorage; the component's one inline write is now `saveViewPrefs`.
+
+`VisualDesigner.jsx` re-exports what tests and other files import from it, so
+none of them change. Next: shortcuts, resizing and menus (step 3), then the
+model-editing actions (step 4). UI only, no MCP change.
+
+---
+
 ## Describe: phone layout works like Interview
 **Date:** December 2026 | **Status:** Complete
 
