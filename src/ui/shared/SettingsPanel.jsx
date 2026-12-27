@@ -13,6 +13,7 @@
 import React, { useEffect, useRef } from 'react';
 import t from './tokens.js';
 import { useTheme, THEME_OPTIONS } from './ThemeContext.jsx';
+import AiKeyPanel from './AiKeyPanel.jsx';
 
 const headingId = 'settings-panel-heading';
 
@@ -37,7 +38,7 @@ export default function SettingsPanel({ isOpen, onClose }) {
   },
     React.createElement('div', {
       ref: dialogRef, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': headingId,
-      style: { background: d.surface, border: `1px solid ${d.border}`, borderRadius: t.radius.lg, width: 'min(360px, 100%)', boxShadow: t.shadow.xl, overflow: 'hidden' },
+      style: { background: d.surface, border: `1px solid ${d.border}`, borderRadius: t.radius.lg, width: 'min(420px, 100%)', boxShadow: t.shadow.xl, overflow: 'hidden' },
     },
       React.createElement('div', {
         style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: `${t.space.md} ${t.space.lg}`, borderBottom: `1px solid ${d.border}` },
@@ -73,6 +74,7 @@ export default function SettingsPanel({ isOpen, onClose }) {
             opt.label,
           ),
         ),
+        React.createElement(AiKeyPanel),
       ),
     ),
   );

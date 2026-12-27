@@ -48,7 +48,8 @@ export function proxyErrorMessage(status, bodyText = '') {
     if (typeof m === 'string') friendly = m.trim();
   } catch { /* not JSON */ }
   if (status === 429) return friendly || AI_LIMIT_MESSAGE;
-  if (status === 402 || status === 502 || status === 503 || status === 504) return friendly || AI_UNAVAILABLE_MESSAGE;
+  if (status === 402 || status === 403) return friendly || AI_UNAVAILABLE_MESSAGE;
+  if (status === 502 || status === 503 || status === 504) return friendly || AI_UNAVAILABLE_MESSAGE;
   return `LLM proxy returned ${status}${bodyText ? `: ${bodyText}` : ''}`;
 }
 
