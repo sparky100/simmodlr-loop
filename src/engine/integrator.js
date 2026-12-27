@@ -32,6 +32,7 @@ import { initialEvaluableAuxNames } from './initialEvaluation.js';
 import { interpolateTable } from './tableInterpolation.js';
 import { wholeDayCountForTime } from './calendarTime.js';
 import { getSubscripts, hasSubscripts, subscriptsEqualOrdered, elementsOfSubscripts } from './subscriptUtils.js';
+import { tooManyStepsMessage } from './runLimits.js';
 
 // Every node left over after Kahn's algorithm has at least one dependency that
 // is also left over (otherwise its in-degree would have hit zero), so walking
@@ -263,6 +264,10 @@ export function runModel(model, config) {
   }
   if (!Number.isFinite((stopTime - startTime) / dt)) {
     throw new Error(`Stop time (${stopTime}), start time (${startTime}) and DT (${dt}) combine to a non-finite step count.`);
+  }
+  {
+    const tooLong = tooManyStepsMessage(startTime, stopTime, dt);
+    if (tooLong) throw new Error(tooLong);
   }
   if (savePer != null && (!Number.isFinite(savePer) || savePer <= 0)) {
     throw new Error(`Save interval (SAVEPER) must be a positive, finite number (got ${savePer}).`);
