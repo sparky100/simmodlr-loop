@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { callLLM } from '../../llm/apiClient.js';
+import { callLLMMessages } from '../../llm/apiClient.js';
 import { getStrategy, STRATEGY_LIST, suggestSwitch } from '../../llm/interview/controller.js';
 import { emptyExtractedState, mergeExtractedStateDelta, collapseFormalisedVariables } from '../../llm/interview/strategyInterface.js';
 import { draftElementList, draftLoops, DRAFT_ROLE_LABELS } from '../../llm/interview/formalisation.js';
@@ -186,15 +186,18 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       }
 
       const strategy = getStrategy(strategyId);
-      const prompt = strategy.buildTurnPrompt({ transcript: priorTranscript, extractedState, recentDeltaSizes, existingModel: model }, userMsg || OPENING_TURN);
+      const turn = strategy.buildTurnMessages({ transcript: priorTranscript, extractedState, recentDeltaSizes, existingModel: model }, userMsg || OPENING_TURN);
       let parsed;
       try {
-        parsed = parseTurnJson(await callLLM(prompt, 1500));
+        parsed = parseTurnJson(await callLLMMessages(turn, 1500));
       } catch (e) {
         if (!(e instanceof SyntaxError)) throw e;
         // The AI's reply wasn't valid JSON - its fault, not the answer's.
-        // Ask once more before giving up.
-        parsed = parseTurnJson(await callLLM(`${prompt}\n\n(Your previous reply was not valid JSON. Reply with ONLY the JSON object described above.)`, 1500));
+        // Ask once more before giving up. Only the last message changes, so
+        // the cached start of the request is reused.
+        const messages = turn.messages.map((m, i) => i === turn.messages.length - 1
+          ? { ...m, content: `${m.content}\n\n(Your previous reply was not valid JSON. Reply with ONLY the JSON object described above.)` } : m);
+        parsed = parseTurnJson(await callLLMMessages({ ...turn, messages }, 1500));
       }
 
       const { state: mergedState, deltaSize } = mergeExtractedStateDelta(extractedRef.current, parsed.extractedDelta || {});
