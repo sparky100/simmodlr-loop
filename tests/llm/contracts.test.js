@@ -12,6 +12,7 @@ describe('buildLlmRequest', () => {
     });
     expect(req).toEqual({
       version: LLM_CONTRACT_VERSION,
+      app: 'loop',
       kind: 'narrative',
       messages: [{ role: 'user', content: 'hello' }],
       maxTokens: 450,
