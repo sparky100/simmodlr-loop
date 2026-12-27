@@ -82,7 +82,7 @@ export default function AIInsightsPanel({ model, result, sensitivityResults = nu
     setLoading(l => ({ ...l, [tab]: true }));
     setErrors(e => ({ ...e, [tab]: null }));
     try {
-      const text = await callLLM(prompt, maxTokens);
+      const text = await callLLM(prompt, maxTokens, { feature: 'results' });
       setTexts(tx => ({ ...tx, [tab]: text }));
     } catch (err) {
       setErrors(e => ({ ...e, [tab]: err.message }));
@@ -97,7 +97,7 @@ export default function AIInsightsPanel({ model, result, sensitivityResults = nu
     setQuestion('');
     setLoading(l => ({ ...l, Ask: true }));
     try {
-      const text = await callLLM(buildResultsQueryPrompt(model, result, q), 450);
+      const text = await callLLM(buildResultsQueryPrompt(model, result, q), 450, { feature: 'ask_model' });
       setQaHistory(h => [...h, { q, a: text }]);
     } catch (_) {
       setQaHistory(h => [...h, { q, a: 'Unable to answer. Please try again.' }]);
@@ -125,7 +125,7 @@ export default function AIInsightsPanel({ model, result, sensitivityResults = nu
     setLoading(l => ({ ...l, Experiments: true }));
     setErrors(e => ({ ...e, Experiments: null }));
     try {
-      const text = await callLLM(buildExperimentProposalsPrompt(model, result), 600);
+      const text = await callLLM(buildExperimentProposalsPrompt(model, result), 600, { feature: 'results' });
       setExperiments(resolveExperiments(model, parseExperimentProposals(text)));
     } catch (err) {
       setErrors(e => ({ ...e, Experiments: err.message }));

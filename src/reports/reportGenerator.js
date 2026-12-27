@@ -65,7 +65,7 @@ export async function buildRunReport(model, result, experimentConfig, runMeta) {
   let recommendations = [];
   try {
     const extras = result ? { loopDominance: computeLoopDominance(model, result) } : {};
-    const text = await callLLM(buildReportRecommendationsPrompt(model, result, extras), 700);
+    const text = await callLLM(buildReportRecommendationsPrompt(model, result, extras), 700, { feature: 'results' });
     recommendations = parseReportRecommendations(text);
   } catch (_) { /* graceful fallback */ }
 

@@ -23,6 +23,19 @@ export const LLM_RESPONSE_FORMATS = Object.freeze({
   JSON: 'json',
 });
 
+// Features an admin can give their own model (Admin > AI Settings). The ids
+// are stored in platform_config 'llm'.featureModels, shared by Flow, Loop and
+// Lens, so never rename one. Whole-model building keeps its own setting
+// (buildModel). Loop sends a feature id from the call site, because most of
+// its prompts share the same request kind.
+export const LLM_FEATURES = Object.freeze([
+  { id: 'help', label: 'Help assistant' },
+  { id: 'results', label: 'Results write-ups' },
+  { id: 'ask_model', label: 'Questions about a model' },
+]);
+
+const FEATURE_IDS = new Set(LLM_FEATURES.map(f => f.id));
+
 const TASK_SET = new Set(Object.values(LLM_TASKS));
 const FORMAT_SET = new Set(Object.values(LLM_RESPONSE_FORMATS));
 
@@ -46,6 +59,7 @@ export function buildLlmRequest({
   maxTokens = 450,
   stream = true,
   responseFormat = LLM_RESPONSE_FORMATS.TEXT,
+  feature,
   cache,
 } = {}) {
   const task = TASK_SET.has(kind) ? kind : LLM_TASKS.NARRATIVE;
@@ -55,6 +69,7 @@ export function buildLlmRequest({
   return {
     version: LLM_CONTRACT_VERSION,
     kind: task,
+    ...(FEATURE_IDS.has(feature) ? { feature } : {}),
     messages: normaliseMessages(messages),
     maxTokens: tokenLimit,
     stream: Boolean(stream),

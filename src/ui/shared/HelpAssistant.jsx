@@ -257,7 +257,7 @@ export function HelpAssistant({ isOpen, onClose, currentTab, currentView, model 
 
     let accumulated = '';
     streamNarrative(
-      { messages, maxTokens: 800 },
+      { messages, maxTokens: 800, feature: 'help' },
       {
         onToken: token => { accumulated += token; setCurrentResponse(accumulated); },
         onComplete: () => {

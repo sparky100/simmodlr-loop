@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getFeedback, updateFeedbackStatus, getPlatformConfig, setPlatformConfig, logAdminAction } from '../../db/models.js';
 import { getLlmProxyStatus } from '../../llm/apiClient.js';
+import { LLM_FEATURES } from '../../llm/contracts.js';
 import t from './tokens.js';
 import { useTheme } from './ThemeContext.jsx';
 import { UsersTab, UsageTab } from './AdminUsageTabs.jsx';
@@ -38,9 +39,16 @@ function relativeTime(dateStr) {
 // object) keeps fields this form doesn't edit — a stored API key when the
 // key box is left blank, settings another app's admin panel added. An
 // empty buildModel removes the field, so build requests fall back to model.
-export function buildLlmConfigValue(stored, { provider, model, temperature, maxTokensPerRun, rateLimitPerHour, buildModel, apiKey }) {
+// featureModels holds this app's per-feature picks ({ featureId: model, '' = same
+// as the main model). Only those ids change; ids another app set stay as stored.
+export function buildLlmConfigValue(stored, { provider, model, temperature, maxTokensPerRun, rateLimitPerHour, buildModel, featureModels, apiKey }) {
   const value = { ...(stored || {}), provider, model, temperature, maxTokensPerRun, rateLimitPerHour };
   if (buildModel) value.buildModel = buildModel; else delete value.buildModel;
+  if (featureModels) {
+    const merged = { ...(value.featureModels || {}) };
+    for (const [id, m] of Object.entries(featureModels)) { if (m) merged[id] = m; else delete merged[id]; }
+    if (Object.keys(merged).length) value.featureModels = merged; else delete value.featureModels;
+  }
   if (apiKey) value.apiKey = apiKey;
   return value;
 }
@@ -75,6 +83,8 @@ function AiSettingsTab({ userId }) {
   // tab) — the proxy sends requests of kind "model_builder" to it. Empty =
   // those requests use the shared model like everything else.
   const [buildModel, setBuildModel] = useState('');
+  // Optional model per feature ({ featureId: model }); a missing id = use `model`.
+  const [featureModels, setFeatureModels] = useState({});
   // The stored row as loaded, so a save keeps fields this form doesn't
   // edit (another app's settings, a stored key) instead of dropping them.
   const [storedCfg, setStoredCfg] = useState({});
@@ -95,6 +105,7 @@ function AiSettingsTab({ userId }) {
         if (cfg) {
           setStoredCfg(cfg);
           setBuildModel(cfg.buildModel || '');
+          setFeatureModels(cfg.featureModels || {});
           setProvider(cfg.provider || 'anthropic');
           setModel(cfg.model || 'claude-sonnet-4-6');
           setTemperature(cfg.temperature ?? 0.3);
@@ -115,7 +126,7 @@ function AiSettingsTab({ userId }) {
     setSaving(true);
     setStatus(null);
     try {
-      const value = buildLlmConfigValue(storedCfg, { provider, model, temperature, maxTokensPerRun: maxTokens, rateLimitPerHour: rateLimit, buildModel, apiKey });
+      const value = buildLlmConfigValue(storedCfg, { provider, model, temperature, maxTokensPerRun: maxTokens, rateLimitPerHour: rateLimit, buildModel, featureModels: Object.fromEntries(LLM_FEATURES.map(f => [f.id, featureModels[f.id] || ''])), apiKey });
       await setPlatformConfig('llm', value, userId);
       logAdminAction('update_config', null, 'llm').catch(() => {}); // best-effort, never blocks the save
       setApiKey('');
@@ -142,7 +153,7 @@ function AiSettingsTab({ userId }) {
       React.createElement('label', { style: labelStyle }, 'Provider'),
       React.createElement('select', {
         value: provider,
-        onChange: e => { setProvider(e.target.value); setModel(LLM_MODELS[e.target.value]?.[0] || ''); setBuildModel(''); },
+        onChange: e => { setProvider(e.target.value); setModel(LLM_MODELS[e.target.value]?.[0] || ''); setBuildModel(''); setFeatureModels({}); },
         style: inputStyle,
       }, ...LLM_PROVIDERS.map(p => React.createElement('option', { key: p.value, value: p.value }, p.label))),
     ),
@@ -160,6 +171,21 @@ function AiSettingsTab({ userId }) {
         ...(LLM_MODELS[provider] || []).map(m => React.createElement('option', { key: m, value: m }, m))),
       React.createElement('p', { style: { margin: '4px 0 0', fontSize: t.fontSize.xs, color: d.textMuted } },
         'Used only when an app generates or edits a whole model in one go (Loop’s Describe tab), where a stronger model gets the structure right first time. Everything else keeps the model above.'),
+    ),
+
+    React.createElement('div', null,
+      React.createElement('div', { style: labelStyle }, 'Model per feature'),
+      ...LLM_FEATURES.map(f => React.createElement('div', { key: f.id, style: { display: 'flex', gap: t.space.sm, alignItems: 'center', marginBottom: t.space.xs } },
+        React.createElement('label', { htmlFor: `ai-feature-${f.id}`, style: { width: 190, fontSize: t.fontSize.sm, color: d.text } }, f.label),
+        React.createElement('select', {
+          id: `ai-feature-${f.id}`, value: featureModels[f.id] || '',
+          onChange: e => setFeatureModels(prev => ({ ...prev, [f.id]: e.target.value })), style: { ...inputStyle, flex: 1 },
+        },
+        React.createElement('option', { value: '' }, 'Same as the model above'),
+        ...(LLM_MODELS[provider] || []).map(m => React.createElement('option', { key: m, value: m }, m))),
+      )),
+      React.createElement('p', { style: { margin: '4px 0 0', fontSize: t.fontSize.xs, color: d.textMuted } },
+        'Lets a cheaper model handle a lighter feature. The setting is shared with Flow and Lens, which use it for the features they have under the same names.'),
     ),
 
     React.createElement('div', null,
