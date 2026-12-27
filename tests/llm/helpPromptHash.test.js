@@ -10,11 +10,12 @@ import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { buildHelpAssistantSystemPrompt } from "../../src/llm/helpAssistant.js";
 
+// Line endings are normalised so a Windows checkout (CRLF guides) hashes like the Linux build the app ships from.
 const EXPECTED_HASH = "804d85381aedd720a1a66d5b8467f5611a2ec20e0fff9d3168b8879283963042";
 
 describe("Help prompt hash known to llm-proxy", () => {
   it("matches the hash registered in the proxy", () => {
-    const hash = createHash("sha256").update(buildHelpAssistantSystemPrompt(), "utf8").digest("hex");
+    const hash = createHash("sha256").update(buildHelpAssistantSystemPrompt().replace(/\r\n/g, "\n"), "utf8").digest("hex");
     expect(hash).toBe(EXPECTED_HASH);
   });
 });
