@@ -1,3 +1,17 @@
+## Design canvas: editing and tidy actions out of VisualDesigner.jsx
+**Date:** December 2026 | **Status:** Complete (step 4 of 4)
+
+`VisualDesigner.jsx` goes from 3,444 to 2,589 lines (4,703 before the split).
+Code moved as it was, with no change in behaviour, into two hooks beside it:
+- `useCanvasEdits.js`: add, connect, delete, duplicate, ghost, rename and
+  assign. Each builds a new model and calls `onChange`.
+- `useTidyLayout.js`: tidy, gentle tidy, reset all and their preview.
+
+Left in the component: selection, focus and view state, sub-model folding (it
+measures live nodes) and the node and edge styling. UI only, no MCP change.
+
+---
+
 ## Design canvas: shortcuts, panel resizing and menus out of VisualDesigner.jsx
 **Date:** December 2026 | **Status:** Complete (step 3 of 4)
 
