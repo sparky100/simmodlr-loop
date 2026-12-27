@@ -68,6 +68,7 @@ export function buildLlmRequest({
 
   return {
     version: LLM_CONTRACT_VERSION,
+    app: "loop",
     kind: task,
     ...(FEATURE_IDS.has(feature) ? { feature } : {}),
     messages: normaliseMessages(messages),
