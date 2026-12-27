@@ -3,6 +3,7 @@
 // Never called directly from UI components — always via this module.
 
 import { supabase } from './supabase.js';
+import { deletePrecomputedResults } from './publishedSimulators.js';
 
 const EMPTY_MODEL_JSON = {
   stocks: [], flows: [], auxiliaries: [], constants: [],
@@ -133,6 +134,10 @@ export function requireChangedRows(result) {
 }
 
 export async function deleteModel(id) {
+  // The published results are public by link and the owner's right to delete
+  // them depends on the model row, so they go first. Best effort: a model
+  // that was never published has none.
+  try { await deletePrecomputedResults(id); } catch { /* storage unavailable: still delete the model */ }
   return requireChangedRows(await supabase.from('sd_models').delete().eq('id', id).select('id'));
 }
 

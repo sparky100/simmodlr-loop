@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { execSync } from 'node:child_process'
+import { visualizer } from 'rollup-plugin-visualizer'
 
 // Baked into the client bundle at build time so the About dialog can show
 // exactly which deploy is running — the app has no other way to tell you
@@ -16,7 +17,15 @@ function getBuildSha() {
 }
 
 export default defineConfig({
-  plugins: [react()],
+  // `npm run analyze` writes dist/stats.html and dist/stats.json: which files
+  // make up each downloaded chunk. Off in normal builds.
+  plugins: [
+    react(),
+    ...(process.env.ANALYZE
+      ? [visualizer({ filename: 'dist/stats.html', template: 'treemap', gzipSize: true }),
+         visualizer({ filename: 'dist/stats.json', template: 'raw-data', gzipSize: true })]
+      : []),
+  ],
   server: {
     port: 5173,
   },

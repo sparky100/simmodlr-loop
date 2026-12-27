@@ -2,15 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { supabase, isSupabaseConfigured } from '../db/supabase.js';
 import { getProfile, getModel } from '../db/models.js';
 import AuthPanel from './auth/AuthPanel.jsx';
-import ModelLibrary from './library/ModelLibrary.jsx';
-import ModelDetail from './ModelDetail.jsx';
-import SimulatorPage from './published/SimulatorPage.jsx';
+import { lazyScreen } from './shared/lazyScreen.jsx';
+const ModelLibrary = lazyScreen(() => import('./library/ModelLibrary.jsx'));
+const ImportLinkDialog = lazyScreen(() => import('./library/ImportLinkDialog.jsx'));
+const ModelDetail = lazyScreen(() => import('./ModelDetail.jsx'));
+const SimulatorPage = lazyScreen(() => import('./published/SimulatorPage.jsx'));
 import { takeHandoffTokens } from './sessionHandoff.js';
 import { useTheme } from './shared/ThemeContext.jsx';
-import ImportLinkDialog from './library/ImportLinkDialog.jsx';
 import { isImportLink, parseImportLink } from '../shared/importLink.js';
-import { findUpdatableTarget, saveImportAsNew, updateModelFromImport } from '../db/importFromLink.js';
-import { validateModel } from '../engine/validator.js';
+// Only needed when someone opens an import link; kept out of the first download.
+const loadImportTools = () => Promise.all([import('../db/importFromLink.js'), import('../engine/validator.js')]);
 import '@xyflow/react/dist/style.css';
 
 // Deep-link routing: Compass and Lens both address a model as
@@ -178,6 +179,7 @@ export default function App() {
     if (!link) return;
     let cancelled = false;
     parseImportLink(link).then(async ({ model, targetId }) => {
+      const [{ findUpdatableTarget }, { validateModel }] = await loadImportTools();
       if (cancelled) return;
       const { errors, warnings } = validateModel(model);
       setPendingImport({ model, targetId, errors, warnings, target: null, targetReason: null, checkingTarget: !!targetId });
@@ -262,11 +264,13 @@ export default function App() {
     ...pendingImport,
     onClose: () => setPendingImport(null),
     onSaveNew: async () => {
+      const { saveImportAsNew } = await import('../db/importFromLink.js');
       const saved = await saveImportAsNew(pendingImport.model, session.user.id);
       setPendingImport(null);
       openModel(saved.id, 'visual');
     },
     onUpdate: async () => {
+      const { updateModelFromImport } = await import('../db/importFromLink.js');
       const saved = await updateModelFromImport(pendingImport.target, pendingImport.model, session.user.id);
       setPendingImport(null);
       setModelEpoch(n => n + 1);

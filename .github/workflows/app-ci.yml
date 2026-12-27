@@ -70,7 +70,7 @@ jobs:
           node-version: "22"
           cache: 'npm'
       - run: npm ci
-      - name: Apply migrations 001-023 and run RLS, trigger and RPC tests
+      - name: Apply every migration and run RLS, trigger and RPC tests
         run: npm run test:db
       - name: Start PostgREST for real client tests
         run: |
@@ -179,3 +179,23 @@ jobs:
       - run: npm ci
       - name: Engine benchmark register
         run: npm run bench
+
+  audit:
+    name: Dependency advisories (report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Lists known advisories in the app's and the MCP server's dependencies in
+    # the log. It never fails the pull request: most advisories arrive through
+    # tools the product does not run, and a red build for something nobody can
+    # fix that day teaches people to ignore the build.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: App dependencies
+        run: npm audit || true
+      - name: MCP server dependencies
+        working-directory: mcp
+        run: npm audit || true

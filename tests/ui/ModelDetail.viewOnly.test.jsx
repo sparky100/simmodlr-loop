@@ -50,7 +50,7 @@ describe('ModelDetail — someone else’s model', () => {
     expect(screen.getByText(/changes aren’t saved/)).toBeTruthy();
     expect(screen.queryByText('Access & Sharing')).toBeNull();
     expect(screen.queryByText('Versions')).toBeNull();
-    expect(screen.getByTestId('execute-shell').dataset.viewOnly).toBe('true');
+    expect((await screen.findByTestId('execute-shell', {}, { timeout: 10000 })).dataset.viewOnly).toBe('true');
   });
 
   test('Make a copy duplicates it into my library and opens the copy', async () => {

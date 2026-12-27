@@ -222,3 +222,59 @@ describe('get_published_simulator payload (022)', () => {
     for (const f of ["'resultsFingerprint'", "'includesEvidence'", "'offerDownloads'", "'headlineOutputs'", "'publicNotes'", "'exposedScenarios'"]) expect(sql, f).toContain(f);
   });
 });
+
+// ── Unpublishing removes the stored results from the public bucket ───────
+describe('stored results are removed when a simulator goes away', () => {
+  function fakeStorage(tree) {
+    const removed = [];
+    const storage = { from: () => ({
+      list: async (path) => ({ data: (tree[path] || []).map(name => ({ name })), error: null }),
+      remove: async (paths) => { removed.push(...paths); return { error: null }; },
+    }) };
+    return { storage, removed };
+  }
+
+  test('deletePrecomputedResults removes every file under every fingerprint of the model', async () => {
+    vi.resetModules();
+    const { storage, removed } = fakeStorage({ m1: ['fpA', 'fpB'], 'm1/fpA': ['baseline.json.gz', 'c1.json.gz'], 'm1/fpB': ['baseline.json.gz'] });
+    vi.doMock('../../src/db/supabase.js', () => ({ supabase: { storage } }));
+    const { deletePrecomputedResults } = await import('../../src/db/publishedSimulators.js');
+    expect((await deletePrecomputedResults('m1')).error).toBeNull();
+    expect(removed.sort()).toEqual(['m1/fpA/baseline.json.gz', 'm1/fpA/c1.json.gz', 'm1/fpB/baseline.json.gz']);
+  });
+
+  test('unpublishing removes the files before the row, and keeps the row if the files cannot go', async () => {
+    vi.resetModules();
+    const order = [];
+    const storage = { from: () => ({ list: async () => ({ data: [{ name: 'fp' }], error: null }), remove: async () => { order.push('files'); return { error: { message: 'storage down' } }; } }) };
+    const eq = vi.fn(async () => { order.push('row'); return { error: null }; });
+    vi.doMock('../../src/db/supabase.js', () => ({ supabase: { storage, from: () => ({ delete: () => ({ eq }) }) } }));
+    const { deleteSimulatorSettings } = await import('../../src/db/publishedSimulators.js');
+    const res = await deleteSimulatorSettings('m1');
+    expect(res.error.message).toBe('storage down');
+    expect(order).toEqual(['files']);
+  });
+
+  test('switching a simulator off removes its stored results and clears the fingerprint', async () => {
+    vi.resetModules();
+    const { storage, removed } = fakeStorage({ m1: ['fp'], 'm1/fp': ['baseline.json.gz'] });
+    const update = vi.fn(() => ({ eq: async () => ({ error: null }) }));
+    const select = () => ({ single: async () => ({ data: { model_id: 'm1', enabled: false }, error: null }) });
+    vi.doMock('../../src/db/supabase.js', () => ({ supabase: { storage, from: () => ({ upsert: () => ({ select }), update }) } }));
+    const { saveSimulatorSettings } = await import('../../src/db/publishedSimulators.js');
+    const { error } = await saveSimulatorSettings('m1', { enabled: false });
+    expect(error).toBeNull();
+    expect(removed).toEqual(['m1/fp/baseline.json.gz']);
+    expect(update).toHaveBeenCalledWith({ results_fingerprint: null });
+  });
+
+  test('switching on or saving an enabled simulator leaves stored results alone', async () => {
+    vi.resetModules();
+    const { storage, removed } = fakeStorage({ m1: ['fp'], 'm1/fp': ['baseline.json.gz'] });
+    const select = () => ({ single: async () => ({ data: { model_id: 'm1', enabled: true }, error: null }) });
+    vi.doMock('../../src/db/supabase.js', () => ({ supabase: { storage, from: () => ({ upsert: () => ({ select }) }) } }));
+    const { saveSimulatorSettings } = await import('../../src/db/publishedSimulators.js');
+    await saveSimulatorSettings('m1', { enabled: true });
+    expect(removed).toEqual([]);
+  });
+});

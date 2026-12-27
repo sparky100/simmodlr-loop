@@ -38,7 +38,8 @@ function setup() {
 }
 async function open() {
   const result = render(<ModelDetail modelId="m1" userId="u1" initialModelView="model" initialAuthoringMode="forms" onBackToLibrary={() => {}} />);
-  fireEvent.click(await screen.findByRole('tab', { name: 'Causal Links' }));
+  // The Define editor loads on demand, so the first appearance can take a moment.
+  fireEvent.click(await screen.findByRole('tab', { name: 'Causal Links' }, { timeout: 10000 }));
   return result;
 }
 test('Define deletion participates in Undo/Redo and persists through the existing model save/reload path', async () => {

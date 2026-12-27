@@ -41,6 +41,7 @@ function decodeJwt(token) {
  * Starts a small HTTP server in front of PostgREST:
  *   /auth/v1/user  -> answers from the bearer JWT (the only auth endpoint
  *                     src/db/comments.js calls)
+ *   /storage/v1/object/* -> an empty bucket (list and remove answer [])
  *   /rest/v1/*     -> forwarded to PostgREST with the prefix stripped
  */
 export async function startSupabaseProxy(postgrestUrl, { resolveUser } = {}) {
@@ -104,6 +105,16 @@ export async function startSupabaseProxy(postgrestUrl, { resolveUser } = {}) {
         id: claims.sub, email: claims.email || '', aud: 'authenticated', role: claims.role || 'authenticated',
         app_metadata: {}, user_metadata: {}, created_at: new Date(0).toISOString(),
       }));
+      return;
+    }
+
+    // Storage: there is no storage server here, only an empty bucket. The
+    // client lists a model's result folder and removes what it finds when a
+    // simulator is switched off or unpublished.
+    if (req.url.startsWith('/storage/v1/object/')) {
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('[]');
       return;
     }
 

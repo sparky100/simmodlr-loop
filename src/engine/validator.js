@@ -22,6 +22,7 @@ import { flattenSubscriptedModel } from './subscriptFlatten.js';
 import { outputsOf } from './outputGroups.js';
 import { shapeFindings, thinVariableFindings, findingWarning } from './formulaShape.js';
 import { summarisePolarityUncertainty, polarityUncertaintyWarning } from './polarityUncertainty.js';
+import { tooManyStepsMessage } from './runLimits.js';
 
 // W2 reads time constants that are named constants, not only literal numbers:
 // the build rules forbid numbers inside equations, so a model that follows
@@ -240,6 +241,15 @@ export function validateModel(modelJson, { errorsOnly = false } = {}) {
   if (experimentDefaults.dt !== undefined && experimentDefaults.dt !== null) {
     if (Number(experimentDefaults.dt) <= 0) {
       errors.push('Experiment: DT must be positive.');
+    }
+  }
+
+  // A run with an absurd number of steps would exhaust the tab's memory.
+  {
+    const dtv = Number(experimentDefaults.dt ?? 0.25);
+    if (dtv > 0) {
+      const tooLong = tooManyStepsMessage(experimentDefaults.startTime ?? 0, experimentDefaults.stopTime ?? 100, dtv);
+      if (tooLong) errors.push(`Experiment: ${tooLong}`);
     }
   }
 

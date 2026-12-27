@@ -164,4 +164,16 @@ describeDb('get_published_simulator and published payload', () => {
       /row-level security/i,
     );
   });
+  test('an owner can list and delete the files under their own model, nobody else can see or remove them', async () => {
+    const name = `${world.modelId}/abc123/baseline.json.gz`;
+    await client.query("insert into storage.objects(bucket_id, name) values ('published-results', $1)", [name]);
+    const seen = async who => (await db.as(who, "select name from storage.objects where bucket_id = 'published-results' and name like $1", [`${world.modelId}/%`])).rows.length;
+    expect(await seen(world.owner)).toBe(1);
+    expect(await seen(world.editor)).toBe(0);
+    expect(await seen(world.stranger)).toBe(0);
+    await db.as(world.editor, "delete from storage.objects where bucket_id = 'published-results' and name = $1", [name]);
+    expect(await seen(world.owner)).toBe(1);
+    await db.as(world.owner, "delete from storage.objects where bucket_id = 'published-results' and name = $1", [name]);
+    expect(await seen(world.owner)).toBe(0);
+  });
 });

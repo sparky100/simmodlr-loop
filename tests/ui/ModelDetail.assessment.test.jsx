@@ -61,7 +61,7 @@ describe('Overview → Assess wiring', () => {
   test('keeps the existing Step Check across tab changes and invalidates it after editing', async () => {
     await open();
     fireEvent.click(screen.getByRole('tab', { name: 'Run' }));
-    fireEvent.click(screen.getByText('Finish main run'));
+    fireEvent.click(await screen.findByText('Finish main run', {}, { timeout: 10000 }));
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     fireEvent.click(screen.getByTestId('assess-check-step'));
     await waitFor(() => expect(screen.getByTestId('assess-check-step').textContent).toMatch(/Check again/));
@@ -81,7 +81,7 @@ describe('Overview → Assess wiring', () => {
     broken.flows[0].equation = 'missing_variable';
     await open(broken);
     fireEvent.click(screen.getByRole('button', { name: /model cannot run — review in Model panel/ }));
-    expect(screen.getByText('Health destination 1')).toBeTruthy();
+    expect(await screen.findByText('Health destination 1', {}, { timeout: 10000 })).toBeTruthy();
     expect(calls).not.toHaveBeenCalled();
   });
 });
