@@ -11,10 +11,10 @@ function proxyUrl() {
 }
 
 async function callProxy(payload) {
-  const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token;
-  if (!token) return { ok: false, message: 'Sign in to manage your AI key.' };
   try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) return { ok: false, message: 'Sign in to manage your AI key.' };
     const res = await fetch(proxyUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -37,4 +37,31 @@ export async function fetchUserAiKeyStatus() {
   const { data, error } = await supabase.from('user_llm_keys').select('provider,last4,checked_at').maybeSingle();
   if (error || !data) return { set: false };
   return { set: true, last4: data.last4 };
+}
+
+// How the AI access policy applies to this person now: { mode, hasKey, used,
+// limit, daysLeft, startsOn }, or null when it can't be read (then say nothing).
+export async function fetchAiPolicyStatus() {
+  const r = await callProxy({ action: "ai_status" });
+  return r.ok ? r : null;
+}
+
+const fmtDate = iso => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+
+// One plain sentence about the person's AI access, or "" when there is nothing to say.
+export function describeAiPolicy(s) {
+  if (!s) return "";
+  if (s.mode === "blocked") return "AI features are switched off for your account. Help is still free.";
+  if (s.hasKey) return "AI requests are running on your own key.";
+  if (s.startsOn) {
+    return s.mode === "key_required"
+      ? `From ${fmtDate(s.startsOn)}, AI other than Help will need your own Anthropic key.`
+      : `From ${fmtDate(s.startsOn)}, you'll get a free trial of AI requests, then you'll need your own Anthropic key.`;
+  }
+  if (s.mode === "key_required") return "AI other than Help needs your own Anthropic key. Add one below.";
+  if (s.mode === "taster") {
+    const left = Math.max(0, (s.limit ?? 0) - (s.used ?? 0));
+    return `Free trial: ${s.used} of ${s.limit} requests used, ${s.daysLeft} days left. ${left === 0 || s.daysLeft === 0 ? "The trial is over. " : ""}Add your own key to keep going.`;
+  }
+  return "";
 }

@@ -2,9 +2,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import AiKeyPanel from '../../src/ui/shared/AiKeyPanel.jsx';
 
-const { status, save, remove } = vi.hoisted(() => ({ status: vi.fn(), save: vi.fn(), remove: vi.fn() }));
+const { status, save, remove, policy } = vi.hoisted(() => ({ status: vi.fn(), save: vi.fn(), remove: vi.fn(), policy: vi.fn() }));
 vi.mock('../../src/llm/userKey.js', () => ({
   fetchUserAiKeyStatus: status, saveUserAiKey: save, removeUserAiKey: remove,
+  fetchAiPolicyStatus: policy,
+  describeAiPolicy: s => (s ? `policy:${s.mode}` : ''),
 }));
 
 describe('AiKeyPanel', () => {
@@ -45,5 +47,12 @@ describe('AiKeyPanel', () => {
     await waitFor(() => expect(remove).toHaveBeenCalled());
     expect(await screen.findByText('Key removed.')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Save key' })).toBeTruthy();
+  });
+
+  it('shows the trial / own-key sentence when the policy says something', async () => {
+    status.mockResolvedValue({ set: false });
+    policy.mockResolvedValue({ mode: 'taster' });
+    render(<AiKeyPanel />);
+    expect((await screen.findByTestId('ai-policy-line')).textContent).toBe('policy:taster');
   });
 });
