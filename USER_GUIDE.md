@@ -259,6 +259,8 @@ Nothing changes in the model during the interview. The draft pane shows the **Pu
 
 Draw, templates and imports still create models directly in their own way; you can switch to **Interview** or **Describe** later if you get stuck, or vice versa.
 
+**Using your own AI key.** Help is always free. For the design and analysis AI (Describe, Interview and the rest) you can use your own Anthropic key: open **Settings** (the gear in the header), find **Your AI key**, paste the key and choose **Save key**. It is checked with Anthropic, stored encrypted, and never shown again (only its last four characters). **Remove key** deletes it. The same key works in Flow and Lens, because the three apps share your sign-in.
+
 ## 11. Advanced features you can ignore at first
 
 Everything below exists for larger or more rigorous models. None of it is required for a basic model, and several of these panels appear automatically once your model has any data for them — you didn't have to open a menu to trigger them.
