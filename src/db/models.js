@@ -117,8 +117,23 @@ export async function updateModelField(id, updates, expectedVersion = null) {
   return updateModel(id, updates, first.error.latest.row_version);
 }
 
+// A write that changes nothing is a failure. Row-level security does not
+// reject a refused update or delete: it quietly matches zero rows and reports
+// no error, so a refused removal looks like a success. Ask for the changed
+// rows back and treat an empty answer as "refused". Callers show `error` and
+// change the screen only when it is null. See tests/ui/dbWritesChecked.test.js.
+export const REFUSED_MESSAGE = 'the change was refused (you may no longer have permission, or it no longer exists)';
+export function requireChangedRows(result) {
+  if (!result || result.error) return result;
+  const rows = result.data;
+  if (rows == null || (Array.isArray(rows) && rows.length === 0)) {
+    return { data: null, error: { message: REFUSED_MESSAGE, code: 'NO_ROWS_CHANGED' } };
+  }
+  return result;
+}
+
 export async function deleteModel(id) {
-  return supabase.from('sd_models').delete().eq('id', id);
+  return requireChangedRows(await supabase.from('sd_models').delete().eq('id', id).select('id'));
 }
 
 // Duplicates a model: its full model_json (equations, evidence, notes, goals,
@@ -241,7 +256,7 @@ export async function updateCollaboratorRole(id, role) {
 }
 
 export async function removeCollaborator(id) {
-  return supabase.from('sd_model_collaborators').delete().eq('id', id);
+  return requireChangedRows(await supabase.from('sd_model_collaborators').delete().eq('id', id).select('id'));
 }
 
 // ── Runs ──────────────────────────────────────────────────────────────────────
@@ -375,7 +390,7 @@ export async function renameModelVersion(id, label) {
 }
 
 export async function deleteModelVersion(id) {
-  return supabase.from('sd_model_versions').delete().eq('id', id);
+  return requireChangedRows(await supabase.from('sd_model_versions').delete().eq('id', id).select('id'));
 }
 
 // ── Scenarios ─────────────────────────────────────────────────────────────────

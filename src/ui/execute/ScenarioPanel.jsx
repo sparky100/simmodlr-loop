@@ -96,6 +96,7 @@ function ScenarioForm({ model, initialValues, onSubmit, onCancel, proposal = fal
   const [name, setName] = useState(initialValues?.name || '');
   const [description, setDescription] = useState(initialValues?.description || '');
   const [needsReason, setNeedsReason] = useState(false);
+  const [nameError, setNameError] = useState('');
   const [checked, setChecked] = useState(() => Object.fromEntries(Object.keys(initOverrides).map(id => [id, true])));
   const [values, setValues] = useState(() => ({ ...initOverrides }));
   // A display-only filter over which rows are shown — never touches
@@ -118,6 +119,9 @@ function ScenarioForm({ model, initialValues, onSubmit, onCancel, proposal = fal
       if (checked[id] && values[id] !== undefined && values[id] !== '') overrides[id] = Number(values[id]);
     }
     if (!name.trim() || Object.keys(overrides).length === 0) return;
+    // Comparisons label the unchanged model "Baseline"; a scenario with that
+    // name would be confused with it (matched by label).
+    if (name.trim().toLowerCase() === BASELINE_LABEL.toLowerCase()) { setNameError(`"${BASELINE_LABEL}" is the unchanged model in comparisons. Choose another name.`); return; }
     // A proposal without a reason is a bare diff; the reason is what the
     // owner reads first.
     if (proposal && !description.trim()) { setNeedsReason(true); return; }
@@ -127,7 +131,8 @@ function ScenarioForm({ model, initialValues, onSubmit, onCancel, proposal = fal
   return (
     <div style={{ border: `1px solid ${d.border}`, borderRadius: t.radius.md, padding: t.space.md, marginBottom: t.space.lg }}>
       <span style={{ ...labelStyle, color: d.textMuted }}>Scenario name</span>
-      <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Aggressive expansion" style={{ ...selectStyle, marginBottom: t.space.md }} />
+      <input type="text" value={name} onChange={e => { setName(e.target.value); if (nameError) setNameError(''); }} placeholder="e.g. Aggressive expansion" style={{ ...selectStyle, marginBottom: nameError ? t.space.xs : t.space.md }} />
+      {nameError && <p role="alert" style={{ color: d.danger, fontSize: t.fontSize.xs, margin: `0 0 ${t.space.md}` }}>{nameError}</p>}
       <span style={{ ...labelStyle, color: d.textMuted }}>{proposal ? 'Why do you propose this? (required)' : 'Description (optional)'}</span>
       <textarea
         value={description} onChange={e => { setDescription(e.target.value); setNeedsReason(false); }} rows={proposal ? 3 : 2}

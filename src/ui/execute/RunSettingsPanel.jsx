@@ -176,13 +176,13 @@ export default function RunSettingsPanel({ model, isMobile, onChange, lastRunMet
         </label>
         <label style={fieldLabelStyle}>
           Stop time
-          <input type="number" min={1} value={ed.stopTime ?? ''} onChange={e => update({ stopTime: Number(e.target.value) })} style={fieldControlStyle} />
+          <input type="number" min={1} value={ed.stopTime ?? ''} onChange={e => update({ stopTime: e.target.value === '' ? undefined : Number(e.target.value) })} style={fieldControlStyle} />
         </label>
         <label style={fieldLabelStyle}>
           DT
           <input type="number" step="any" min="0" value={ed.dt ?? ''}
             ref={input => input?.setCustomValidity(input.value !== '' && Number(input.value) <= 0 ? 'DT must be greater than zero.' : '')}
-            onChange={e => update({ dt: Number(e.target.value) })} style={fieldControlStyle} />
+            onChange={e => update({ dt: e.target.value === '' ? undefined : Number(e.target.value) })} style={fieldControlStyle} />
         </label>
         <label style={fieldLabelStyle} title="How often results are recorded — a whole multiple of DT. Blank records every DT step.">
           Save interval (blank = every DT)
@@ -312,7 +312,7 @@ export default function RunSettingsPanel({ model, isMobile, onChange, lastRunMet
         )}
         <label style={fieldLabelStyle}>
           Warmup
-          <input type="number" min={0} value={ed.warmupPeriod ?? ''} onChange={e => update({ warmupPeriod: Number(e.target.value) })} style={fieldControlStyle} />
+          <input type="number" min={0} value={ed.warmupPeriod ?? ''} onChange={e => update({ warmupPeriod: e.target.value === '' ? undefined : Number(e.target.value) })} style={fieldControlStyle} />
         </label>
         <label style={fieldLabelStyle}>
           Seed

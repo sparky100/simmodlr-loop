@@ -363,7 +363,7 @@ export default function ModelTestsPanel({ model, onChange, result, resultContext
                       type="number"
                       step="any"
                       value={o.expected ?? ''}
-                      onChange={e => updateTest(o.id, { expected: Number(e.target.value) })}
+                      onChange={e => updateTest(o.id, { expected: e.target.value === '' ? undefined : Number(e.target.value) })}
                       title="The expected value"
                       style={{ width: '68px', padding: '3px 5px', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, background: d.inputBg, color: d.text, fontSize: t.fontSize.xs }}
                     />

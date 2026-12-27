@@ -34,6 +34,24 @@ function extractResponseText(payload) {
 // the person something they can act on instead of a 401.
 export const SIGN_IN_REQUIRED = 'Sign in to use the AI features.';
 
+// Wording for a refused or failed AI call. The proxy answers 429 when a usage
+// limit is hit and may answer with a JSON body carrying its own plain-English
+// `message` (and when the limit resets); show that when it is there. Other
+// statuses keep the technical form, which is what support needs to see.
+export const AI_LIMIT_MESSAGE = 'You have reached the AI usage limit for now. Please wait a little and try again.';
+export const AI_UNAVAILABLE_MESSAGE = 'The AI service is not available right now. Please try again in a few minutes.';
+
+export function proxyErrorMessage(status, bodyText = '') {
+  let friendly = '';
+  try {
+    const m = JSON.parse(bodyText)?.message;
+    if (typeof m === 'string') friendly = m.trim();
+  } catch { /* not JSON */ }
+  if (status === 429) return friendly || AI_LIMIT_MESSAGE;
+  if (status === 402 || status === 502 || status === 503 || status === 504) return friendly || AI_UNAVAILABLE_MESSAGE;
+  return `LLM proxy returned ${status}${bodyText ? `: ${bodyText}` : ''}`;
+}
+
 export async function callLLM(prompt, maxTokens = 450, { feature } = {}) {
   const { data: { session } } = await supabase.auth.getSession();
   const accessToken = session?.access_token;
@@ -58,8 +76,7 @@ export async function callLLM(prompt, maxTokens = 450, { feature } = {}) {
   });
 
   if (!resp.ok) {
-    const err = await resp.text();
-    throw new Error(`LLM proxy returned ${resp.status}: ${err}`);
+    throw new Error(proxyErrorMessage(resp.status, await resp.text()));
   }
 
   const payload = await resp.json();
@@ -81,7 +98,7 @@ export async function callLLMMessages({ messages, cache }, maxTokens = 450) {
       responseFormat: LLM_RESPONSE_FORMATS.TEXT, cache,
     })),
   });
-  if (!resp.ok) throw new Error(`LLM proxy returned ${resp.status}: ${await resp.text()}`);
+  if (!resp.ok) throw new Error(proxyErrorMessage(resp.status, await resp.text()));
   return extractResponseText(await resp.json());
 }
 
@@ -185,7 +202,7 @@ export async function streamNarrative(prompt, { onToken, onComplete, onError, si
     if (!resp.ok) {
       let detail = '';
       try { detail = await resp.text(); } catch { /* ignore */ }
-      throw new Error(`LLM proxy returned ${resp.status}${detail ? `: ${detail}` : ''}`);
+      throw new Error(proxyErrorMessage(resp.status, detail));
     }
 
     if (!resp.body?.getReader) {

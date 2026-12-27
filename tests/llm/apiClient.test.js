@@ -8,7 +8,7 @@ vi.mock('../../src/db/supabase.js', () => ({
   },
 }));
 
-import { callLLM, getLlmProxyStatus, streamNarrative, callModelBuilder, SIGN_IN_REQUIRED } from '../../src/llm/apiClient.js';
+import { callLLM, getLlmProxyStatus, streamNarrative, callModelBuilder, SIGN_IN_REQUIRED, AI_LIMIT_MESSAGE, AI_UNAVAILABLE_MESSAGE, proxyErrorMessage } from '../../src/llm/apiClient.js';
 import { supabase } from '../../src/db/supabase.js';
 
 function jsonResponse(body, ok = true, status = 200) {
@@ -64,6 +64,30 @@ describe('callLLM', () => {
       ok: false, status: 400, text: () => Promise.resolve('At least one LLM message is required'),
     });
     await expect(callLLM('hi', 100)).rejects.toThrow('LLM proxy returned 400: At least one LLM message is required');
+  });
+});
+
+describe('friendly proxy errors', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const fail = (status, body) => { global.fetch = vi.fn().mockResolvedValue({ ok: false, status, text: () => Promise.resolve(body) }); };
+
+  test('429 reads as a usage limit, not a status code', async () => {
+    fail(429, 'Rate limit exceeded');
+    await expect(callLLM('hi', 100)).rejects.toThrow(AI_LIMIT_MESSAGE);
+  });
+  test('uses the proxy\'s own plain-English message when it sends one', async () => {
+    fail(429, JSON.stringify({ message: 'Daily AI allowance used. Resets at 00:00 UTC.' }));
+    await expect(callLLM('hi', 100)).rejects.toThrow('Daily AI allowance used. Resets at 00:00 UTC.');
+  });
+  test('503 and 402 read as the AI being unavailable', async () => {
+    fail(503, 'upstream');
+    await expect(callLLM('hi', 100)).rejects.toThrow(AI_UNAVAILABLE_MESSAGE);
+    fail(402, '');
+    await expect(callLLM('hi', 100)).rejects.toThrow(AI_UNAVAILABLE_MESSAGE);
+  });
+  test('proxyErrorMessage keeps the technical form for other statuses', () => {
+    expect(proxyErrorMessage(400, 'bad')).toBe('LLM proxy returned 400: bad');
+    expect(proxyErrorMessage(500)).toBe('LLM proxy returned 500');
   });
 });
 
@@ -164,8 +188,8 @@ describe('callModelBuilder', () => {
   });
 
   test('rejects when the proxy returns an error', async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, text: () => Promise.resolve('not configured') });
-    await expect(callModelBuilder('x')).rejects.toThrow(/503/);
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve('not configured') });
+    await expect(callModelBuilder('x')).rejects.toThrow(/500/);
   });
 });
 

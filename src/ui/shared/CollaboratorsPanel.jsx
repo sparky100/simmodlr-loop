@@ -39,12 +39,24 @@ export default function CollaboratorsPanel({ modelId, userId, onClose, inline = 
   }
 
   async function handleRoleChange(id, newRole) {
-    await updateCollaboratorRole(id, newRole);
+    setError(null);
+    const { error: err } = (await updateCollaboratorRole(id, newRole)) || {};
+    if (err) {
+      // The dropdown is controlled by `c.role`, so leaving the list alone puts it back.
+      setError(`Could not change that person's role: ${err.message || 'the change was refused'}.`);
+      return;
+    }
     setCollaborators(cs => cs.map(c => c.id === id ? { ...c, role: newRole } : c));
   }
 
   async function handleRemove(id) {
-    await removeCollaborator(id);
+    setError(null);
+    const { error: err } = (await removeCollaborator(id)) || {};
+    if (err) {
+      // They keep their access, so they stay listed.
+      setError(`Could not remove that person, so they still have access: ${err.message || 'the change was refused'}.`);
+      return;
+    }
     setCollaborators(cs => cs.filter(c => c.id !== id));
   }
 
