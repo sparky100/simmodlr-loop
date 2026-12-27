@@ -1,3 +1,20 @@
+## Design canvas: shortcuts, panel resizing and menus out of VisualDesigner.jsx
+**Date:** December 2026 | **Status:** Complete (step 3 of 4)
+
+`VisualDesigner.jsx` goes from 3,916 to 3,445 lines. Code moved as it was, with
+no change in behaviour, into files beside it:
+- `useResizablePanels.js`: drag and arrow-key resizing of the Variable Explorer
+  and the Inspector, with the remembered widths.
+- `useCanvasShortcuts.js`: Escape, Ctrl/Cmd+D and Ctrl+Home/End.
+- `CanvasMenus.jsx`: the canvas, node and dropped-link menus and the causal-link
+  popover. The canvas still owns which one is open.
+- `CanvasNotices.jsx`: the replay badges and the link prompt.
+- `panels/InspectorDock.jsx`: the phone sheet and the sidebar around the Inspector.
+
+Next: the model-editing actions (step 4). UI only, no MCP change.
+
+---
+
 ## Design canvas: pure functions and view preferences out of VisualDesigner.jsx
 **Date:** December 2026 | **Status:** Complete (steps 1 and 2 of 4)
 

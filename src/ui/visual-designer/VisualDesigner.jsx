@@ -10,7 +10,6 @@ import AnnotationNode from './nodes/AnnotationNode.jsx';
 import CausalLinkEdge from './edges/CausalLinkEdge.jsx';
 import PipeFlowEdge from './edges/PipeFlowEdge.jsx';
 import { PIPE_STROKE_COLOR } from './edges/pipeStyle.js';
-import CausalLinkEditPopover from './edges/CausalLinkEditPopover.jsx';
 import ConfirmDeleteDialog from '../shared/ConfirmDeleteDialog.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import { useLoopRanking } from '../shared/useLoopRanking.js';
@@ -20,8 +19,6 @@ import { LoopCodesContext, buildLoopCodes, withLoopCode, loopNameWithCode, loopC
 import RightPanel from './panels/RightPanel.jsx';
 import { avoidPinnedObstacles, modelLayoutNodes, pinnedConflicts } from './fixedObstacles.js';
 import { containerRects, containerConflicts, fixedSubModels, refitSubModelContainers } from './subModelCollisions.js';
-import RightPanelRail from './panels/RightPanelRail.jsx';
-import ContextMenu from './ContextMenu.jsx';
 import VariableExplorer, { elementRangeValue } from './VariableExplorer.jsx';
 import NodePalette, { paletteItems } from './panels/NodePalette.jsx';
 import GuidedAddFlow from './GuidedAddFlow.jsx';
@@ -46,7 +43,7 @@ import FocusedDependencyView from './FocusedDependencyView.jsx';
 import { loopTargetId } from './focusedLoopGraph.js';
 import { viewPresetState } from './viewPresets.js';
 import { computeAutoLayout, nodeDim } from './autoLayout.js';
-import { buildDropConnectModel, dropConnectMenu } from './dropConnect.js';
+import { buildDropConnectModel } from './dropConnect.js';
 import { renameVariableEverywhere, planVariableDelete } from '../../engine/variableUsage.js';
 import SubModelNode from './nodes/SubModelNode.jsx';
 import CloudNode from './nodes/CloudNode.jsx';
@@ -61,7 +58,7 @@ import { NODE_SHAPES, autoPosition } from './nodeShapes.js';
 import { buildCollapsedPinMap } from './subModelPins.js';
 import { computeLayoutMetrics, buildLayoutMetricsInput } from './layoutMetrics.js';
 import { classifySatelliteConstants, applySatelliteDocking, isDockedSatelliteEdge, chipRowExtent } from './satellites.js';
-import { isPinned, pinIds, unpinIds, pinsKeyFor, subModelVariableIds, PINS_KEY, STRUCTURE_PINS_KEY } from './pinning.js';
+import { isPinned, unpinIds, pinsKeyFor, PINS_KEY, STRUCTURE_PINS_KEY } from './pinning.js';
 import { edgeCrossesLane } from './laneLayout.js';
 import { computeFlowPeaks, computeFlowRates, computeStockTrends, flowIdOfPipe } from './replayMotion.js';
 import { runSDAwareLayoutPipeline } from './layoutPipeline.js';
@@ -73,6 +70,11 @@ import { computeScrubValues, computeScrubElementValues, computeScrubHistory } fr
 import { applySubModelFoldChanges, buildMovedNodesGraphPatch, containerMemberMoves } from './graphPatches.js';
 import { resolveReconnect } from './resolveReconnect.js';
 import { ALWAYS_VISIBLE_KINDS, NO_FOLD_OVERRIDE, loadLinkedOverlayPrefs, loadLoopLabelsPref, loadRightPanelPrefs, loadStructureViewPref, loadViewPrefs, saveRightPanelPrefs, saveSharedStructureViewPref, saveViewPrefs, withFoldOverride } from './viewPrefs.js';
+import { useExplorerResize, useInspectorResize } from './useResizablePanels.js';
+import { useCanvasShortcuts } from './useCanvasShortcuts.js';
+import { PaneMenu, ConnectDropMenu, NodeMenu, EdgeMenu } from './CanvasMenus.jsx';
+import { ReplayBadges, LinkPrompt } from './CanvasNotices.jsx';
+import { InspectorSheet, InspectorSidebar } from './panels/InspectorDock.jsx';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
 import { useMediaQuery } from '../shared/useMediaQuery.js';
@@ -302,66 +304,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // Also starts collapsed when embedded to show one loop (Run → Dominance),
   // where the small canvas is the point.
   const [explorerCollapsed, setExplorerCollapsed] = useState(isMobile || !!highlightLoopId);
-  // Horizontally resizable (desktop/tablet only) — long variable names and
-  // equations were overflowing the fixed 220px panel. Width is lifted here
-  // (like explorerCollapsed) so the node palette's paletteLeft below can hug
-  // the panel's right edge as it changes, and persisted across sessions the
-  // same way the right panel's own width is (see rightPanelPrefsKey in viewPrefs.js)
-  // — this one stays a single global key rather than per-model, since
-  // nothing about the Explorer's content is model-view-specific the way
-  // the right panel's Model/Variable scope is.
-  const EXPLORER_WIDTH_MIN = 160;
-  const EXPLORER_WIDTH_MAX = 480;
-  const [explorerWidth, setExplorerWidth] = useState(() => {
-    try {
-      const saved = Number(localStorage.getItem('sd.explorerWidth'));
-      if (saved >= EXPLORER_WIDTH_MIN && saved <= EXPLORER_WIDTH_MAX) return saved;
-    } catch { /* ignore */ }
-    return 220;
-  });
-  const explorerDragRef = useRef(null); // { startX, startWidth }
-  // Pointer Events (not mouse-only) so this works on touch/tablet — the
-  // panel is pitched as "horizontally resizable (desktop/tablet)", but a
-  // mouse-only drag is unreliable/non-functional on a touch-only tablet.
-  // onExplorerResizeMove/End are wrapped in useCallback with an empty dep
-  // array so they keep the SAME function identity for the component's whole
-  // lifetime (see TableTab.jsx's column-resize fix for the full reasoning:
-  // without this, unmounting mid-drag after any re-render would remove
-  // listeners that don't match what's actually attached, leaking a live
-  // window listener).
-  const onExplorerResizeMove = useCallback((e) => {
-    const r = explorerDragRef.current;
-    if (!r) return;
-    // Dragging right (increasing clientX) grows the panel — the handle
-    // sits on its right edge.
-    const next = Math.min(EXPLORER_WIDTH_MAX, Math.max(EXPLORER_WIDTH_MIN, r.startWidth + (e.clientX - r.startX)));
-    setExplorerWidth(next);
-  }, []);
-  const onExplorerResizeEnd = useCallback(() => {
-    if (!explorerDragRef.current) return;
-    explorerDragRef.current = null;
-    window.removeEventListener('pointermove', onExplorerResizeMove);
-    window.removeEventListener('pointerup', onExplorerResizeEnd);
-    window.removeEventListener('pointercancel', onExplorerResizeEnd);
-    setExplorerWidth(w => { try { localStorage.setItem('sd.explorerWidth', String(w)); } catch { /* ignore */ } return w; });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  function onExplorerResizeStart(e) {
-    e.preventDefault();
-    explorerDragRef.current = { startX: e.clientX, startWidth: explorerWidth };
-    window.addEventListener('pointermove', onExplorerResizeMove);
-    window.addEventListener('pointerup', onExplorerResizeEnd);
-    window.addEventListener('pointercancel', onExplorerResizeEnd);
-  }
-  // Unmount-safety net: if this component unmounts mid-drag (e.g. switching
-  // models), the drag-start listeners above would otherwise stay attached
-  // to window forever (until some unrelated pointerup fires anywhere in the
-  // app) since nothing else would ever call onExplorerResizeEnd.
-  useEffect(() => () => {
-    window.removeEventListener('pointermove', onExplorerResizeMove);
-    window.removeEventListener('pointerup', onExplorerResizeEnd);
-    window.removeEventListener('pointercancel', onExplorerResizeEnd);
-  }, [onExplorerResizeMove, onExplorerResizeEnd]);
+  const { explorerWidth, onExplorerResizeStart, adjustExplorerWidth } = useExplorerResize();
   // Dev-only layout-metrics console hook (Loop Canvas Layout ticket series,
   // see docs/decisions/ADR-025-layout-metrics-and-fixtures.md) — no
   // in-app UI, just window.__loopLayoutMetrics() from devtools while the
@@ -379,15 +322,6 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     window.__loopLayoutMetrics = (m = model) => computeLayoutMetrics(buildLayoutMetricsInput(m, m.graph?.nodes || {}));
     return () => { delete window.__loopLayoutMetrics; };
   }, [model]);
-  // Keyboard equivalent for the resize handle (role="separator" below) —
-  // dragging was previously the only way to resize either panel.
-  function adjustExplorerWidth(delta) {
-    setExplorerWidth(w => {
-      const next = Math.min(EXPLORER_WIDTH_MAX, Math.max(EXPLORER_WIDTH_MIN, w + delta));
-      try { localStorage.setItem('sd.explorerWidth', String(next)); } catch { /* ignore */ }
-      return next;
-    });
-  }
   // Right panel: a persistent collapsible sidebar on tablet/desktop, but a
   // fixed bottom sheet on phones (a 280px sidebar would eat most of a
   // phone-width screen) that opens automatically on node selection instead
@@ -397,84 +331,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
   // model.id-switch reset effect, both further down, alongside
   // rightPanelScope's own persistence.
   const [inspectorOpen, setInspectorOpen] = useState(() => loadRightPanelPrefs(model.id)?.open ?? true);
-  // Horizontally resizable (desktop/tablet only) — long equations,
-  // descriptions, and variable names in dropdowns were overflowing a
-  // narrow panel. Default ~360px (wide enough for the new RightPanel's
-  // Model tab content, not just the Inspector); min 300px; max is 50% of
-  // the CANVAS area (wrapperRef's own width, read at drag-time below), not
-  // 50% of the viewport — so the bound scales with the actual space this
-  // panel is competing with, not the Explorer/palette alongside it.
-  // Persisted per model (sd.rightPanel.<modelId>, see loadRightPanelPrefs
-  // above) rather than the single global key this used to use, so
-  // switching models restores THAT model's last width, not whichever
-  // model happened to save last.
-  const INSPECTOR_WIDTH_MIN = 300;
-  const INSPECTOR_WIDTH_DEFAULT = 360;
-  // Fallback used only when wrapperRef isn't measurable yet (e.g. jsdom,
-  // which never lays out real pixel dimensions) — 1280 * 0.5 = 640,
-  // deliberately the same number this bound used to be hardcoded to, so
-  // existing behavior in an unmeasured environment doesn't regress.
-  function inspectorWidthMax() {
-    const canvasWidth = wrapperRef.current?.clientWidth || 1280;
-    return Math.max(INSPECTOR_WIDTH_MIN, Math.round(canvasWidth * 0.5));
-  }
-  const [inspectorWidth, setInspectorWidth] = useState(() => {
-    const saved = loadRightPanelPrefs(model.id)?.width;
-    if (saved >= INSPECTOR_WIDTH_MIN) return saved;
-    return INSPECTOR_WIDTH_DEFAULT;
-  });
-  const [resizingInspector, setResizingInspector] = useState(false);
-  const inspectorDragRef = useRef(null); // { startX, startWidth }
-
-  // Same Pointer Events + stable-identity + unmount-cleanup treatment as the
-  // Explorer resize above (see its comment for the full reasoning).
-  const onInspectorResizeMove = useCallback((e) => {
-    const r = inspectorDragRef.current;
-    if (!r) return;
-    // Dragging left (decreasing clientX) grows the panel — the handle
-    // sits on its left edge, since the panel itself is docked right.
-    const next = Math.min(inspectorWidthMax(), Math.max(INSPECTOR_WIDTH_MIN, r.startWidth + (r.startX - e.clientX)));
-    setInspectorWidth(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const onInspectorResizeEnd = useCallback(() => {
-    if (!inspectorDragRef.current) return;
-    inspectorDragRef.current = null;
-    setResizingInspector(false);
-    window.removeEventListener('pointermove', onInspectorResizeMove);
-    window.removeEventListener('pointerup', onInspectorResizeEnd);
-    window.removeEventListener('pointercancel', onInspectorResizeEnd);
-    setInspectorWidth(w => { saveRightPanelPrefs(model.id, { width: w }); return w; });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  function onInspectorResizeStart(e) {
-    e.preventDefault();
-    inspectorDragRef.current = { startX: e.clientX, startWidth: inspectorWidth };
-    setResizingInspector(true);
-    window.addEventListener('pointermove', onInspectorResizeMove);
-    window.addEventListener('pointerup', onInspectorResizeEnd);
-    window.addEventListener('pointercancel', onInspectorResizeEnd);
-  }
-  useEffect(() => () => {
-    window.removeEventListener('pointermove', onInspectorResizeMove);
-    window.removeEventListener('pointerup', onInspectorResizeEnd);
-    window.removeEventListener('pointercancel', onInspectorResizeEnd);
-  }, [onInspectorResizeMove, onInspectorResizeEnd]);
-  function adjustInspectorWidth(delta) {
-    setInspectorWidth(w => {
-      const next = Math.min(inspectorWidthMax(), Math.max(INSPECTOR_WIDTH_MIN, w + delta));
-      saveRightPanelPrefs(model.id, { width: next });
-      return next;
-    });
-  }
-  // Switching models (not just mounting) restores THAT model's saved width
-  // — same rationale/placement as the showCausalLinks/visibleTypes/etc.
-  // reset a few lines below for viewPrefs.
-  useEffect(() => {
-    const saved = loadRightPanelPrefs(model.id)?.width;
-    setInspectorWidth(saved >= INSPECTOR_WIDTH_MIN ? saved : INSPECTOR_WIDTH_DEFAULT);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model.id]);
+  const { inspectorWidth, resizingInspector, onInspectorResizeStart, adjustInspectorWidth } = useInspectorResize(model.id, wrapperRef);
   // Right panel open/closed and last scope (Model vs Variable) — same
   // per-model sd.rightPanel.<modelId> blob as width above, written on
   // every change so the very next reload (or model switch) restores
@@ -1428,27 +1285,7 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     return new Set((hiddenDepsByNodeId.get(focusNodeId) || []).map(dep => dep.id));
   }, [focusNodeId, hiddenDepsByNodeId]);
 
-  // Escape exits focus mode, and un-picks a selected loop (the same as the
-  // "Show all" chip beside the toolbar).
   const loopPicked = selectedType === 'feedbackLoop' && !!selectedId;
-  useEffect(() => {
-    if (!focusNodeId && !loopPicked) return;
-    function onKey(e) {
-      if (e.key !== 'Escape') return;
-      setFocusNodeId(null);
-      if (loopPicked) deselect();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [focusNodeId, loopPicked]);
-
-  // Escape cancels an in-progress "Add causal link…" pick
-  useEffect(() => {
-    if (!linkingFromId && !linkMode) return;
-    function onKey(e) { if (e.key === 'Escape') { if (linkingFromId) setLinkingFromId(null); else setLinkMode(false); } }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [linkingFromId, linkMode]);
 
   // Toggle node type visibility
   function toggleType(kind) {
@@ -2229,57 +2066,10 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
     setSelectedNodeIds(new Set());
   }
 
-  // Ctrl/Cmd+D duplicate (R30/Part A) — the only prior paths were the
-  // right-click menu, InspectorPanel's Duplicate button, and
-  // SelectionToolbar's bulk button; Delete already has a keyboard path
-  // (React Flow's own deleteKeyCode) but Duplicate didn't. Mirrors
-  // whichever of the two selection models is active: a multi-selection
-  // (Shift-drag/Ctrl-click, selectedNodeIds) takes priority, falling back
-  // to the single Inspector-driven selection (selectedId/selectedType).
-  // preventDefault so this overrides the browser's own Ctrl+D
-  // (bookmark-page) binding. `model`/`onChange` are in the dependency
-  // array (not just the selection state) so this never captures a stale
-  // closure over an old model after an edit that didn't also change
-  // selection — duplicateNode/duplicateSelectedNodes both close over model.
-  useEffect(() => {
-    if (readOnly) return;
-    function onKey(e) {
-      if (e.key.toLowerCase() !== 'd' || !(e.ctrlKey || e.metaKey)) return;
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
-      if (selectedNodeIds.size > 0) { e.preventDefault(); duplicateSelectedNodes(); }
-      else if (selectedId && selectedType) { e.preventDefault(); duplicateNode(selectedId, selectedType); }
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [readOnly, selectedNodeIds, selectedId, selectedType, model, onChange]);
-
-  // Ctrl+Home / Ctrl+End collapse/expand the selected sub-model (draw.io's
-  // own binding for the same action — ADR-024). Deliberately NOT gated on
-  // readOnly, unlike every other keyboard shortcut in this file: collapsing
-  // is a view action that must keep working in Run/Flow-replay (see
-  // toggleSubModelCollapsed's own comment).
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key !== 'Home' && e.key !== 'End') return;
-      if (!(e.ctrlKey || e.metaKey)) return;
-      if (selectedType !== 'subModel' || !selectedId) return;
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
-      const subModelId = selectedId.slice('subModel:'.length);
-      const layout = model.graph?.subModelLayout || {};
-      const isCollapsed = !!layout[subModelId]?.collapsed;
-      // Home collapses, End expands — idempotent either way (pressing
-      // Ctrl+Home on an already-collapsed sub-model is a no-op, not a
-      // toggle), matching draw.io's own non-toggling binding.
-      if ((e.key === 'Home' && !isCollapsed) || (e.key === 'End' && isCollapsed)) {
-        e.preventDefault();
-        toggleSubModelCollapsed(subModelId);
-      }
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selectedId, selectedType, model, onChange]); // eslint-disable-line react-hooks/exhaustive-deps
+  useCanvasShortcuts({
+    readOnly, model, onChange, selectedId, selectedType, selectedNodeIds, focusNodeId, setFocusNodeId, loopPicked, deselect,
+    linkingFromId, setLinkingFromId, linkMode, setLinkMode, duplicateNode, duplicateSelectedNodes, toggleSubModelCollapsed,
+  });
 
   // Sub-models exist on stock/flow/auxiliary/constant/table-function — only
   // sticky-note annotations are silently skipped rather than erroring, same
@@ -3278,71 +3068,14 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
           />
         )}
 
-        {/* Replay time badge — only in Flow/Replay readOnly mode, positioned
-            on the left but always clearing the Variable Explorer. */}
-        {replayTimeBadge && (
-          <div
-            style={{
-              position: 'absolute', top: '12px', left: badgeLeft, zIndex: 20,
-              background: d.surfaceAlt, border: `1px solid ${d.accent}44`,
-              borderRadius: t.radius.md, padding: '6px 4px',
-              // Fixed width AND a single non-wrapping line: without both, a
-              // digit count that changes as t scrubs (or a date suffix
-              // that only sometimes fits) occasionally wraps onto a second
-              // line, growing/shrinking the pill's height every few frames
-              // -- distracting during playback. Overflow just clips with an
-              // ellipsis rather than resizing the box.
-              width: '110px', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-              fontSize: '15px', fontWeight: 'bold', color: d.accent,
-              fontFamily: t.fontMono, fontVariantNumeric: 'tabular-nums', boxShadow: t.shadow.sm, pointerEvents: 'none',
-            }}
-          >{replayTimeBadge}</div>
-        )}
-        {/* Replay: which loop is in charge right now, under the time badge.
-            Coloured by loop type (the same R/B colours as polarity), wraps
-            to two lines on a phone rather than covering the canvas. */}
-        {replayTimeBadge && replayLoop?.caption && (
-          <div
-            data-testid="replay-loop-caption"
-            style={{
-              position: 'absolute', top: '56px', left: badgeLeft, zIndex: 20,
-              maxWidth: `min(320px, calc(100% - ${badgeLeft} - 72px))`,
-              background: d.surfaceAlt, border: `1px solid ${replayLoopColor}66`, borderLeft: `4px solid ${replayLoopColor}`,
-              borderRadius: t.radius.md, padding: '5px 8px', boxShadow: t.shadow.sm, pointerEvents: 'none',
-              fontSize: '12px', lineHeight: 1.3, color: d.text,
-            }}
-          >
-            <div style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-              <span style={{ fontWeight: 700, color: replayLoopColor }}>{replayLoop.caption.lead}</span>{' '}{replayLoop.caption.name}
-            </div>
-          </div>
-        )}
-
-        {/* "Add causal link…" in-progress banner — top-center so it doesn't
-            collide with the Variable Explorer (left) or the analysis/loops
-            overlay stack (right). Matches the ringed nodes in styledNodes
-            above; the Cancel button and Escape both back out the same way. */}
+        <ReplayBadges
+          replayTimeBadge={replayTimeBadge} replayLoop={replayLoop} replayLoopColor={replayLoopColor} badgeLeft={badgeLeft}
+        />
         {(linkingFromId || linkMode) && !readOnly && (
-          <div
-            role="status"
-            style={{
-              // On phones the toolbar (with the Link button) sits top-right,
-              // so the prompt goes just under it rather than over it.
-              position: 'absolute', top: isMobile ? '64px' : '12px', left: '50%', transform: 'translateX(-50%)', zIndex: 20,
-              display: 'flex', alignItems: 'center', gap: t.space.sm, maxWidth: 'calc(100% - 24px)',
-              background: d.surfaceAlt, border: `1px solid ${d.accent}`,
-              borderRadius: t.radius.md, padding: '6px 8px 6px 14px',
-              fontSize: t.fontSize.sm, color: d.text, boxShadow: t.shadow.sm,
-            }}
-          >
-            <span>{linkingFromId
-              ? `Now tap what ${linkSourceName} affects. Tap ${linkSourceName} again to cancel.`
-              : 'Link mode: tap a variable to start a link.'}</span>
-            <button
-              onClick={() => { if (linkingFromId) setLinkingFromId(null); else setLinkMode(false); }}
-              style={{ minHeight: 44, padding: '4px 10px', background: 'none', border: `1px solid ${d.border}`, borderRadius: t.radius.sm, color: d.textMuted, cursor: 'pointer', fontSize: t.fontSize.xs, flexShrink: 0 }}
-            >{linkingFromId ? 'Cancel' : 'Done'}</button>
-          </div>
+          <LinkPrompt
+            linkingFromId={linkingFromId} setLinkingFromId={setLinkingFromId} setLinkMode={setLinkMode}
+            linkSourceName={linkSourceName} isMobile={isMobile}
+          />
         )}
 
         {/* Guided variable creation — the "+ Add" button in NodePalette opens
@@ -3612,184 +3345,35 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
         )}
 
         {!readOnly && paneMenu && (
-          <ContextMenu
-            x={paneMenu.x} y={paneMenu.y} onClose={() => setPaneMenu(null)}
-            items={[
-              ...items.map(item => ({ label: item.label, onClick: () => addNode(item.kind, paneMenu.flowPos) })),
-              'divider',
-              { label: 'Fit view', onClick: () => rfInstance?.fitView({ padding: 0.2 }) },
-              // In the Stocks & flows diagram the tidy must go through
-              // handleStructureTidy — handleSDAwareLayout writes the FULL
-              // map (graph.nodes), which this view reads only as a
-              // fallback, so the right tidy either snapped back on the next
-              // rebuild or leaked Full-diagram positions into view.
-              { label: 'Re-layout', onClick: () => (structureView ? handleStructureTidy() : handleSDAwareLayout()) },
-            ]}
+          <PaneMenu
+            items={items} paneMenu={paneMenu} setPaneMenu={setPaneMenu} addNode={addNode} rfInstance={rfInstance}
+            structureView={structureView} handleStructureTidy={handleStructureTidy} handleSDAwareLayout={handleSDAwareLayout}
           />
         )}
-
-        {/* Connection dropped on empty canvas → offer to create the missing
-            destination there. Inferred kind (per dropConnect.js) is listed
-            first; the rest are one click away too. */}
         {!readOnly && pendingConnectDrop && (
-          <ContextMenu
-            x={pendingConnectDrop.x} y={pendingConnectDrop.y}
-            onClose={() => setPendingConnectDrop(null)}
-            items={dropConnectMenu(pendingConnectDrop.sourceKind).map(kind => ({
-              label: `Add ${NODE_LABELS[kind]?.singular || kind}`,
-              onClick: () => createNodeFromDrop(kind),
-            }))}
+          <ConnectDropMenu
+            pendingConnectDrop={pendingConnectDrop} setPendingConnectDrop={setPendingConnectDrop}
+            createNodeFromDrop={createNodeFromDrop}
           />
         )}
-
-        {nodeMenu && (!readOnly || nodeMenu.nodeType === 'subModel') && (() => {
-          const isGhost = isGhostNodeId(nodeMenu.nodeId);
-          const variableId = resolveVariableId(nodeMenu.nodeId, model);
-          const filterItems = nodeMenu.nodeType === 'subModel' ? [
-            { label: 'Show only this sub-model', title: 'Filter the diagram to this sub-model', onClick: () => applyViewPreset('oneSubModel', nodeMenu.nodeId.slice('subModel:'.length)) },
-            ...(hiddenSubModelIds.size > 0 ? [{ label: 'Show all', onClick: () => applyViewPreset('everything') }] : []),
-          ] : [];
-          if (readOnly) return <ContextMenu x={nodeMenu.x} y={nodeMenu.y} onClose={() => setNodeMenu(null)} items={filterItems} />;
-          const items = [
-            ...filterItems,
-            ...(filterItems.length ? ['divider'] : []),
-            ...(VARIABLE_LIST_KEY[nodeMenu.nodeType] || nodeMenu.nodeType === 'subModel'
-              ? (nodeMenu.fromInspector ? [] : [{ label: 'Locate on canvas', onClick: () => focusOnCanvas(nodeMenu.nodeId, nodeMenu.nodeType) }])
-              : []),
-            ...(VARIABLE_LIST_KEY[nodeMenu.nodeType]
-              ? [
-                // The Inspector header already offers Explore, so its More
-                // menu does not repeat it; the canvas menu still needs it.
-                ...(nodeMenu.fromInspector ? [] : [{ label: 'Explore connections', onClick: () => openFocus(nodeMenu.nodeId) }]),
-                { label: 'Highlight neighbours', onClick: () => setFocusNodeId(nodeMenu.nodeId) },
-              ]
-              : []),
-            // Arms linkingFromId — the next node clicked completes the link
-            // (onNodeClick above). The only other way to add a causal link
-            // is an undiscoverable drag-from-node-edge gesture; this is the
-            // discoverable, click-based, touch-friendly equivalent.
-            { label: 'Add causal link…', onClick: () => setLinkingFromId(nodeMenu.nodeId) },
-          ];
-          // Hides the variable (with its ghosts) from this view, or every
-          // selected variable when this node is part of a multi-selection.
-          if (VARIABLE_LIST_KEY[nodeMenu.nodeType] !== undefined) {
-            const inSelection = selectedNodeIds.size > 1 && selectedNodeIds.has(nodeMenu.nodeId);
-            const ids = [...new Set((inSelection ? [...selectedNodeIds] : [nodeMenu.nodeId])
-              .filter(id => VARIABLE_LIST_KEY[nodeTypeById.get(id)] !== undefined)
-              .map(id => resolveVariableId(id, model)))];
-            items.push({
-              label: ids.length > 1 ? `Hide ${ids.length} from canvas` : 'Hide from canvas',
-              onClick: () => setElementsHidden(ids, true),
-            });
-          }
-          if (isGhost) {
-            // "Add ghost" anchored at this ghost's own position — same
-            // logic duplicateNode already special-cases for a ghost id.
-            if (ghostableKind(model, variableId)) {
-              items.push({ label: 'Add ghost', onClick: () => duplicateNode(nodeMenu.nodeId, nodeMenu.nodeType) });
-            }
-            const pinned = isPinned(model, nodeMenu.nodeId);
-            items.push({ label: pinned ? 'Unpin' : 'Pin', onClick: () => onChange({
-              ...model, graph: { ...(model.graph || {}), [PINS_KEY]: pinned ? unpinIds(model, [nodeMenu.nodeId]) : pinIds(model, [nodeMenu.nodeId]) },
-            }) });
-          } else {
-            items.push({
-              label: nodeMenu.nodeType === 'subModel' ? 'Duplicate sub-model' : 'Duplicate',
-              onClick: () => duplicateNode(nodeMenu.nodeId, nodeMenu.nodeType),
-            });
-            // Per-submodel re-layout (Ticket 3, ADR-027) — recomputes only
-            // this lane's own internal spine/auxiliary layout, anchored in
-            // place; every other lane is untouched. subModel: prefix
-            // stripped the same way every other subModel-id-from-nodeId
-            // call site in this file already does (e.g. toggleSubModelCollapsed).
-            if (nodeMenu.nodeType === 'subModel') {
-              // Same map split as the pane menu's Re-layout: this view has
-              // its own layout map, so this view's tidy writes (and reads)
-              // it — see handleStructureTidy's onlySubModelId passthrough.
-              items.push({ label: 'Tidy this sub-model', title: 'Reset positions and clear primary-variable pins in this sub-model only; ghost pins are preserved', onClick: () => (structureView ? handleStructureTidy({ onlySubModelId: nodeMenu.nodeId.slice('subModel:'.length) }) : handleSDAwareLayout({ onlySubModelId: nodeMenu.nodeId.slice('subModel:'.length) })) });
-              // D1: pin (or unpin) every member at once. Members pin under
-              // the same key they would individually, so a later tidy treats
-              // them exactly like hand-pinned nodes.
-              const memberIds = subModelVariableIds(model, nodeMenu.nodeId.slice('subModel:'.length), { structureView });
-              if (memberIds.length > 0) {
-                const memberKey = structureView ? STRUCTURE_PINS_KEY : PINS_KEY;
-                const allPinned = memberIds.every(id => isPinned(model, id, memberKey));
-                items.push({
-                  label: allPinned ? 'Unpin all in this sub-model' : 'Pin all in this sub-model',
-                  onClick: () => onChange({ ...model, graph: { ...(model.graph || {}), [memberKey]: allPinned ? unpinIds(model, memberIds, memberKey) : pinIds(model, memberIds, memberKey) } }),
-                });
-              }
-            }
-            // Creation eligibility is also enforced by addGhostEntry.
-            const kindToGhost = ghostableKind(model, variableId);
-            if (kindToGhost) {
-              items.push({ label: 'Add ghost here', onClick: () => addGhostHere(variableId, nodeMenu.nodeType) });
-            }
-            // A docked satellite constant (ADR-026) has no independent
-            // position to freeze — applySatelliteDocking overrides it every
-            // render regardless of pin state — so Pin is omitted rather
-            // than offered as a no-op. Once it's promoted back to a full
-            // node (a second consumer, or the sole one deleted) it becomes
-            // pinnable again like any other node. A sub-model container is
-            // excluded the same way — it's never draggable/independently
-            // positioned either (ADR-024).
-            // D1: with several variables selected, the menu pins or unpins
-            // the whole selection in one change (each under its own key).
-            if (selectedNodeIds.size > 1 && selectedNodeIds.has(nodeMenu.nodeId)) {
-              const picked = [...selectedNodeIds].filter(id => VARIABLE_LIST_KEY[nodeTypeById.get(id)] !== undefined);
-              const pinSelection = unpin => {
-                let graph = model.graph || {};
-                for (const key of [PINS_KEY, STRUCTURE_PINS_KEY]) {
-                  const ids = [...new Set(picked.filter(id => pinsKeyFor(nodeTypeById.get(id), structureView) === key))];
-                  if (ids.length > 0) graph = { ...graph, [key]: unpin ? unpinIds({ graph }, ids, key) : pinIds({ graph }, ids, key) };
-                }
-                onChange({ ...model, graph });
-              };
-              if (picked.length > 0) {
-                items.push({ label: `Pin ${picked.length} selected`, onClick: () => pinSelection(false) });
-                items.push({ label: `Unpin ${picked.length} selected`, onClick: () => pinSelection(true) });
-              }
-            }
-            const isDocked = !!fittedNodes.find(n => n.id === nodeMenu.nodeId)?.data?.docked;
-            if (!isDocked && nodeMenu.nodeType !== 'subModel') {
-              const pinsKey = pinsKeyFor(nodeMenu.nodeType, structureView);
-              const pinned = isPinned(model, nodeMenu.nodeId, pinsKey);
-              items.push({
-                label: pinned ? 'Unpin' : 'Pin',
-                onClick: () => onChange({ ...model, graph: { ...(model.graph || {}), [pinsKey]: pinned ? unpinIds(model, [nodeMenu.nodeId], pinsKey) : pinIds(model, [nodeMenu.nodeId], pinsKey) } }),
-              });
-            }
-          }
-          items.push('divider');
-          items.push({
-            label: isGhost ? 'Delete ghost' : nodeMenu.nodeType === 'subModel' ? 'Ungroup & delete sub-model' : 'Delete', danger: true,
-            onClick: () => onNodesDelete([{ id: nodeMenu.nodeId }]),
-          });
-          return <ContextMenu x={nodeMenu.x} y={nodeMenu.y} onClose={() => setNodeMenu(null)} items={items} />;
-        })()}
-
-        {!readOnly && edgeMenu && (() => {
-          const link = (model.causalLinks || []).find(l => l.id === edgeMenu.edgeId);
-          if (!link) return null;
-          // Ticket 4 (ADR-028): which physical instance of the SOURCE this
-          // link currently resolves to, right now, the same nearest-instance
-          // machinery ghostAwareEdges already uses to actually draw it —
-          // reusing it here (rather than re-deriving) guarantees the popover
-          // agrees with what's on screen.
-          const { sourceNodeId, targetNodeId } = resolveNearestInstancePair(link.fromId, link.toId, ghostInstancesByVariableId);
-          const resolvedViaGhost = isGhostNodeId(sourceNodeId);
-          const canGhost = !resolvedViaGhost && !!ghostableKind(model, link.fromId);
-          return (
-            <CausalLinkEditPopover
-              x={edgeMenu.x} y={edgeMenu.y} polarity={link.polarity || '+'}
-              onSetPolarity={p => togglePolarity(edgeMenu.edgeId, p)}
-              onDelete={() => { deleteCausalLink(edgeMenu.edgeId); setEdgeMenu(null); }}
-              onReplaceWithGhost={canGhost ? () => { replaceEdgeWithGhost(link, targetNodeId); setEdgeMenu(null); } : null}
-              onRestoreDirectEdge={resolvedViaGhost ? () => { restoreDirectEdge(sourceNodeId); setEdgeMenu(null); } : null}
-              onClose={() => setEdgeMenu(null)}
-            />
-          );
-        })()}
+        {nodeMenu && (!readOnly || nodeMenu.nodeType === 'subModel') && (
+          <NodeMenu
+            model={model} onChange={onChange} readOnly={readOnly} structureView={structureView} nodeMenu={nodeMenu}
+            setNodeMenu={setNodeMenu} selectedNodeIds={selectedNodeIds} nodeTypeById={nodeTypeById} fittedNodes={fittedNodes}
+            hiddenSubModelIds={hiddenSubModelIds} applyViewPreset={applyViewPreset} focusOnCanvas={focusOnCanvas}
+            openFocus={openFocus} setFocusNodeId={setFocusNodeId} setLinkingFromId={setLinkingFromId}
+            setElementsHidden={setElementsHidden} duplicateNode={duplicateNode} addGhostHere={addGhostHere}
+            onNodesDelete={onNodesDelete} handleStructureTidy={handleStructureTidy} handleSDAwareLayout={handleSDAwareLayout}
+          />
+        )}
+        {!readOnly && edgeMenu && (
+          <EdgeMenu
+            model={model} edgeMenu={edgeMenu} setEdgeMenu={setEdgeMenu}
+            ghostInstancesByVariableId={ghostInstancesByVariableId} togglePolarity={togglePolarity}
+            deleteCausalLink={deleteCausalLink} replaceEdgeWithGhost={replaceEdgeWithGhost}
+            restoreDirectEdge={restoreDirectEdge}
+          />
+        )}
 
         {!readOnly && pendingDelete && (
           <ConfirmDeleteDialog
@@ -3844,71 +3428,15 @@ export default function VisualDesigner({ model, onChange, validation = null, onA
       {/* ── Inspector (hidden in read-only mode) ───────────────────────────── */}
       {readOnly ? null : isMobile
         ? ((selectedId || mobileInspectorOpen) && (
-            <div ref={mobileInspectorPanel} role="region" aria-label="Mobile inspector"
-              onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closeMobileInspector(); } }}
-              style={{
-                position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: t.zIndex.overlay,
-                height: '60dvh', maxHeight: '100dvh', paddingBottom: 'env(safe-area-inset-bottom, 0px)', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: d.surfaceAlt,
-                borderTop: `1px solid ${d.border}`, borderTopLeftRadius: t.radius.lg, borderTopRightRadius: t.radius.lg,
-                boxShadow: t.shadow.xl,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 0' }}>
-                <div style={{ width: '36px', height: '4px', borderRadius: t.radius.full, background: d.border }} />
-              </div>
-              {inspectorContent}
-            </div>
-          ))
-        // Tablet/desktop: persistent collapsible, horizontally resizable
-        // sidebar. Collapsed state (Step 3) is a ~44px rail
-        // (RightPanelRail.jsx) rather than width 0 — the canvas still
-        // reclaims most of the space, but there's always a sliver of
-        // chrome there to expand back from, instead of the panel fully
-        // vanishing. The resize-drag transition is suppressed so it
-        // doesn't fight the drag with a lagging animation.
+          <InspectorSheet panelRef={mobileInspectorPanel} onClose={closeMobileInspector}>{inspectorContent}</InspectorSheet>
+        ))
         : (
-          <div
-            style={{
-              width: inspectorOpen ? `${inspectorWidth}px` : '44px',
-              overflow: 'hidden', transition: resizingInspector ? 'none' : 'width 0.15s', flexShrink: 0,
-              borderLeft: `1px solid ${d.border}`,
-              background: d.surfaceAlt, position: 'relative',
-            }}
-          >
-            {inspectorOpen && (
-              <div
-                onPointerDown={onInspectorResizeStart}
-                onKeyDown={e => {
-                  // Handle sits on the panel's LEFT edge (docked right) — Left grows it, mirroring the drag direction above.
-                  if (e.key === 'ArrowLeft') { e.preventDefault(); adjustInspectorWidth(20); }
-                  else if (e.key === 'ArrowRight') { e.preventDefault(); adjustInspectorWidth(-20); }
-                }}
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize inspector panel"
-                tabIndex={0}
-                title="Drag to resize (or use ← →)"
-                // Purely an invisible hit target (the visible seam is the
-                // panel's own borderLeft, drawn by the parent) — widening it
-                // costs nothing visually, so it's sized for a comfortable
-                // touch drag rather than the 6px a mouse alone would need.
-                // Centered on the panel edge (-2px..+8px) so it doesn't eat
-                // into the resized panel's own content-click area.
-                style={{ position: 'absolute', left: '-2px', top: 0, bottom: 0, width: '10px', cursor: 'col-resize', zIndex: 5, touchAction: 'none' }}
-              />
-            )}
-            {inspectorOpen ? (
-              <div style={{ width: `${inspectorWidth}px`, height: '100%', overflowY: 'auto' }}>
-                {inspectorContent}
-              </div>
-            ) : (
-              <RightPanelRail
-                model={model} selectedId={selectedId} selectedType={selectedType}
-                scope={rightPanelScope}
-                onExpand={scope => { setRightPanelScope(scope); setInspectorOpen(true); }}
-              />
-            )}
-          </div>
+          <InspectorSidebar
+            model={model} selectedId={selectedId} selectedType={selectedType} inspectorOpen={inspectorOpen}
+            setInspectorOpen={setInspectorOpen} inspectorWidth={inspectorWidth} resizingInspector={resizingInspector}
+            onInspectorResizeStart={onInspectorResizeStart} adjustInspectorWidth={adjustInspectorWidth}
+            rightPanelScope={rightPanelScope} setRightPanelScope={setRightPanelScope}
+          >{inspectorContent}</InspectorSidebar>
         )}
     </div>
     </LoopCodesContext.Provider></LoopRankingContext.Provider>
