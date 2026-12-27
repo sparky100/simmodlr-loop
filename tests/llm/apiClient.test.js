@@ -188,8 +188,8 @@ describe('callModelBuilder', () => {
   });
 
   test('rejects when the proxy returns an error', async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, text: () => Promise.resolve('not configured') });
-    await expect(callModelBuilder('x')).rejects.toThrow(/503/);
+    global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve('not configured') });
+    await expect(callModelBuilder('x')).rejects.toThrow(/500/);
   });
 });
 
