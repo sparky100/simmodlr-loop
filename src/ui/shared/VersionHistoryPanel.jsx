@@ -28,6 +28,7 @@ export default function VersionHistoryPanel({ modelId, userId, model, onRestore 
   const [saving, setSaving] = useState(false);
   const [restoreConfirmId, setRestoreConfirmId] = useState(null);
   const [restoreError, setRestoreError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   function reload() {
     setLoading(true);
@@ -38,19 +39,36 @@ export default function VersionHistoryPanel({ modelId, userId, model, onRestore 
   async function handleSave() {
     setSaving(true);
     const label = saveLabel.trim() || `Version — ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`;
-    await createModelVersion(modelId, userId, label, checkpointJson(model));
-    setSaveLabel('');
+    setActionError('');
+    const { error } = (await createModelVersion(modelId, userId, label, checkpointJson(model))) || {};
     setSaving(false);
+    if (error) {
+      // Keep the label they typed so they can try again.
+      setActionError(`Could not save the version, so it is not in the list: ${error.message || 'the change was refused'}.`);
+      return;
+    }
+    setSaveLabel('');
     reload();
   }
 
   async function handleRename(id, label) {
-    await renameModelVersion(id, label);
+    setActionError('');
+    const { error } = (await renameModelVersion(id, label)) || {};
+    if (error) {
+      setActionError(`Could not rename the version: ${error.message || 'the change was refused'}.`);
+      reload(); // the name box shows what is really saved
+      return;
+    }
     setVersions(vs => vs.map(v => v.id === id ? { ...v, label } : v));
   }
 
   async function handleDelete(id) {
-    await deleteModelVersion(id);
+    setActionError('');
+    const { error } = (await deleteModelVersion(id)) || {};
+    if (error) {
+      setActionError(`Could not delete the version: ${error.message || 'the change was refused'}.`);
+      return;
+    }
     setVersions(vs => vs.filter(v => v.id !== id));
   }
 
@@ -86,6 +104,8 @@ export default function VersionHistoryPanel({ modelId, userId, model, onRestore 
         style: { padding: '8px 18px', minHeight: '38px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, whiteSpace: 'nowrap' },
       }, saving ? 'Saving…' : 'Save Version'),
     ),
+
+    actionError && React.createElement('p', { role: 'alert', style: { fontSize: t.fontSize.xs, color: d.danger, margin: `0 0 ${t.space.md}` } }, actionError),
 
     loading
       ? React.createElement('p', { style: { color: d.textMuted, fontSize: t.fontSize.sm } }, 'Loading versions…')

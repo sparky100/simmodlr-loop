@@ -13,7 +13,7 @@ vi.mock('../../src/db/models.js', () => ({
   getScenarios: vi.fn(() => Promise.resolve({ data: [], error: null })),
 }));
 
-import { updateModelField } from '../../src/db/models.js';
+import { updateModelField, getCollaborators, removeCollaborator, updateCollaboratorRole } from '../../src/db/models.js';
 
 afterEach(() => {
   cleanup();
@@ -85,5 +85,39 @@ describe('CollaboratorsPanel visibility toggle (ADR-023 optimistic concurrency)'
     fireEvent.click(screen.getByText('Public'));
     await waitFor(() => expect(updateModelField).toHaveBeenCalledWith('m1', { is_public: true }, 7));
     await waitFor(() => expect(onVersionChange).toHaveBeenCalledWith(2));
+  });
+});
+
+describe('CollaboratorsPanel refused changes', () => {
+  const person = { id: 'c1', invited_email: 'ann@example.com', role: 'viewer' };
+
+  test('a refused removal says so and keeps the person listed', async () => {
+    getCollaborators.mockResolvedValueOnce({ data: [person] });
+    removeCollaborator.mockResolvedValueOnce({ data: null, error: { message: 'the change was refused' } });
+    setup();
+    await waitFor(() => expect(screen.getByText('ann@example.com')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Remove ann@example.com'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Could not remove that person, so they still have access/));
+    expect(screen.getByText('ann@example.com')).toBeTruthy();
+  });
+
+  test('a successful removal takes the person off the list', async () => {
+    getCollaborators.mockResolvedValueOnce({ data: [person] });
+    removeCollaborator.mockResolvedValueOnce({ data: [{ id: 'c1' }], error: null });
+    setup();
+    await waitFor(() => expect(screen.getByText('ann@example.com')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Remove ann@example.com'));
+    await waitFor(() => expect(screen.queryByText('ann@example.com')).toBeNull());
+  });
+
+  test('a refused role change keeps the old role and says so', async () => {
+    getCollaborators.mockResolvedValueOnce({ data: [person] });
+    updateCollaboratorRole.mockResolvedValueOnce({ data: null, error: { message: 'nope' } });
+    setup();
+    await waitFor(() => expect(screen.getByText('ann@example.com')).toBeTruthy());
+    const select = screen.getAllByRole('combobox').at(-1); // the row's role box comes after the invite form's
+    fireEvent.change(select, { target: { value: 'editor' } });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Could not change that person's role/));
+    expect(select.value).toBe('viewer');
   });
 });

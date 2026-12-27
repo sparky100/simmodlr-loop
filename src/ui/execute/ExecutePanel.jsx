@@ -216,9 +216,13 @@ export default function ExecutePanel({ model, validationErrors = [], userId, onR
     // Save as scenario for comparison. A preview of a scenario keeps that
     // scenario's own values under the sliders' (combinedOverrides).
     if (snapshotRef.id && sliderOverridesRef.current) {
-      createScenario(snapshotRef.id, userId, name, combinedOverrides(ranScenarioRef.current, sliderOverridesRef.current));
+      Promise.resolve(createScenario(snapshotRef.id, userId, name, combinedOverrides(ranScenarioRef.current, sliderOverridesRef.current)))
+        .then(({ error: scenErr } = {}) => {
+          // The run below can still save; only the scenario is missing, so say so.
+          if (scenErr) { console.error('Failed to save slider scenario:', scenErr); setRunSaved('error'); setTimeout(() => setRunSaved(null), 6000); }
+        });
     }
-    createRun({
+    createRun({ // db-write-ignored: the result is checked in the .then after the object
       model_id: snapshotRef.id, user_id: userId,
       model_snapshot: snapshotRef, engine_version: ENGINE_VERSION,
       prng_algorithm: 'mulberry32', base_seed: resolvedSeed,

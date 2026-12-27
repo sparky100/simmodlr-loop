@@ -236,6 +236,7 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
   const [pendingModelJson, setPendingModelJson] = useState(null);
   const [pasteText, setPasteText] = useState('');
   const [importError, setImportError] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   // Set when an imported JSON fails validation: the full error/warning lists
   // plus the parsed model, so the dialog can show what is wrong, let the user
   // copy it for an LLM, or import the model anyway and fix it in the editor.
@@ -428,7 +429,14 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
   }
 
   async function handleDelete(id) {
-    await deleteModel(id);
+    setDeleteError('');
+    const { error } = (await deleteModel(id)) || {};
+    if (error) {
+      // The model is still there, so its card stays.
+      const name = models.find(x => x.id === id)?.name;
+      setDeleteError(`Could not delete ${name ? `"${name}"` : 'that model'}: ${error.message || 'the change was refused'}.`);
+      return;
+    }
     setModels(m => m.filter(x => x.id !== id));
   }
 
@@ -659,7 +667,9 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
         React.createElement('button', { onClick: () => { setSearch(''); setActiveTag(null); }, style: btnStyle }, 'Clear filters'),
       );
     }
-    return React.createElement('div', { style: { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile ? '280px' : '340px'}, 1fr))`, gap: 14 } },
+    return React.createElement(React.Fragment, null,
+      deleteError && React.createElement('p', { role: 'alert', style: { fontSize: 12, color: d.danger, margin: '0 0 10px' } }, deleteError),
+      React.createElement('div', { style: { display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile ? '280px' : '340px'}, 1fr))`, gap: 14 } },
       ...filtered.map(m => React.createElement(ModelCard, {
         key: m.id, model: m, summary: summaries.get(m.id) || null, onOpen: onOpenModel,
         interviewUnfinished: !readOnly && interviewModelIds.has(m.id),
@@ -667,6 +677,7 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
           ? { readOnly: true, onDuplicate: handleCopyAndOpen }
           : { onDelete: handleDelete, onDuplicate: handleDuplicate, onSaveTags: handleSaveTags, onToggleLock: handleToggleLock, sharedByMe: sharedByMe.has(m.id) }),
       })),
+      ),
     );
   }
 

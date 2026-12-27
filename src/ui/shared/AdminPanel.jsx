@@ -127,8 +127,8 @@ function AiSettingsTab({ userId }) {
     setStatus(null);
     try {
       const value = buildLlmConfigValue(storedCfg, { provider, model, temperature, maxTokensPerRun: maxTokens, rateLimitPerHour: rateLimit, buildModel, featureModels: Object.fromEntries(LLM_FEATURES.map(f => [f.id, featureModels[f.id] || ''])), apiKey });
-      await setPlatformConfig('llm', value, userId);
-      logAdminAction('update_config', null, 'llm').catch(() => {}); // best-effort, never blocks the save
+      await setPlatformConfig('llm', value, userId); // db-write-ignored: throws on failure, caught below
+      logAdminAction('update_config', null, 'llm').catch(() => {}); // db-write-ignored // best-effort, never blocks the save
       setApiKey('');
       setStoredCfg(value);
       const proxyStatus = await getLlmProxyStatus().catch(() => null);
@@ -256,6 +256,7 @@ export default function AdminPanel({ onClose, userId }) {
   const [feedback, setFeedback] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('new');
+  const [feedbackError, setFeedbackError] = useState('');
 
   function reload() {
     setLoading(true);
@@ -265,7 +266,12 @@ export default function AdminPanel({ onClose, userId }) {
 
   async function toggleStatus(item) {
     const next = item.status === 'new' ? 'reviewed' : 'new';
-    await updateFeedbackStatus(item.id, next);
+    setFeedbackError('');
+    const { error } = (await updateFeedbackStatus(item.id, next)) || {};
+    if (error) {
+      setFeedbackError(`Could not mark that feedback as ${next}: ${error.message || 'the change was refused'}.`);
+      return;
+    }
     setFeedback(fs => fs.map(f => f.id === item.id ? { ...f, status: next } : f));
   }
 
@@ -311,6 +317,7 @@ export default function AdminPanel({ onClose, userId }) {
         ),
 
         React.createElement('div', { style: { flex: 1, overflowY: 'auto', padding: t.space.lg } },
+          feedbackError && React.createElement('p', { role: 'alert', style: { color: d.danger, fontSize: t.fontSize.xs, margin: `0 0 ${t.space.md}` } }, feedbackError),
           loading
             ? React.createElement('p', { style: { color: d.textMuted, fontSize: t.fontSize.sm } }, 'Loading…')
             : visible.length === 0
