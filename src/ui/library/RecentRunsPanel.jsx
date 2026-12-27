@@ -18,6 +18,7 @@ import { useTheme } from '../shared/ThemeContext.jsx';
 function relativeTime(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime();
   const h = Math.floor(diff / 3600000);
+  if (h < 1) return 'just now';
   if (h < 24) return `${h}h ago`;
   return new Date(dateStr).toLocaleDateString();
 }
