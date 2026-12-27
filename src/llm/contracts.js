@@ -60,6 +60,7 @@ export function buildLlmRequest({
   stream = true,
   responseFormat = LLM_RESPONSE_FORMATS.TEXT,
   feature,
+  cache,
 } = {}) {
   const task = TASK_SET.has(kind) ? kind : LLM_TASKS.NARRATIVE;
   const format = FORMAT_SET.has(responseFormat) ? responseFormat : LLM_RESPONSE_FORMATS.TEXT;
@@ -73,5 +74,10 @@ export function buildLlmRequest({
     maxTokens: tokenLimit,
     stream: Boolean(stream),
     responseFormat: format,
+    // Optional caching hint: 'prefix' asks the proxy to cache the system
+    // message and every message before the last one. A proxy that does not
+    // know the field ignores it. Left out unless asked for, so every other
+    // request is byte-for-byte what it was.
+    ...(cache === 'prefix' ? { cache } : {}),
   };
 }

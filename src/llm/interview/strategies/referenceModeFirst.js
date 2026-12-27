@@ -4,6 +4,7 @@
 // are assigned later by the Describe formalisation handoff.
 
 import { evidenceAssumptionInstructions, leveragePointNudgeInstructions, scopeAndHorizonInstructions, responseFormatInstructions, describeExtractedState, existingModelInstructions, roughNumbersInstructions } from '../sharedInstructions.js';
+import { buildTurnRequest } from '../turnMessages.js';
 import { STRATEGY_IDS, defaultIsConverged, defaultExtractModel } from '../strategyInterface.js';
 
 const TECHNIQUE_INSTRUCTIONS = `You are conducting a reference-mode-first System Dynamics elicitation interview - the classic SD facilitation technique. Guide the conversation through these steps, in order, but follow the person's actual answers rather than forcing a rigid script if they reveal the next thing early:
@@ -40,6 +41,12 @@ ${describeExtractedState(sessionState?.extractedState)}
 ${responseFormatInstructions()}
 
 ${history ? `Conversation so far:\n${history}\n\n` : ''}User: ${userAnswer}`;
+}
+
+// The same turn as chat messages, so the fixed instructions and the
+// conversation so far can be cached (see ../turnMessages.js).
+export function buildTurnMessages(sessionState, userAnswer) {
+  return buildTurnRequest(TECHNIQUE_INSTRUCTIONS, sessionState, userAnswer);
 }
 
 export const isConverged = defaultIsConverged;
