@@ -1,5 +1,5 @@
-## Fit to data: the search no longer makes the fit worse (1 of 4)
-**Date:** December 2026 | **Status:** In progress (PRs 1 of 4 is this one; the others stack on it, merge in order)
+## Fit to data: honest search, clearer panel (parts 1 to 4 of 4)
+**Date:** December 2026 | **Status:** Complete when all four PRs (#606, #607, #608, #609) are merged, in that order
 
 From the 28 December Fit to data review (`fit-to-data/review-2026-12-28.md` in project files).
 The search started at the middle of its range (default 0 to 11x the current value), landed on a
@@ -14,9 +14,42 @@ made the fit far worse (SIR test: typical gap 61% to 6,746%). Now (`src/engine/c
 - The outcome also carries `startPayoff`, `startComparisons` and `atBounds` (constants that ended at
   the edge of their range) for the panel to use in PR 2.
 `loop_calibrate` says "No better values found in these ranges" and does not save in that case.
-MCP 0.8.127. Tests: `tests/engine/calibrateHonestSearch.test.js` (SIR cases); CalibrationPanel,
+MCP 0.8.127 (0.8.128 in part 2, for the outside-run count). Tests: `tests/engine/calibrateHonestSearch.test.js` (SIR cases); CalibrationPanel,
 MCP e2e and tool tests updated for the new default range and slightly better walkthrough fit.
-The panel still shows its old results screen for a "no improvement" outcome until PR 2.
+
+**Part 2 of 4: the panel** (faults confirmed in a browser first, screenshots in `fit-to-data/`).
+- Editing one range box no longer resets the other (it fell back to -1..1); boxes keep what was
+  typed; an empty, inverted or zero-width range is explained and blocks Run. A value the model has
+  now that sits outside its range is noted.
+- "No better values found in these ranges" screen with no Apply. A found improvement leads with
+  "Typical gap: 76% now, 32% with these values", names a value that ended at the edge of its range,
+  and says a close fit is not proof the values are right. The "before" gap is the search's own
+  baseline, not whatever result happens to be on screen.
+- A banner on the tab when the result is a slider preview, a scenario run, or older than the model
+  (after Apply, always), with a Re-run button (`staleReason` in `FitToDataPanel.jsx`). The re-run
+  uses the model's own seed (else 42), the same as the search.
+- Data points outside the run's time span are counted and named (`OutsideRunNote`); all-outside
+  data says so instead of "no data". `compareEmpiricalData` also returns `allOutsideRun`.
+- Apply is hidden on a view-only model.
+
+**Part 3 of 4: Apply is safe.**
+- For the owner, Apply goes through `onAdopt` (`handleAdoptProposal` in `ModelDetail.jsx`, the same
+  path as adopting a proposal): a Versions checkpoint labelled "Before fit to data: beta 0.4 → 0.3529"
+  first, then a checked save. If the checkpoint or save fails nothing is applied and the reason shows.
+  Anyone else still edits in place with `onChange`.
+- After Apply the model is re-run automatically with the values just written (the panel passes the new
+  model to `rerun(m)`, since it has not re-rendered yet), so the fit above is already the new one.
+- Undo next to "Applied" restores the earlier values (also checkpointed) and re-runs.
+
+**Part 4 of 4: ways in.**
+- The "no data" state has an "Add or import data" button that opens Design, Details, Evidence
+  (`onOpenEvidence` from `ModelDetail.jsx`; not offered on a view-only model).
+- A stock that starts at a plain non-zero number can be fitted ("Name (starting value)"); formulas,
+  zero and subscripted starts are not offered (`listFittableParameters` in `calibrate.js`, used by the
+  panel and `loop_calibrate`). MCP 0.8.129.
+- The y-axis toggle on the run charts said "Fit to data", the same words as this tab; it now says
+  "Zoom to range".
+- Not done: showing the data on the Run chart itself (needs its own design).
 
 ---
 

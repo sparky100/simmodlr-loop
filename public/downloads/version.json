@@ -1,5 +1,5 @@
 {
-  "version": "0.8.127",
-  "notes": "Calibrate (loop_calibrate) now starts from the model's current values, searches a quarter to four times each value unless a range is given, and says \"No better values found\" instead of offering values that fit worse. It also reports a constant that ended at the edge of its range.",
-  "serverSha256": "5173f9680da9c183b0fd50dfd6b86458fb242afda4a61adbad5ed1436799f342"
+  "version": "0.8.129",
+  "notes": "loop_calibrate can also fit where a stock starts, when its starting value is a plain number (name it \"Name (starting value)\"). Fit to data in the app does the same.",
+  "serverSha256": "aa220e0a97cfc1f8b4e87037e4fe196e5ab41b36b8dfe8e0ab42dc7cd0792759"
 }

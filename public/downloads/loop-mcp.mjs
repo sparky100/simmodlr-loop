@@ -32528,6 +32528,7 @@ function compareEmpiricalData(model, result) {
   if (!result?.timeSeries || !result?.timeAxis) return { comparisons: [], summary: null };
   const targets = gatherTargets(model);
   const comparisons = [];
+  const allOutsideRun = [];
   for (const target of targets) {
     if (target.ambiguous) continue;
     const series = targetSeries(result, target);
@@ -32536,6 +32537,7 @@ function compareEmpiricalData(model, result) {
     const t1 = result.timeAxis[result.timeAxis.length - 1];
     const slack = 1e-9 * Math.max(1, Math.abs(t1 - t0));
     const inRun = target.points.filter((p) => p.time >= t0 - slack && p.time <= t1 + slack);
+    if (inRun.length === 0 && target.points.length > 0) allOutsideRun.push({ variableId: target.variableId, label: target.label, outsideRun: target.points.length });
     const points = inRun.map((p) => {
       const simulated2 = linearInterpolate(result.timeAxis, series, p.time);
       return { time: p.time, observed: p.value, simulated: simulated2 };
@@ -32566,7 +32568,7 @@ function compareEmpiricalData(model, result) {
     })(),
     count: comparisons.reduce((sum, c) => sum + c.count, 0)
   } : null;
-  return { comparisons, summary };
+  return { comparisons, summary, allOutsideRun };
 }
 
 // ../src/engine/initialEvaluation.js
@@ -43830,6 +43832,16 @@ function computeCalibrationPayoff(comparisons) {
   }
   return total / comparisons.length;
 }
+var NUMERIC_LITERAL = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+function listFittableParameters(model) {
+  const stocksById = Object.fromEntries((model.stocks || []).map((s) => [s.id, s]));
+  return listOverridableVariables(model).filter((v) => {
+    if (v.kind === "constant") return true;
+    if (v.kind !== "stock-initial") return false;
+    const stock = stocksById[v.id];
+    return !!stock && NUMERIC_LITERAL.test(String(stock.initialEquation ?? "")) && Number(stock.initialEquation) !== 0;
+  }).map((v) => v.kind === "stock-initial" ? { ...v, name: `${v.name} (starting value)` } : v);
+}
 function fitGapPayoff(comparisons) {
   if (!comparisons || comparisons.length === 0) return Infinity;
   let total = 0;
@@ -46359,7 +46371,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.127";
+var VERSION = "0.8.129";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -47002,7 +47014,7 @@ function scenarioChart(runs, names, points) {
   };
 }
 function sweepValues(v, model, range, steps) {
-  const own = model.constants.find((c) => c.id === v.baseId);
+  const own = (model.constants || []).find((c) => c.id === v.baseId);
   let lo, hi;
   if (Array.isArray(range) && range.length === 2) [lo, hi] = range.map(Number);
   else if (own?.min != null && own?.max != null && own.min !== "" && own.max !== "") [lo, hi] = [Number(own.min), Number(own.max)];
@@ -47923,12 +47935,12 @@ async function calibrate(args, folder) {
   }
   const wanted = Array.isArray(args.constants) ? args.constants : [];
   if (!wanted.length) throw new ToolError('Name the constants to adjust in `constants`, e.g. ["advertising_effect", "word_of_mouth"]. Only adjust values you are genuinely unsure of.');
-  const overridable = listOverridableVariables(model).filter((v) => v.kind === "constant");
+  const overridable = listFittableParameters(model);
   const specs = [];
   for (const w of wanted) {
     const v = overridable.find((o) => o.name === w || o.id === w);
-    if (!v) throw new ToolError(`No constant called "${w}". Constants: ${overridable.map((o) => o.name).join(", ")}.`);
-    const own = model.constants.find((c) => c.id === v.baseId);
+    if (!v) throw new ToolError(`No constant or starting value called "${w}". Available: ${overridable.map((o) => o.name).join(", ")}.`);
+    const own = (model.constants || []).find((c) => c.id === v.baseId);
     const range = args.ranges?.[w];
     if (range !== void 0) {
       const [lo, hi] = Array.isArray(range) ? range.map(Number) : [NaN, NaN];
@@ -49530,7 +49542,7 @@ server.registerTool("loop_calibrate", {
   inputSchema: {
     model: modelArg,
     file: fileArg,
-    constants: external_exports.array(external_exports.string()).describe("Names of the constants to adjust"),
+    constants: external_exports.array(external_exports.string()).describe(`Names of the constants to adjust. A stock's starting value can be adjusted too when it is a plain number: use "Name (starting value)".`),
     ranges: external_exports.record(external_exports.array(external_exports.number()).length(2)).optional().describe(`Search range per constant, e.g. { "word_of_mouth": [0, 1] }. Default: the constant's own min/max, else a quarter to four times its value.`),
     saveAs: external_exports.string().optional().describe("Save the fitted model under this name"),
     format: formatArg,

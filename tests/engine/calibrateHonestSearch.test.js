@@ -90,3 +90,25 @@ describe('fitGapPayoff', () => {
     expect(fitGapPayoff([])).toBe(Infinity);
   });
 });
+
+describe('listFittableParameters (starting values as well as constants)', async () => {
+  const { listFittableParameters } = await import('../../src/engine/calibrate.js');
+  test('offers a stock whose start is a plain non-zero number, not a formula or a zero', () => {
+    const names = listFittableParameters(base).map(v => v.name);
+    expect(names).toContain('beta');
+    expect(names).toContain('susceptible (starting value)');
+    expect(names).toContain('infectious (starting value)');
+    expect(names).not.toContain('recovered (starting value)'); // starts at 0
+    const formula = { ...base, stocks: base.stocks.map(s => (s.id === 'infectious' ? { ...s, initialEquation: 'N * 0.0001' } : s)) };
+    expect(listFittableParameters(formula).map(v => v.name)).not.toContain('infectious (starting value)');
+  });
+
+  test('can fit where a stock starts', () => {
+    const model = withData({ infectious: 150 }, 5, 0.02); // the data started at 150, the model at 100
+    const spec = listFittableParameters(model).find(v => v.id === 'infectious');
+    const out = calibrateModel(model, [{ id: 'infectious', ...defaultSearchBounds(spec.value) }], cfg, {});
+    expect(out.improved).toBe(true);
+    expect(out.bestParams.infectious).toBeGreaterThan(135);
+    expect(out.bestParams.infectious).toBeLessThan(165);
+  });
+});
