@@ -10,6 +10,7 @@ import {
   normalizeModelVars, parseModelJson, isEmptyModel, diffModels, prepareEffectiveProposal, guessesToAssumptions,
   quickTestRun, loadChat, saveChat,
 } from './describeHelpers.js';
+import { descriptionGaps, proposalReading } from './describeReading.js';
 import { equationNamesBlock } from './equationNames.js';
 import { buildEquationPatchPrompt, applyEquationPatch } from './equationPatch.js';
 import { findMissingUnits, buildUnitsPatchPrompt, applyUnitsPatch } from './unitsPass.js';
@@ -64,6 +65,8 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
   const [suggestions, setSuggestions] = useState(STATIC_SUGGESTIONS);
   const [suggestLoading, setSuggestLoading] = useState(false);
   const handledPending = useRef(null);
+  const [gapNudge, setGapNudge] = useState(null); // { text, gaps } before a new model is built
+  const [failedTurn, setFailedTurn] = useState(null); // { displayText, promptText, opts } after an error reply
 
   const loading = phase !== null;
   const hasExistingModel = !isEmptyModel(model);
@@ -165,12 +168,23 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     return best.result;
   }
 
-  async function generate(displayText, promptText = displayText, { forceFullModel = false, protectGiven = false, patch = null, interviewSessionId = null } = {}) {
+  async function generate(displayText, promptText = displayText, { forceFullModel = false, protectGiven = false, patch = null, interviewSessionId = null, retry = false } = {}) {
     const sourceAtRequest = model;
+    const opts = { forceFullModel, protectGiven, patch, interviewSessionId };
+    setFailedTurn(null);
     // The model-summary greeting is UI only: the prompt already carries the
     // whole current model, so it isn't sent again as chat history.
-    const history = messages.filter(m => !isModelSummaryMessage(m));
-    setMessages(m => [...m, { role: 'user', content: displayText }]);
+    let prior = messages;
+    if (retry) {
+      // Try again: drop the error reply, keep the person's message, and send
+      // the same request without repeating it in the chat.
+      let lastUser = -1;
+      messages.forEach((m, i) => { if (m.role === 'user') lastUser = i; });
+      prior = lastUser >= 0 ? messages.slice(0, lastUser) : messages;
+      setMessages(m => { const i = m.map(x => x.role).lastIndexOf('user'); return i >= 0 ? m.slice(0, i + 1) : m; });
+    }
+    const history = prior.filter(m => !isModelSummaryMessage(m));
+    if (!retry) setMessages(m => [...m, { role: 'user', content: displayText }]);
     setCandidate(null);
     setCandidateSource(null);
     setCandidateInterviewSessionId(interviewSessionId);
@@ -230,7 +244,8 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
           parsed = await requestModel(buildAIDesignerPrompt(promptText, sourceAtRequest, history), sourceAtRequest, withRequest);
         } catch (e) {
           if (e instanceof SyntaxError) {
-            say('Sorry, I couldn’t generate a complete model for that description. Try simplifying it or breaking it into smaller pieces.');
+            say('Sorry, I couldn’t generate a complete model for that description. You can try again, or simplify it or break it into smaller pieces.');
+            setFailedTurn({ displayText, promptText, opts });
             return;
           }
           throw e;
@@ -358,11 +373,13 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     } catch (err) {
       const prefix = err instanceof LoopNameError ? 'Could not apply the proposed loop name: ' : 'Something went wrong talking to the AI: ';
       say(`${prefix}${err.message}`);
+      setFailedTurn({ displayText, promptText, opts });
     } finally {
       setPhase(null);
     }
   }
 
+  const reading = useMemo(() => (candidate ? proposalReading(candidate) : null), [candidate]);
   const placeholders = useMemo(() => findPlaceholders(model), [model]);
   const missingUnits = useMemo(() => findMissingUnits(model), [model]);
 
@@ -394,8 +411,24 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
     e?.preventDefault();
     const text = input.trim();
     if (!text || loading) return;
+    // A new model: say what the description has not mentioned yet, once.
+    // Sending the same words again (or "Build anyway") goes ahead.
+    if (!hasExistingModel && !pendingPrompt && gapNudge?.text !== text) {
+      const gaps = descriptionGaps(text);
+      if (gaps.length) { setGapNudge({ text, gaps }); return; }
+    }
+    buildNow(text);
+  }
+
+  function buildNow(text) {
+    setGapNudge(null);
     setInput('');
     generate(text);
+  }
+
+  function retryFailedTurn() {
+    if (!failedTurn || loading) return;
+    generate(failedTurn.displayText, failedTurn.promptText, { ...failedTurn.opts, retry: true });
   }
 
   function accept() {
@@ -448,6 +481,8 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
 
   function clearChat() {
     setMessages([]);
+    setGapNudge(null);
+    setFailedTurn(null);
     setCandidate(null);
     setCandidateSource(null);
     setCandidateInterviewSessionId(null);
@@ -491,6 +526,19 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
           <div>
             <h3 style={{ margin: '0 0 4px', color: d.text }}>{candidate.name || 'Generated model'}</h3>
             {candidate.description && <p style={{ fontSize: t.fontSize.sm, color: d.textMuted, margin: '0 0 8px' }}>{candidate.description}</p>}
+            {reading && (reading.sentences.length > 0 || reading.loops.length > 0) && (
+              <div data-testid="understood" style={{ ...box, background: d.surfaceAlt, color: d.text, border: `1px solid ${d.border}` }}>
+                <strong>Here’s what I understood</strong>
+                {reading.sentences.map((x, i) => <p key={i} style={{ margin: '4px 0' }}>{x}</p>)}
+                {reading.loops.map(l => (
+                  <p key={l.label} style={{ margin: '4px 0' }}><strong>{l.label}</strong> {l.text}</p>
+                ))}
+                {reading.more > 0 && <p style={{ margin: '4px 0', color: d.textMuted }}>and {reading.more} more loop{reading.more === 1 ? '' : 's'}</p>}
+                {reading.check.length > 0 && (
+                  <p data-testid="understood-check" style={{ margin: '6px 0 0', color: d.warning }}>Worth a look: {reading.check.join(' ')}</p>
+                )}
+              </div>
+            )}
             <p data-testid="diff-summary" style={{ fontSize: t.fontSize.sm, color: d.text, margin: '0 0 12px' }}>
               {hasExistingModel
                 ? `${diff.totals.added} added · ${diff.totals.changed} changed · ${diff.totals.removed} removed`
@@ -659,6 +707,24 @@ export default function AIDesigner({ model, onChange, pendingPrompt = null, onSw
             }}>{m.content}</div>
           ))}
           {loading && <div role="status" style={{ color: d.textMuted, fontSize: t.fontSize.sm }}>{phase}</div>}
+          {failedTurn && !loading && (
+            <div style={{ marginBottom: t.space.md }}>
+              <button type="button" data-testid="describe-retry" onClick={retryFailedTurn}
+                style={{ ...pill, background: 'transparent', color: d.accent, borderColor: d.accent }}>Try again</button>
+            </div>
+          )}
+          {gapNudge && !loading && (
+            <div data-testid="describe-gaps" style={{ ...box, border: `1px solid ${d.accent}`, background: d.accent + '12', color: d.text }}>
+              <strong>Not said yet</strong>
+              <ul style={{ margin: '4px 0', paddingLeft: '18px' }}>{gapNudge.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul>
+              <span style={{ color: d.textMuted }}>Add a sentence or two, or build with what you have and the AI will fill in the rest.</span>
+              <div style={{ display: 'flex', gap: t.space.sm, marginTop: t.space.sm }}>
+                <button type="button" data-testid="build-anyway" onClick={() => buildNow(gapNudge.text)}
+                  style={{ ...pill, background: d.accent, color: d.accentText, borderColor: d.accent, fontWeight: t.fontWeight.semibold }}>Build anyway</button>
+                <button type="button" onClick={() => setGapNudge(null)} style={{ ...pill, background: 'transparent' }}>Add details</button>
+              </div>
+            </div>
+          )}
           {hasExistingModel && !loading && (
             <div style={{ marginTop: t.space.sm }}>
               <div style={{ marginBottom: t.space.sm }}>
