@@ -1,3 +1,14 @@
+## Design canvas: drop menu opens on phones
+**Date:** December 2026 | **Status:** Complete
+
+Dragging a connection onto empty canvas offers "Add Flow / Stock / ..." at the
+drop point. On a touchscreen the menu got no position (a `touchend` has no
+clientX/Y) and opened below the screen, so the drop seemed to do nothing. It
+now reads the release point from `changedTouches` (`releasePoint` in
+`dropConnect.js`). UI only, no MCP change.
+
+---
+
 ## Design canvas: editing and tidy actions out of VisualDesigner.jsx
 **Date:** December 2026 | **Status:** Complete (step 4 of 4)
 

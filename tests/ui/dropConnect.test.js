@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { makeModel, makeStock, makeFlow, makeAuxiliary } from '../helpers/builders.js';
-import { inferDropConnectKind, dropConnectMenu, buildDropConnectModel } from '../../src/ui/visual-designer/dropConnect.js';
+import { inferDropConnectKind, dropConnectMenu, buildDropConnectModel, releasePoint } from '../../src/ui/visual-designer/dropConnect.js';
 
 function baseModel(overrides = {}) {
   return makeModel({
@@ -147,5 +147,17 @@ describe('buildDropConnectModel — causal-link destinations', () => {
     });
     expect(model.causalLinks).toHaveLength(2);
     expect(model.causalLinks.find(l => l.fromId === 'a1' && l.toId === id)).toMatchObject({ fromId: 'a1', toId: id, polarity: '+' });
+  });
+});
+
+describe('releasePoint', () => {
+  test('mouse release uses clientX/Y', () => {
+    expect(releasePoint({ clientX: 10, clientY: 20 })).toEqual({ x: 10, y: 20 });
+  });
+  test('touch release (no clientX/Y) uses changedTouches', () => {
+    expect(releasePoint({ changedTouches: [{ clientX: 33, clientY: 44 }] })).toEqual({ x: 33, y: 44 });
+  });
+  test('falls back rather than returning undefined', () => {
+    expect(releasePoint({}, { x: 5, y: 6 })).toEqual({ x: 5, y: 6 });
   });
 });

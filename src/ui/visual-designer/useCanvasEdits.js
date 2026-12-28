@@ -2,7 +2,7 @@
 // rename and assign. Each one builds a new model and calls onChange once.
 import { useCallback } from 'react';
 import { removeProvenance } from '../../engine/provenance.js';
-import { buildDropConnectModel } from './dropConnect.js';
+import { buildDropConnectModel, releasePoint } from './dropConnect.js';
 import { renameVariableEverywhere, planVariableDelete } from '../../engine/variableUsage.js';
 import { parseCloudNodeId } from './cloudOverlay.js';
 import { parseLoopLabelNodeId } from './loopLabelOverlay.js';
@@ -140,9 +140,13 @@ export function useCanvasEdits({
       x: (connectionState.pointer.x - tx) / zoom,
       y: (connectionState.pointer.y - ty) / zoom,
     };
+    // Screen point of the release: a touch release has no clientX/Y.
+    const at = releasePoint(event, {
+      x: connectionState.pointer.x, y: connectionState.pointer.y,
+    });
     setPendingConnectDrop({
-      x: event.clientX,
-      y: event.clientY,
+      x: at.x,
+      y: at.y,
       position,
       sourceId,
       sourceKind,
