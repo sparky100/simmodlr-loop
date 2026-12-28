@@ -102,7 +102,7 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
   });
 
   test('an existing model opens on Overview with the banner showing', async () => {
-    modelJson = { ...emptyModel(), stocks: [{ id: 's1', name: 'Population', initialEquation: '10' }] };
+    modelJson = { ...emptyModel(), stocks: [{ id: 's1', name: 'Something else', initialEquation: '10' }] };
     latestSession = draftSession();
     renderDetail({ initialModelView: undefined });
     const banner = await screen.findByTestId('interview-draft-banner');
@@ -110,8 +110,15 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(screen.queryByTestId('interview-panel')).toBeNull();
   });
 
-  test('an existing model says the unfinished draft hasn’t been added yet', async () => {
+  test('no banner when the model already holds the draft variables (added another way)', async () => {
     modelJson = { ...emptyModel(), stocks: [{ id: 's1', name: 'Population', initialEquation: '10' }] };
+    latestSession = draftSession();
+    renderDetail();
+    await waitFor(() => expect(screen.queryByTestId('interview-draft-banner')).toBeNull());
+  });
+
+  test('an existing model says the unfinished draft hasn’t been added yet', async () => {
+    modelJson = { ...emptyModel(), stocks: [{ id: 's1', name: 'Something else', initialEquation: '10' }] };
     latestSession = draftSession();
     renderDetail();
     const banner = await screen.findByTestId('interview-draft-banner');
@@ -137,6 +144,15 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     renderDetail();
     expect(await screen.findByTestId('view-only-banner')).toBeTruthy();
     expect(screen.queryByTestId('interview-draft-banner')).toBeNull();
+  });
+
+  test('Mark as finished hides the banner and records the session as formalised', async () => {
+    latestSession = draftSession();
+    renderDetail();
+    await screen.findByTestId('interview-draft-banner');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }));
+    expect(screen.queryByTestId('interview-draft-banner')).toBeNull();
+    expect(markInterviewSessionFormalised).toHaveBeenCalledWith('sess1');
   });
 
   test('Dismiss hides it for this session state and a new turn brings it back', async () => {

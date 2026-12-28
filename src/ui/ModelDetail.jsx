@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useMediaQuery } from './shared/useMediaQuery.js';
 import { getModel, updateModel, updateModelField, createModelVersion, getScenarios, updateScenario, getMyCollaboratorRole, duplicateModel } from '../db/models.js';
 import * as dbModels from '../db/models.js';
-import { interviewDraftSummary } from '../llm/interview/draftStatus.js';
+import { interviewDraftSummary, draftCoveredByModel } from '../llm/interview/draftStatus.js';
 import { getSimulatorSettings, saveSimulatorSettings } from '../db/publishedSimulators.js';
 import { renameOverrideKeys, renameOverrideKeyList } from '../engine/subscriptElements.js';
 import { createModelExport } from '../db/modelTransfer.js';
@@ -209,6 +209,8 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   const [pendingInterview, setPendingInterview] = useState(null);
   const [dismissedInterviewKey, setDismissedInterviewKey] = useState(null);
   const formalisedInterviewIdsRef = useRef(new Set());
+  const modelRef = useRef(null);
+  const handleInterviewFormalisedRef = useRef(null);
   // A question handed from the Draw canvas's "How this works" section to
   // the Ask tab: { question, elementName }. The same shape as
   // describeHandoff — a one-shot prefill, consumed by the panel.
@@ -414,6 +416,12 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
           return;
         }
         const summary = interviewDraftSummary(data.extracted_state);
+        if (summary.hasDraft && draftCoveredByModel(data.extracted_state, modelRef.current)) {
+          // Already in the model by another route (pasted into Describe, MCP,
+          // import): not unfinished. Record it so the library label clears too.
+          handleInterviewFormalisedRef.current?.(data.id);
+          return;
+        }
         if (!summary.hasDraft) {
           setPendingInterview(null);
           return;
@@ -431,6 +439,7 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
   // on an empty Overview. Only when nothing asked for a specific tab, and only
   // once per model, so leaving the Interview is never undone.
   const autoOpenedInterviewRef = useRef(null);
+  modelRef.current = model;
   useEffect(() => {
     if (!pendingInterview || viewOnly || initialModelView || initialAuthoringMode) return;
     if (autoOpenedInterviewRef.current === modelId) return;
@@ -525,6 +534,8 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
       Promise.resolve(mark(sessionId)).catch(() => { /* advisory banner; retry next open */ });
     }
   }, []);
+
+  handleInterviewFormalisedRef.current = handleInterviewFormalised;
 
   // A subscript element was renamed in Define. The model itself has already
   // been updated (renameSubscriptElement); this carries the rename to what
@@ -1258,6 +1269,11 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
             type: 'button', onClick: () => changeActiveView('interview'),
             style: { padding: '6px 14px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold, fontSize: t.fontSize.sm },
           }, 'Continue Interview'),
+          React.createElement('button', {
+            type: 'button', onClick: () => handleInterviewFormalised(pendingInterview?.id),
+            title: 'Keeps the Interview; clears this banner and the library label until you add to it again.',
+            style: { padding: '6px 10px', background: 'transparent', color: d.text, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm },
+          }, 'Mark as finished'),
           React.createElement('button', {
             type: 'button', onClick: handleDismissInterviewDraft,
             style: { padding: '6px 10px', background: 'transparent', color: d.textMuted, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm },
