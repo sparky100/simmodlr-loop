@@ -32,7 +32,7 @@ import { analyseApproach } from '../../src/engine/approachAnalysis.js';
 import { explainVariable, explainSubModel } from '../../src/engine/modelExplanation.js';
 import { compareEmpiricalData, gatherTargets, subscriptedTargets } from '../../src/engine/compareData.js';
 import { overallFit, variableFitWords, typicalGap, formatGap, gapVerdict } from '../../src/engine/fitSummary.js';
-import { calibrateModel, defaultSearchBounds } from '../../src/engine/calibrate.js';
+import { calibrateModel, defaultSearchBounds, listFittableParameters } from '../../src/engine/calibrate.js';
 import { applyOverrides, listOverridableVariables } from '../../src/engine/applyOverrides.js';
 import { seriesByElement } from '../../src/engine/elementSeries.js';
 import { elementVariableName } from '../../src/engine/subscriptUtils.js';
@@ -48,7 +48,7 @@ import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
 import { withChangeProvenance } from '../../src/engine/provenance.js';
 
-export const VERSION = '0.8.128';
+export const VERSION = '0.8.129';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -802,7 +802,7 @@ function scenarioChart(runs, names, points) {
 // ── Sensitivity ────────────────────────────────────────────────────────────
 
 function sweepValues(v, model, range, steps) {
-  const own = model.constants.find(c => c.id === v.baseId);
+  const own = (model.constants || []).find(c => c.id === v.baseId);
   let lo, hi;
   if (Array.isArray(range) && range.length === 2) [lo, hi] = range.map(Number);
   else if (own?.min != null && own?.max != null && own.min !== '' && own.max !== '') [lo, hi] = [Number(own.min), Number(own.max)];
@@ -1794,12 +1794,12 @@ export async function calibrate(args, folder) {
   }
   const wanted = Array.isArray(args.constants) ? args.constants : [];
   if (!wanted.length) throw new ToolError('Name the constants to adjust in `constants`, e.g. ["advertising_effect", "word_of_mouth"]. Only adjust values you are genuinely unsure of.');
-  const overridable = listOverridableVariables(model).filter(v => v.kind === 'constant');
+  const overridable = listFittableParameters(model);
   const specs = [];
   for (const w of wanted) {
     const v = overridable.find(o => o.name === w || o.id === w);
-    if (!v) throw new ToolError(`No constant called "${w}". Constants: ${overridable.map(o => o.name).join(', ')}.`);
-    const own = model.constants.find(c => c.id === v.baseId);
+    if (!v) throw new ToolError(`No constant or starting value called "${w}". Available: ${overridable.map(o => o.name).join(', ')}.`);
+    const own = (model.constants || []).find(c => c.id === v.baseId);
     const range = args.ranges?.[w];
     if (range !== undefined) {
       const [lo, hi] = Array.isArray(range) ? range.map(Number) : [NaN, NaN];

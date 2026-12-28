@@ -43,7 +43,7 @@ export function staleReason(model, result, resultContext) {
   return null;
 }
 
-export default function FitToDataPanel({ model, result, resultContext = null, onChange, onResult, viewOnly = false, onAdopt = null }) {
+export default function FitToDataPanel({ model, result, resultContext = null, onChange, onResult, viewOnly = false, onAdopt = null, onOpenEvidence = null }) {
   const { C: d } = useTheme();
   const sim = useSimulation();
   const improveRef = useRef(null);
@@ -76,8 +76,13 @@ export default function FitToDataPanel({ model, result, resultContext = null, on
           <div data-testid="fit-no-data" style={{ padding: t.space.md, background: d.surfaceAlt, border: `1px solid ${d.border}`, borderRadius: t.radius.md, color: d.text, fontSize: t.fontSize.sm, lineHeight: 1.5 }}>
             <p style={{ margin: '0 0 6px', fontWeight: t.fontWeight.semibold }}>No data to fit to yet</p>
             <p style={{ margin: 0, color: d.textMuted }}>
-              In Design, add an Evidence record with data points (type them in or import a CSV) and back a variable with it, or sketch a reference mode for a variable. Once a variable has data, this tab shows how close the model gets and can search for better values.
+              Add an Evidence record with data points (type them in, or import a CSV or Excel file) and back a variable with it, or sketch a reference mode for a variable. Once a variable has data, this tab shows how close the model gets and can search for better values.
             </p>
+            {onOpenEvidence && (
+              <button type="button" onClick={onOpenEvidence}
+                style={{ marginTop: t.space.sm, padding: '8px 16px', border: 'none', borderRadius: t.radius.md, background: d.accent, color: d.accentText, cursor: 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold }}
+              >Add or import data</button>
+            )}
           </div>
         ) : (
           <>

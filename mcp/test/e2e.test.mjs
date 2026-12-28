@@ -230,7 +230,7 @@ test('check fit and calibrate reproduce the in-app walkthrough, and saveAs keeps
 
   const unknown = await call('loop_calibrate', { model: walkthrough, constants: ['nope'] });
   assert.equal(unknown.isError, true);
-  assert.match(unknown.text, /No constant called "nope"/);
+  assert.match(unknown.text, /No constant or starting value called "nope"/);
 });
 
 test('save writes a file Loop imports, never overwriting; list and read find it', async () => {

@@ -1,5 +1,5 @@
-## Fit to data: honest search, clearer panel (parts 1 to 3 of 4)
-**Date:** December 2026 | **Status:** In progress (4 PRs stacked, merge in order)
+## Fit to data: honest search, clearer panel (parts 1 to 4 of 4)
+**Date:** December 2026 | **Status:** Complete when all four PRs (#606, #607, #608, #609) are merged, in that order
 
 From the 28 December Fit to data review (`fit-to-data/review-2026-12-28.md` in project files).
 The search started at the middle of its range (default 0 to 11x the current value), landed on a
@@ -40,6 +40,16 @@ MCP e2e and tool tests updated for the new default range and slightly better wal
 - After Apply the model is re-run automatically with the values just written (the panel passes the new
   model to `rerun(m)`, since it has not re-rendered yet), so the fit above is already the new one.
 - Undo next to "Applied" restores the earlier values (also checkpointed) and re-runs.
+
+**Part 4 of 4: ways in.**
+- The "no data" state has an "Add or import data" button that opens Design, Details, Evidence
+  (`onOpenEvidence` from `ModelDetail.jsx`; not offered on a view-only model).
+- A stock that starts at a plain non-zero number can be fitted ("Name (starting value)"); formulas,
+  zero and subscripted starts are not offered (`listFittableParameters` in `calibrate.js`, used by the
+  panel and `loop_calibrate`). MCP 0.8.129.
+- The y-axis toggle on the run charts said "Fit to data", the same words as this tab; it now says
+  "Zoom to range".
+- Not done: showing the data on the Run chart itself (needs its own design).
 
 ---
 

@@ -126,6 +126,20 @@ export function computeCalibrationPayoff(comparisons) {
   return total / comparisons.length;
 }
 
+// Values a search may change: constants, and the starting value of a stock
+// when it is a plain number (not a formula, not subscripted, not zero: a
+// zero start is almost always meant, and has no sensible range around it).
+const NUMERIC_LITERAL = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+export function listFittableParameters(model) {
+  const stocksById = Object.fromEntries((model.stocks || []).map(s => [s.id, s]));
+  return listOverridableVariables(model).filter(v => {
+    if (v.kind === 'constant') return true;
+    if (v.kind !== 'stock-initial') return false;
+    const stock = stocksById[v.id];
+    return !!stock && NUMERIC_LITERAL.test(String(stock.initialEquation ?? '')) && Number(stock.initialEquation) !== 0;
+  }).map(v => (v.kind === 'stock-initial' ? { ...v, name: `${v.name} (starting value)` } : v));
+}
+
 // What the search actually minimises, and what Fit to data shows: the mean
 // "typical gap" (typicalGap in fitSummary.js) over the targets. Using the
 // same measure for both means a search that reports "better" is better on

@@ -160,7 +160,7 @@ export default function ResultsOverlayChart({
             onClick={toggleStartAtZero}
             aria-pressed={startAtZero}
             style={{ padding: '5px 12px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: startAtZero ? d.accent : 'none', color: startAtZero ? d.accentText : d.text, cursor: 'pointer', fontSize: t.fontSize.xs }}
-          >{startAtZero ? 'Fit to data' : 'Start at zero'}</button>
+          >{startAtZero ? 'Zoom to range' : 'Start at zero'}</button>
         )}
         <button
           onClick={() => setNormalized(n => !n)}

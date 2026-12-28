@@ -32,8 +32,8 @@ describe('ResultsPerVariableGrid', () => {
     render(<ResultsPerVariableGrid model={model} seriesList={seriesList} chartData={chartData} hiddenKeys={new Set()} />);
     const button = screen.getByText('Start at zero');
     fireEvent.click(button);
-    expect(screen.getByText('Fit to data')).toBeTruthy();
-    fireEvent.click(screen.getByText('Fit to data'));
+    expect(screen.getByText('Zoom to range')).toBeTruthy();
+    fireEvent.click(screen.getByText('Zoom to range'));
     expect(screen.getByText('Start at zero')).toBeTruthy();
   });
 

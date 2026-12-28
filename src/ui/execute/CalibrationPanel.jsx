@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useCalibration } from './useCalibration.js';
-import { defaultSearchBounds, rangeProblem } from '../../engine/calibrate.js';
-import { listOverridableVariables, applyOverrides } from '../../engine/applyOverrides.js';
+import { defaultSearchBounds, rangeProblem, listFittableParameters } from '../../engine/calibrate.js';
+import { applyOverrides } from '../../engine/applyOverrides.js';
 import { gatherTargets, compareEmpiricalData, subscriptedTargets } from '../../engine/compareData.js';
 import { typicalGap, formatGap, overallFit } from '../../engine/fitSummary.js';
 import { SkippedNote } from './ModelFitPanel.jsx';
@@ -23,7 +23,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
   const { C: d } = useTheme();
   const { run, cancel, status, outcome, progress, error } = useCalibration();
 
-  const overridable = useMemo(() => listOverridableVariables(model).filter(v => v.kind === 'constant'), [model]);
+  const overridable = useMemo(() => listFittableParameters(model), [model]);
   const skipped = useMemo(() => subscriptedTargets(model), [model]);
   const targets = useMemo(() => {
     const skippedKeys = new Set(skipped.map(s => s.key));
@@ -136,7 +136,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
     <section>
       <h3 style={{ fontSize: t.fontSize.md, fontWeight: t.fontWeight.semibold, color: d.text, margin: `0 0 ${t.space.sm}` }}>Improve the fit</h3>
       <p style={{ fontSize: t.fontSize.sm, color: d.textMuted, margin: `0 0 ${t.space.md}`, lineHeight: 1.5 }}>
-        Pick the constants you’re unsure of. The model is re-run many times with different values for them, and the values that bring it closest to the data are kept. Nothing in your model changes until you click Apply.
+        Pick the values you’re unsure of: constants, or where a stock starts. The model is re-run many times with different values for them, and the values that bring it closest to the data are kept. Nothing in your model changes until you click Apply.
       </p>
 
       {targets.length === 0 ? (
@@ -150,10 +150,10 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
       )}
       <SkippedNote skipped={skipped} d={d} />
 
-      <h4 style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text, margin: `0 0 ${t.space.xs}` }}>Which constants may it change?</h4>
+      <h4 style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text, margin: `0 0 ${t.space.xs}` }}>Which values may it change?</h4>
       <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `0 0 ${t.space.sm}` }}>For each, the range it may search. It starts from the constant’s own min/max, or a quarter to four times its value.</p>
       {overridable.length === 0 ? (
-        <p style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>No constants in this model to adjust.</p>
+        <p style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>No constants, or stocks that start at a plain number, in this model to adjust.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: t.space.xs, marginBottom: t.space.lg }}>
           {overridable.map(v => {
@@ -215,7 +215,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
           <span style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>{`Tried ${progress.evaluations} of ${progress.total} runs…`}</span>
         )}
         {!running && selectedIds.size === 0 && targets.length > 0 && (
-          <span style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Tick at least one constant first.</span>
+          <span style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Tick at least one value first.</span>
         )}
         {!running && hasRangeProblem && (
           <span style={{ fontSize: t.fontSize.xs, color: d.danger }}>Fix the ranges above first.</span>
@@ -263,7 +263,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
           <table style={{ width: '100%', borderCollapse: 'collapse', margin: `${t.space.sm} 0 ${t.space.md}`, fontSize: t.fontSize.sm }}>
             <thead>
               <tr style={{ borderBottom: `2px solid ${d.border}` }}>
-                <th style={{ textAlign: 'left', padding: '6px', color: d.textMuted }}>Constant</th>
+                <th style={{ textAlign: 'left', padding: '6px', color: d.textMuted }}>Value</th>
                 <th style={{ textAlign: 'right', padding: '6px', color: d.textMuted }}>Was</th>
                 <th style={{ textAlign: 'right', padding: '6px', color: d.textMuted }}>Best value</th>
               </tr>

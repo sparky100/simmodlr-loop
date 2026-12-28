@@ -289,3 +289,14 @@ describe('CalibrationPanel — results', () => {
     expect(screen.queryByText('Apply these values to the model')).toBeNull();
   });
 });
+
+describe('CalibrationPanel — starting values', () => {
+  test('a stock that starts at a plain number can be ticked and is searched around that number', () => {
+    const m = { ...model(), stocks: [{ id: 'pop', name: 'Pop', initialEquation: '200' }, { id: 'f', name: 'F', initialEquation: 'a * 2' }] };
+    render(<CalibrationPanel model={m} onChange={vi.fn()} />);
+    expect(screen.queryByLabelText('Adjust F (starting value)')).toBeNull(); // a formula is not a value to fit
+    fireEvent.click(screen.getByLabelText('Adjust Pop (starting value)'));
+    expect(screen.getByLabelText('Pop (starting value) minimum').value).toBe('50');
+    expect(screen.getByLabelText('Pop (starting value) maximum').value).toBe('800');
+  });
+});
