@@ -46,3 +46,37 @@ describe('FitToDataPanel', () => {
     expect(config).toMatchObject({ stopTime: 10, dt: 1, seed: 1 });
   });
 });
+
+describe('FitToDataPanel — a result that is not the model as it stands', () => {
+  const result = { timeAxis: [0, 10], timeSeries: { pop: [10, 21] } };
+
+  test('flags a scenario, a slider preview and an older version, with a re-run button', () => {
+    const m = model();
+    for (const [ctx, text] of [
+      [{ scenarioName: 'High demand' }, /scenario “High demand”/],
+      [{ sliderRun: true }, /slider preview/],
+      [{ signature: 'an older signature' }, /model has changed since this run/],
+    ]) {
+      const { unmount } = render(<FitToDataPanel model={m} result={result} resultContext={ctx} onChange={vi.fn()} onResult={vi.fn()} />);
+      expect(screen.getByTestId('fit-stale').textContent).toMatch(text);
+      fireEvent.click(screen.getByText('Re-run the model'));
+      unmount();
+    }
+    expect(simRun).toHaveBeenCalledTimes(3);
+    expect(simRun.mock.calls[0][1].seed).toBe(1); // the model's own seed, same as the search
+  });
+
+  test('no banner when the result is the current model', async () => {
+    const { simulationSignature } = await import('../../src/engine/modelTests.js');
+    const m = model();
+    render(<FitToDataPanel model={m} result={result} resultContext={{ signature: simulationSignature(m) }} onChange={vi.fn()} onResult={vi.fn()} />);
+    expect(screen.queryByTestId('fit-stale')).toBeNull();
+  });
+
+  test('data outside the run is counted and named, not silently dropped', () => {
+    const m = model();
+    m.evidence[0].dataPoints.push({ time: 50, value: 99 });
+    render(<FitToDataPanel model={m} result={result} onChange={vi.fn()} onResult={vi.fn()} />);
+    expect(screen.getByTestId('fit-outside-run').textContent).toMatch(/1 data point is outside the run's time span \(the run covers 0 to 10\)/);
+  });
+});
