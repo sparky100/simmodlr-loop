@@ -1,3 +1,12 @@
+## Published simulator e2e: match the results heading by role
+**Date:** December 2026 | **Status:** Complete
+
+`simulator.spec.js` looked for the text "The results", which also matched the
+slider hint paragraph ("...and the results...") and failed in strict mode. It
+now asks for the heading. No page change. Test only.
+
+---
+
 ## Design canvas: editing and tidy actions out of VisualDesigner.jsx
 **Date:** December 2026 | **Status:** Complete (step 4 of 4)
 
