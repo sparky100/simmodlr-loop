@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, test, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 
 // Mock the worker-backed hook — this file tests the panel's own logic
 // (parameter selection, bounds, target detection, apply flow), not the
@@ -88,7 +88,7 @@ describe('CalibrationPanel — results and apply', () => {
     expect(screen.getByText('Apply these values to the model')).toBeTruthy();
   });
 
-  test('clicking Apply calls onChange with the model updated via applyOverrides', () => {
+  test('clicking Apply calls onChange with the model updated via applyOverrides', async () => {
     mockState = {
       status: 'complete',
       outcome: { bestParams: { ca: 3.001 }, payoff: 0.01, comparisons: [], evaluations: 200, converged: true, subscriptedTargetsSkipped: [] },
@@ -101,7 +101,7 @@ describe('CalibrationPanel — results and apply', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     const patched = onChange.mock.calls[0][0];
     expect(patched.constants.find(c => c.id === 'ca').value).toBe(3.001);
-    expect(screen.getByText('Applied to model')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('calibration-applied')).toBeTruthy());
   });
 
   test('never applies automatically — no onChange call just from a completed run', () => {
@@ -159,7 +159,7 @@ describe('CalibrationPanel — results and apply', () => {
     expect(results.textContent).toMatch(/5%/);
   });
 
-  test('after Apply, offers to re-run and check the fit when the tab can run', () => {
+  test('after Apply, re-runs the model it just wrote, without being asked', async () => {
     mockState = {
       status: 'complete',
       outcome: { bestParams: { ca: 3 }, payoff: 0.01, comparisons: [], evaluations: 200, converged: true, subscriptedTargetsSkipped: [] },
@@ -168,10 +168,54 @@ describe('CalibrationPanel — results and apply', () => {
     };
     const onRerun = vi.fn();
     render(<CalibrationPanel model={model()} onChange={vi.fn()} onRerun={onRerun} />);
-    expect(screen.queryByText('Re-run and check the fit')).toBeNull();
     fireEvent.click(screen.getByText('Apply these values to the model'));
-    fireEvent.click(screen.getByText('Re-run and check the fit'));
-    expect(onRerun).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onRerun).toHaveBeenCalledTimes(1));
+    expect(onRerun.mock.calls[0][0].constants.find(c => c.id === 'ca').value).toBe(3);
+  });
+
+  describe('safe Apply', () => {
+    const found = () => { mockState = { status: 'complete', outcome: { improved: true, bestParams: { ca: 3 }, payoff: 0.01, comparisons: [], startComparisons: [], atBounds: [], evaluations: 200, converged: true, subscriptedTargetsSkipped: [] }, progress: { evaluations: 200, total: 400, bestPayoff: 0.01 }, error: null }; };
+
+    test('for the owner, Apply checkpoints the model first (with what changes) and writes only through onAdopt', async () => {
+      found();
+      const onAdopt = vi.fn().mockResolvedValue({ error: null });
+      const onChange = vi.fn();
+      render(<CalibrationPanel model={model()} onChange={onChange} onAdopt={onAdopt} onRerun={vi.fn()} />);
+      fireEvent.click(screen.getByText('Apply these values to the model'));
+      await waitFor(() => expect(onAdopt).toHaveBeenCalledTimes(1));
+      expect(onAdopt.mock.calls[0][1]).toMatch(/^Before fit to data: a 1 → 3/);
+      expect(onAdopt.mock.calls[0][0].constants.find(c => c.id === 'ca').value).toBe(3);
+      expect(onChange).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByTestId('calibration-applied')).toBeTruthy());
+      expect(screen.getByText(/saved as a version/)).toBeTruthy();
+    });
+
+    test('if the checkpoint or save fails, nothing is shown as applied and the reason is given', async () => {
+      found();
+      const onAdopt = vi.fn().mockResolvedValue({ error: 'Could not save a checkpoint of the model, so nothing was changed. Try again.' });
+      const onRerun = vi.fn();
+      render(<CalibrationPanel model={model()} onChange={vi.fn()} onAdopt={onAdopt} onRerun={onRerun} />);
+      fireEvent.click(screen.getByText('Apply these values to the model'));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/nothing was changed/));
+      expect(screen.queryByTestId('calibration-applied')).toBeNull();
+      expect(onRerun).not.toHaveBeenCalled();
+    });
+
+    test('Undo puts the earlier values back and re-runs', async () => {
+      found();
+      const onAdopt = vi.fn().mockResolvedValue({ error: null });
+      const onRerun = vi.fn();
+      const original = model();
+      render(<CalibrationPanel model={original} onChange={vi.fn()} onAdopt={onAdopt} onRerun={onRerun} />);
+      fireEvent.click(screen.getByText('Apply these values to the model'));
+      await waitFor(() => screen.getByText('Undo'));
+      fireEvent.click(screen.getByText('Undo'));
+      await waitFor(() => expect(onAdopt).toHaveBeenCalledTimes(2));
+      expect(onAdopt.mock.calls[1][0]).toBe(original);
+      await waitFor(() => expect(screen.getByText('Apply these values to the model')).toBeTruthy());
+      expect(onRerun).toHaveBeenCalledTimes(2);
+      expect(onRerun.mock.calls[1][0]).toBe(original);
+    });
   });
 
   test('cancelling reports the best point found before stopping, not a plain success', () => {
