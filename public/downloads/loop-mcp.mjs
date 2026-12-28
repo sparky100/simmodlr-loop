@@ -32528,6 +32528,7 @@ function compareEmpiricalData(model, result) {
   if (!result?.timeSeries || !result?.timeAxis) return { comparisons: [], summary: null };
   const targets = gatherTargets(model);
   const comparisons = [];
+  const allOutsideRun = [];
   for (const target of targets) {
     if (target.ambiguous) continue;
     const series = targetSeries(result, target);
@@ -32536,6 +32537,7 @@ function compareEmpiricalData(model, result) {
     const t1 = result.timeAxis[result.timeAxis.length - 1];
     const slack = 1e-9 * Math.max(1, Math.abs(t1 - t0));
     const inRun = target.points.filter((p) => p.time >= t0 - slack && p.time <= t1 + slack);
+    if (inRun.length === 0 && target.points.length > 0) allOutsideRun.push({ variableId: target.variableId, label: target.label, outsideRun: target.points.length });
     const points = inRun.map((p) => {
       const simulated2 = linearInterpolate(result.timeAxis, series, p.time);
       return { time: p.time, observed: p.value, simulated: simulated2 };
@@ -32566,7 +32568,7 @@ function compareEmpiricalData(model, result) {
     })(),
     count: comparisons.reduce((sum, c) => sum + c.count, 0)
   } : null;
-  return { comparisons, summary };
+  return { comparisons, summary, allOutsideRun };
 }
 
 // ../src/engine/initialEvaluation.js
@@ -46359,7 +46361,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.127";
+var VERSION = "0.8.128";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;

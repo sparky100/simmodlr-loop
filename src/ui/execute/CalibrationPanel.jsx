@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react';
 import { useCalibration } from './useCalibration.js';
-import { defaultSearchBounds } from '../../engine/calibrate.js';
+import { defaultSearchBounds, rangeProblem } from '../../engine/calibrate.js';
 import { listOverridableVariables, applyOverrides } from '../../engine/applyOverrides.js';
 import { gatherTargets, compareEmpiricalData, subscriptedTargets } from '../../engine/compareData.js';
-import { typicalGap, formatGap } from '../../engine/fitSummary.js';
+import { typicalGap, formatGap, overallFit } from '../../engine/fitSummary.js';
 import { SkippedNote } from './ModelFitPanel.jsx';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
@@ -19,7 +19,7 @@ const DEFAULT_RESTARTS = 3;
 // of Run → Fit to data (FitToDataPanel.jsx), worded for modellers rather
 // than optimisation specialists; `onRerun` re-runs the model after Apply so
 // the fit report above shows the new values' fit.
-export default function CalibrationPanel({ model, result, onChange, onRerun = null, rerunning = false }) {
+export default function CalibrationPanel({ model, result, onChange, onRerun = null, rerunning = false, viewOnly = false }) {
   const { C: d } = useTheme();
   const { run, cancel, status, outcome, progress, error } = useCalibration();
 
@@ -30,23 +30,25 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
     return gatherTargets(model).filter(tg => !skippedKeys.has(tg.key));
   }, [model, skipped]);
   const [startValues, setStartValues] = useState({});
-  const currentFit = useMemo(() => (result ? compareEmpiricalData(model, result) : { comparisons: [] }), [model, result]);
-  // "Before" is the fit when the search started — frozen, so re-running
-  // after Apply doesn't overwrite it with the improved fit.
-  const [fitAtStart, setFitAtStart] = useState(null);
-  const baselineFit = fitAtStart || currentFit;
-
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [bounds, setBounds] = useState({}); // id -> { min, max }
   const [maxEvaluations, setMaxEvaluations] = useState(DEFAULT_MAX_EVALUATIONS);
   const [restarts, setRestarts] = useState(DEFAULT_RESTARTS);
   const [applied, setApplied] = useState(false);
 
-  function boundsFor(v) {
+  // Ranges are kept as the text typed, so clearing a box or typing "0." is
+  // not turned into a number under the user's fingers. Only the edited box
+  // changes; the other keeps what it showed.
+  function boundsText(v) {
     if (bounds[v.id]) return bounds[v.id];
     const constant = (model.constants || []).find(c => c.id === v.baseId);
-    if (constant?.min != null && constant?.max != null) return { min: constant.min, max: constant.max };
-    return defaultSearchBounds(v.value);
+    const b = constant?.min != null && constant?.max != null ? { min: constant.min, max: constant.max } : defaultSearchBounds(v.value);
+    return { min: String(b.min), max: String(b.max) };
+  }
+  const parse = text => (String(text).trim() === '' ? NaN : Number(text));
+  function boundsFor(v) {
+    const b = boundsText(v);
+    return { min: parse(b.min), max: parse(b.max) };
   }
 
   function toggle(id) {
@@ -57,9 +59,19 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
     });
   }
 
-  function setBound(id, field, value) {
-    setBounds(prev => ({ ...prev, [id]: { ...boundsFor({ id, baseId: id, value: 0 }), ...prev[id], [field]: Number(value) } }));
+  function setBound(v, field, value) {
+    setBounds(prev => ({ ...prev, [v.id]: { ...boundsText(v), [field]: value } }));
   }
+
+  const rangeProblems = {};
+  for (const id of selectedIds) {
+    const v = overridable.find(o => o.id === id);
+    if (!v) continue;
+    const b = boundsFor(v);
+    const problem = rangeProblem(b.min, b.max);
+    if (problem) rangeProblems[id] = problem;
+  }
+  const hasRangeProblem = Object.keys(rangeProblems).length > 0;
 
   function handleRun() {
     setApplied(false);
@@ -68,7 +80,6 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
       const b = boundsFor(v);
       return { id, min: b.min, max: b.max };
     });
-    setFitAtStart(currentFit);
     setStartValues(Object.fromEntries(paramSpecs.map(p => [p.id, overridable.find(o => o.id === p.id)?.value])));
     const config = { ...model.experimentDefaults, outputVariables: model.experimentDefaults?.outputVariables || [] };
     run(model, paramSpecs, config, { maxEvaluations: Number(maxEvaluations), restarts: Number(restarts), seed: 42 });
@@ -82,7 +93,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
   }
 
   const running = status === 'running';
-  const canRun = selectedIds.size > 0 && targets.length > 0 && !running;
+  const canRun = selectedIds.size > 0 && targets.length > 0 && !running && !hasRangeProblem;
 
   const inputStyle = { padding: '4px 6px', fontSize: t.fontSize.xs, background: d.inputBg, border: `1px solid ${d.inputBorder}`, borderRadius: t.radius.sm, color: d.text };
 
@@ -112,6 +123,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
         <div style={{ display: 'flex', flexDirection: 'column', gap: t.space.xs, marginBottom: t.space.lg }}>
           {overridable.map(v => {
             const b = boundsFor(v);
+            const t_ = boundsText(v);
             const checked = selectedIds.has(v.id);
             return (
               <div key={v.id} style={{ display: 'flex', alignItems: 'center', gap: t.space.sm, padding: '4px 0', flexWrap: 'wrap' }}>
@@ -123,10 +135,16 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
                 {checked && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>between</span>
-                    <input type="number" value={b.min} onChange={e => setBound(v.id, 'min', e.target.value)} aria-label={`${v.name} minimum`} style={{ ...inputStyle, width: '80px' }} />
+                    <input type="number" value={t_.min} onChange={e => setBound(v, 'min', e.target.value)} aria-label={`${v.name} minimum`} aria-invalid={!!rangeProblems[v.id]} style={{ ...inputStyle, width: '80px', borderColor: rangeProblems[v.id] ? d.danger : d.inputBorder }} />
                     <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>and</span>
-                    <input type="number" value={b.max} onChange={e => setBound(v.id, 'max', e.target.value)} aria-label={`${v.name} maximum`} style={{ ...inputStyle, width: '80px' }} />
+                    <input type="number" value={t_.max} onChange={e => setBound(v, 'max', e.target.value)} aria-label={`${v.name} maximum`} aria-invalid={!!rangeProblems[v.id]} style={{ ...inputStyle, width: '80px', borderColor: rangeProblems[v.id] ? d.danger : d.inputBorder }} />
                   </span>
+                )}
+                {checked && rangeProblems[v.id] && (
+                  <span role="alert" style={{ flexBasis: '100%', fontSize: t.fontSize.xs, color: d.danger }}>{rangeProblems[v.id]}</span>
+                )}
+                {checked && !rangeProblems[v.id] && (Number(v.value) < b.min || Number(v.value) > b.max) && (
+                  <span style={{ flexBasis: '100%', fontSize: t.fontSize.xs, color: d.warning }}>{`The value it has now (${String(Number(Number(v.value).toPrecision(6)))}) is outside this range.`}</span>
                 )}
               </div>
             );
@@ -164,6 +182,9 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
         {!running && selectedIds.size === 0 && targets.length > 0 && (
           <span style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>Tick at least one constant first.</span>
         )}
+        {!running && hasRangeProblem && (
+          <span style={{ fontSize: t.fontSize.xs, color: d.danger }}>Fix the ranges above first.</span>
+        )}
       </div>
 
       {error && (
@@ -175,6 +196,24 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
       {outcome && (status === 'complete' || status === 'cancelled') && (
         <div data-testid="calibration-results">
           <h4 style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text, margin: `0 0 ${t.space.xs}` }}>What it found</h4>
+          {outcome.improved === false ? (
+            <div data-testid="calibration-no-better" style={{ padding: t.space.md, background: d.surfaceAlt, border: `1px solid ${d.border}`, borderRadius: t.radius.md, fontSize: t.fontSize.sm, color: d.text, lineHeight: 1.5 }}>
+              <p style={{ margin: '0 0 6px', fontWeight: t.fontWeight.semibold }}>No better values found in these ranges</p>
+              <p style={{ margin: 0, color: d.textMuted }}>
+                {`The model as it is fits at least as well as anything the search tried (typically ${formatGap(overallFit(outcome.startComparisons).gap)} off), so nothing is offered. Try a wider range, tick another constant you are unsure of, or check that the data and the variable it is attached to measure the same thing.`}
+              </p>
+            </div>
+          ) : (<>
+          <p data-testid="calibration-summary" style={{ fontSize: t.fontSize.sm, color: d.text, margin: `0 0 ${t.space.sm}`, lineHeight: 1.5 }}>
+            {`Typical gap from the data: ${formatGap(overallFit(outcome.startComparisons).gap)} now, ${formatGap(overallFit(outcome.comparisons).gap)} with these values.`}
+          </p>
+          {outcome.atBounds?.length > 0 && (
+            <p data-testid="calibration-at-bounds" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: t.fontSize.xs, color: d.warning, margin: `0 0 ${t.space.xs}` }}>
+              <IconAlertTriangle size={11} />{`${outcome.atBounds.map(id => overridable.find(v => v.id === id)?.name || id).join(', ')} ended at the edge of ${outcome.atBounds.length === 1 ? 'its range' : 'their ranges'}. A wider range might fit better, so treat the value with care.`}
+            </p>
+          )}
+          <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `0 0 ${t.space.xs}` }}>A close fit shows these values are consistent with the data, not that they are right. Check they are believable before relying on them.</p>
+          </>)}
           {status === 'cancelled' && <p style={{ fontSize: t.fontSize.xs, color: d.warning, margin: `0 0 ${t.space.xs}` }}>Stopped early — these are the best values found before stopping.</p>}
           {status !== 'cancelled' && !outcome.converged && (
             <p style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: t.fontSize.xs, color: d.textMuted, margin: `0 0 ${t.space.xs}` }}>
@@ -185,6 +224,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
             <p style={{ fontSize: t.fontSize.xs, color: d.warning, margin: `0 0 ${t.space.xs}` }}>{`Not matched (no element chosen): ${outcome.subscriptedTargetsSkipped.join(', ')}.`}</p>
           )}
 
+          {outcome.improved !== false && (<>
           <table style={{ width: '100%', borderCollapse: 'collapse', margin: `${t.space.sm} 0 ${t.space.md}`, fontSize: t.fontSize.sm }}>
             <thead>
               <tr style={{ borderBottom: `2px solid ${d.border}` }}>
@@ -218,12 +258,12 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
               </thead>
               <tbody>
                 {outcome.comparisons.map(c => {
-                  const before = baselineFit.comparisons.find(b => b.variableId === c.variableId);
+                  const before = (outcome.startComparisons || []).find(b => b.variableId === c.variableId && b.element === c.element && b.aggregate === c.aggregate);
                   const beforeGap = before ? typicalGap(before) : null;
                   const afterGap = typicalGap(c);
                   return (
-                    <tr key={c.variableId} style={{ borderBottom: `1px solid ${d.border}` }}>
-                      <td style={{ padding: '6px', color: d.text }}>{c.name}</td>
+                    <tr key={`${c.variableId}::${c.element || ''}::${c.aggregate || ''}`} style={{ borderBottom: `1px solid ${d.border}` }}>
+                      <td style={{ padding: '6px', color: d.text }}>{c.label || c.name}</td>
                       <td style={{ textAlign: 'right', padding: '6px', color: d.textMuted }} title={before ? `RMSE ${before.rmse.toExponential(3)}` : undefined}>{before ? formatGap(beforeGap) : '—'}</td>
                       <td style={{ textAlign: 'right', padding: '6px', color: d.text, fontWeight: t.fontWeight.semibold }} title={`RMSE ${c.rmse.toExponential(3)}`}>{formatGap(afterGap)}</td>
                     </tr>
@@ -233,7 +273,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
             </table>
           )}
 
-          <div style={{ display: 'flex', gap: t.space.sm, alignItems: 'center', flexWrap: 'wrap' }}>
+          {!viewOnly && <div style={{ display: 'flex', gap: t.space.sm, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
               onClick={handleApply}
               style={{ padding: '8px 16px', border: `1px solid ${d.accent}`, borderRadius: t.radius.md, background: applied ? d.accent + '18' : 'none', color: d.accent, cursor: 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, display: 'flex', alignItems: 'center', gap: '6px' }}
@@ -245,10 +285,11 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
                 style={{ padding: '8px 16px', border: 'none', borderRadius: t.radius.md, background: d.accent, color: d.accentText, cursor: rerunning ? 'default' : 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, opacity: rerunning ? 0.6 : 1 }}
               >{rerunning ? 'Running…' : 'Re-run and check the fit'}</button>
             )}
-          </div>
+          </div>}
           {applied && !onRerun && (
             <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `${t.space.xs} 0 0` }}>Run the model again to see the new fit.</p>
           )}
+          </>)}
         </div>
       )}
     </section>

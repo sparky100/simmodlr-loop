@@ -201,6 +201,7 @@ export function compareEmpiricalData(model, result) {
 
   const targets = gatherTargets(model);
   const comparisons = [];
+  const allOutsideRun = []; // targets whose every data point is outside the run
 
   for (const target of targets) {
     if (target.ambiguous) continue;
@@ -214,6 +215,7 @@ export function compareEmpiricalData(model, result) {
     const t1 = result.timeAxis[result.timeAxis.length - 1];
     const slack = 1e-9 * Math.max(1, Math.abs(t1 - t0));
     const inRun = target.points.filter(p => p.time >= t0 - slack && p.time <= t1 + slack);
+    if (inRun.length === 0 && target.points.length > 0) allOutsideRun.push({ variableId: target.variableId, label: target.label, outsideRun: target.points.length });
     const points = inRun.map(p => {
       const simulated = linearInterpolate(result.timeAxis, series, p.time);
       return { time: p.time, observed: p.value, simulated };
@@ -248,7 +250,7 @@ export function compareEmpiricalData(model, result) {
       }
     : null;
 
-  return { comparisons, summary };
+  return { comparisons, summary, allOutsideRun };
 }
 
 export default compareEmpiricalData;

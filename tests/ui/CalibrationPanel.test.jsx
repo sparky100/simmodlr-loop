@@ -191,3 +191,57 @@ describe('CalibrationPanel — results and apply', () => {
     expect(screen.getByRole('alert').textContent).toContain('boom');
   });
 });
+
+describe('CalibrationPanel — ranges (Fit to data review, December 2026)', () => {
+  test('editing one bound leaves the other as it was', () => {
+    render(<CalibrationPanel model={model()} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Adjust a'));
+    fireEvent.change(screen.getByLabelText('a minimum'), { target: { value: '0.5' } });
+    expect(screen.getByLabelText('a minimum').value).toBe('0.5');
+    expect(screen.getByLabelText('a maximum').value).toBe('4');
+  });
+
+  test('a minimum at or above the maximum, or an empty box, is explained and blocks Run', () => {
+    render(<CalibrationPanel model={model()} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Adjust a'));
+    fireEvent.change(screen.getByLabelText('a minimum'), { target: { value: '5' } });
+    expect(screen.getByText('The minimum must be below the maximum.')).toBeTruthy();
+    expect(screen.getByText('Find better values').disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('a minimum'), { target: { value: '' } });
+    expect(screen.getByText('Enter both a minimum and a maximum.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('a minimum'), { target: { value: '0.1' } });
+    expect(screen.getByText('Find better values').disabled).toBe(false);
+  });
+
+  test('says when the value it has now is outside the range', () => {
+    render(<CalibrationPanel model={model()} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Adjust a'));
+    fireEvent.change(screen.getByLabelText('a minimum'), { target: { value: '2' } });
+    expect(screen.getByText(/The value it has now \(1\) is outside this range/)).toBeTruthy();
+  });
+});
+
+describe('CalibrationPanel — results', () => {
+  const cmp = (gap) => ({ variableId: 'y', element: null, aggregate: null, name: 'y', label: 'y', points: [{ observed: 10 }, { observed: 20 }], mape: gap, rmse: 1, r2: 1, count: 2 });
+
+  test('when nothing beat the model as it is, says so and offers no Apply', () => {
+    mockState = { ...mockState, status: 'complete', outcome: { improved: false, bestParams: { ca: 1 }, comparisons: [cmp(0.05)], startComparisons: [cmp(0.05)], atBounds: [], converged: true, subscriptedTargetsSkipped: [] } };
+    render(<CalibrationPanel model={model()} onChange={vi.fn()} />);
+    expect(screen.getByTestId('calibration-no-better').textContent).toMatch(/No better values found in these ranges/);
+    expect(screen.queryByText('Apply these values to the model')).toBeNull();
+  });
+
+  test('a found improvement leads with before and after, and names a value at the edge of its range', () => {
+    mockState = { ...mockState, status: 'complete', outcome: { improved: true, bestParams: { ca: 4 }, comparisons: [cmp(0.04)], startComparisons: [cmp(0.5)], atBounds: ['ca'], converged: true, subscriptedTargetsSkipped: [] } };
+    render(<CalibrationPanel model={model()} onChange={vi.fn()} />);
+    expect(screen.getByTestId('calibration-summary').textContent).toMatch(/50% now, 4% with these values/);
+    expect(screen.getByTestId('calibration-at-bounds').textContent).toMatch(/a ended at the edge of its range/);
+    expect(screen.getByText('Apply these values to the model')).toBeTruthy();
+  });
+
+  test('a view-only model gets no Apply button', () => {
+    mockState = { ...mockState, status: 'complete', outcome: { improved: true, bestParams: { ca: 4 }, comparisons: [cmp(0.04)], startComparisons: [cmp(0.5)], atBounds: [], converged: true, subscriptedTargetsSkipped: [] } };
+    render(<CalibrationPanel model={model()} onChange={vi.fn()} viewOnly />);
+    expect(screen.queryByText('Apply these values to the model')).toBeNull();
+  });
+});

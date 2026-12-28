@@ -73,11 +73,14 @@ export default function ModelFitPanel({ model, result, onImprove = null }) {
       <section>
         <h3 style={h}>How close is the model to the data?</h3>
         <p style={{ color: d.textMuted, fontSize: t.fontSize.sm, margin: 0 }}>
-          {skipped.length > 0
+          {fit.allOutsideRun?.length > 0
+            ? 'All of the data is outside the time span this run covers, so there is nothing to compare yet.'
+            : skipped.length > 0
             ? 'The only variables with data have subscripts, which this comparison doesn’t handle yet (see below).'
             : 'No data or reference-mode sketches are attached to the model’s variables yet. Add data points to an evidence record, or sketch a reference mode, to compare.'}
         </p>
         <SkippedNote skipped={skipped} d={d} />
+        <OutsideRunNote comparisons={fit.allOutsideRun} result={result} d={d} />
       </section>
     );
   }
@@ -103,6 +106,7 @@ export default function ModelFitPanel({ model, result, onImprove = null }) {
       </div>
 
       <SkippedNote skipped={skipped} d={d} />
+      <OutsideRunNote comparisons={[...fit.comparisons, ...(fit.allOutsideRun || [])]} result={result} d={d} />
 
       <button type="button" aria-expanded={showNumbers} onClick={() => setShowNumbers(v => !v)} style={{ border: 'none', background: 'none', padding: 0, color: d.accent, cursor: 'pointer', fontSize: t.fontSize.xs, marginBottom: t.space.md }}>
         {showNumbers ? 'Hide the numbers' : 'Show the numbers (RMSE, MAE, MAPE, R²)'}
@@ -164,6 +168,21 @@ export default function ModelFitPanel({ model, result, onImprove = null }) {
         );
       })}
     </section>
+  );
+}
+
+// Data points outside the run's time span can't be compared; they are
+// counted and named, not silently left out of "N data points".
+export function OutsideRunNote({ comparisons, result, d }) {
+  const outside = (comparisons || []).filter(c => c.outsideRun > 0);
+  if (!outside.length) return null;
+  const axis = result?.timeAxis || [];
+  const span = axis.length ? ` (the run covers ${axis[0]} to ${axis[axis.length - 1]})` : '';
+  const total = outside.reduce((n, c) => n + c.outsideRun, 0);
+  return (
+    <p data-testid="fit-outside-run" style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `0 0 ${t.space.md}` }}>
+      {`${total} data point${total === 1 ? ' is' : 's are'} outside the run's time span${span} and not compared (${outside.map(c => `${c.label || c.name}: ${c.outsideRun}`).join(', ')}). Change the stop time in Run settings to include ${total === 1 ? 'it' : 'them'}, or remove ${total === 1 ? 'it' : 'them'} from the data.`}
+    </p>
   );
 }
 
