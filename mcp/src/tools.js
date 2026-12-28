@@ -32,7 +32,7 @@ import { analyseApproach } from '../../src/engine/approachAnalysis.js';
 import { explainVariable, explainSubModel } from '../../src/engine/modelExplanation.js';
 import { compareEmpiricalData, gatherTargets, subscriptedTargets } from '../../src/engine/compareData.js';
 import { overallFit, variableFitWords, typicalGap, formatGap, gapVerdict } from '../../src/engine/fitSummary.js';
-import { calibrateModel } from '../../src/engine/calibrate.js';
+import { calibrateModel, defaultSearchBounds } from '../../src/engine/calibrate.js';
 import { applyOverrides, listOverridableVariables } from '../../src/engine/applyOverrides.js';
 import { seriesByElement } from '../../src/engine/elementSeries.js';
 import { elementVariableName } from '../../src/engine/subscriptUtils.js';
@@ -48,7 +48,7 @@ import { SOURCE_MODEL_FIELD } from '../../src/db/scenarioTransfer.js';
 import { buildImportLink } from '../../src/shared/importLink.js';
 import { withChangeProvenance } from '../../src/engine/provenance.js';
 
-export const VERSION = '0.8.126';
+export const VERSION = '0.8.127';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_STEPS = 200_000;
 const CALIBRATION_BUDGET_MS = 90_000;
@@ -1783,16 +1783,6 @@ export async function checkFit(args, folder) {
   return [...changedLine(changes), fitReport(model, result)].join('\n');
 }
 
-// Default search range for a constant with no min/max of its own: 10× its
-// value either way (Run → Fit to data uses the same rule).
-function defaultBounds(value) {
-  const v = Number(value) || 0;
-  if (v === 0) return { min: -1, max: 1 };
-  const span = Math.abs(v) * 10;
-  const tidy = x => Number(x.toPrecision(6));
-  return v > 0 ? { min: 0, max: tidy(v + span) } : { min: tidy(v - span), max: 0 };
-}
-
 export async function calibrate(args, folder) {
   const model = await modelFrom(args, folder);
   const validation = validationReport(model);
@@ -1819,7 +1809,7 @@ export async function calibrate(args, folder) {
     }
     const b = Array.isArray(range) && range.length === 2 ? { min: Number(range[0]), max: Number(range[1]) }
       : own?.min != null && own?.max != null ? { min: Number(own.min), max: Number(own.max) }
-      : defaultBounds(v.value);
+      : defaultSearchBounds(v.value);
     specs.push({ id: v.id, name: v.name, was: v.value, ...b });
   }
   const config = { ...model.experimentDefaults, ...runConfig(model, args) };
@@ -1849,23 +1839,37 @@ export async function calibrate(args, folder) {
       beforeText: formatGap(beforeGap), afterText: formatGap(afterGap),
     };
   });
+  const improved = outcome.improved !== false;
+  const atBounds = (outcome.atBounds || []).map(id => specs.find(s => s.id === id)?.name || id);
+  // Nothing beat the current values: never save "fitted" values that are the
+  // same as the model, and never describe them as a better fit.
   const { model: fitted } = applyOverrides(model, outcome.bestParams);
-  const savedText = args.saveAs ? await save({ name: args.saveAs, model: fitted }, folder) : null;
+  const savedText = args.saveAs && improved ? await save({ name: args.saveAs, model: fitted }, folder) : null;
   if (args.format === 'json') {
     return asJson({
       ok: true,
       model: { name: model.name || 'model' },
       constants,
+      improved,
+      atBounds,
       converged: !!outcome.converged,
       gaps,
       skipped: outcome.subscriptedTargetsSkipped || [],
-      savedAs: args.saveAs || null,
+      savedAs: savedText ? args.saveAs : null,
       savedMessage: savedText,
-      modelChanged: !!args.saveAs,
+      modelChanged: !!savedText,
       note: 'A close fit shows these values are consistent with the data, not that they are right — check they are believable before relying on them.',
     });
   }
+  if (!improved) {
+    const lines = ['No better values found in these ranges: the model as it stands fits at least as well, so it has not been changed.',
+      '', 'Searched:', ...specs.map(s => `- ${s.name}: ${fmt(s.min)} to ${fmt(s.max)} (now ${fmt(s.was)})`),
+      '', 'Typical gap from the data:', ...gaps.map(g => `- ${g.name}: ${g.beforeText}`),
+      '', 'Try widening a range with `ranges`, adding another constant that may be wrong, or check whether the data and the variable it is attached to really measure the same thing.'];
+    return lines.join('\n');
+  }
   const lines = ['Best values found:', ...constants.map(s => `- ${s.name}: ${fmt(s.was)} → ${fmt(s.now)} (searched ${fmt(s.min)} to ${fmt(s.max)})`)];
+  if (atBounds.length) lines.push(`${atBounds.join(', ')} ended at the edge of the searched range, so a wider range (\`ranges\`) might fit better.`);
   if (!outcome.converged) lines.push('The search ran out of runs before settling, so these are the best found, not necessarily the best possible.');
   lines.push('', 'Typical gap from the data:', ...gaps.map(g => `- ${g.name}: ${g.beforeText} → ${g.afterText}`));
   if (outcome.subscriptedTargetsSkipped?.length) lines.push(`Not matched (no element chosen): ${outcome.subscriptedTargetsSkipped.join(', ')}.`);

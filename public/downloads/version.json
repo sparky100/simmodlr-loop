@@ -1,5 +1,5 @@
 {
-  "version": "0.8.126",
-  "notes": "Runs of more than 5 million steps are now refused with a plain message by the shared engine. Model building and run results are otherwise unchanged.",
-  "serverSha256": "46a0b6903d6d07729cb39da2ca318db5b2ab2d73bd9efe81ba30d88e25454e03"
+  "version": "0.8.127",
+  "notes": "Calibrate (loop_calibrate) now starts from the model's current values, searches a quarter to four times each value unless a range is given, and says \"No better values found\" instead of offering values that fit worse. It also reports a constant that ended at the edge of its range.",
+  "serverSha256": "5173f9680da9c183b0fd50dfd6b86458fb242afda4a61adbad5ed1436799f342"
 }

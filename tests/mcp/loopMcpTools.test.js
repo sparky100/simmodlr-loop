@@ -323,7 +323,7 @@ describe('saving and calibrating', () => {
   test('calibration reproduces the in-app Fit to data walkthrough without changing the model', async () => {
     const out = await calibrate({ model: walkthrough, constants: ['advertising_effect', 'word_of_mouth'] }, folder);
     expect(out).toMatch(/advertising_effect: 0\.015 → 0\.004/);
-    expect(out).toMatch(/customers: 52% → 2%/);
+    expect(out).toMatch(/customers: 52% → [12](\.\d)?%/);
     expect(out).toMatch(/has not been changed/);
     await expect(calibrate({ model: walkthrough, constants: [] }, folder)).rejects.toThrow(/Name the constants/);
     expect(await calibrate({ model: bass, constants: ['x'] }, folder)).toMatch(/No data is attached/);
@@ -634,7 +634,7 @@ describe('structured JSON output', () => {
     const out = parsed(await calibrate({ model: walkthrough, constants: ['advertising_effect', 'word_of_mouth'], format: 'json' }));
     expect(out.ok).toBe(true);
     expect(out.constants.find(c => c.name === 'advertising_effect')).toMatchObject({ was: 0.015, now: expect.any(Number) });
-    expect(out.gaps[0].afterText).toMatch(/2%/);
+    expect(out.gaps[0].afterText).toMatch(/^[12](\.\d)?%$/);
     expect(out.savedAs).toBeNull();
     expect(out.modelChanged).toBe(false);
   });

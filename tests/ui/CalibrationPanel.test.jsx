@@ -59,11 +59,11 @@ describe('CalibrationPanel — parameter selection and Run', () => {
     expect(screen.getByLabelText('b maximum').value).toBe('20');
   });
 
-  test('a constant with no min/max defaults to a ±10x span around its current value', () => {
+  test('a constant with no min/max defaults to a quarter to four times its current value', () => {
     render(<CalibrationPanel model={model()} onChange={vi.fn()} />);
-    fireEvent.click(screen.getByLabelText('Adjust a')); // value 1, no min/max -> [0, 11]
-    expect(screen.getByLabelText('a minimum').value).toBe('0');
-    expect(screen.getByLabelText('a maximum').value).toBe('11');
+    fireEvent.click(screen.getByLabelText('Adjust a')); // value 1, no min/max -> [0.25, 4]
+    expect(screen.getByLabelText('a minimum').value).toBe('0.25');
+    expect(screen.getByLabelText('a maximum').value).toBe('4');
   });
 
   test('clicking Run calls the hook with the selected parameter\'s bounds', () => {
@@ -72,7 +72,7 @@ describe('CalibrationPanel — parameter selection and Run', () => {
     fireEvent.click(screen.getByText('Find better values'));
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [, paramSpecs] = mockRun.mock.calls[0];
-    expect(paramSpecs).toEqual([{ id: 'ca', min: 0, max: 11 }]);
+    expect(paramSpecs).toEqual([{ id: 'ca', min: 0.25, max: 4 }]);
   });
 });
 

@@ -246,7 +246,7 @@ server.registerTool('loop_calibrate', {
     model: modelArg,
     file: fileArg,
     constants: z.array(z.string()).describe('Names of the constants to adjust'),
-    ranges: z.record(z.array(z.number()).length(2)).optional().describe('Search range per constant, e.g. { "word_of_mouth": [0, 1] }. Default: the constant\'s own min/max, else 10× its value either way.'),
+    ranges: z.record(z.array(z.number()).length(2)).optional().describe('Search range per constant, e.g. { "word_of_mouth": [0, 1] }. Default: the constant\'s own min/max, else a quarter to four times its value.'),
     saveAs: z.string().optional().describe('Save the fitted model under this name'),
     format: formatArg,
     ...runArgs,

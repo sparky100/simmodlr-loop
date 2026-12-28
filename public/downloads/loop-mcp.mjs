@@ -43830,6 +43830,27 @@ function computeCalibrationPayoff(comparisons) {
   }
   return total / comparisons.length;
 }
+function fitGapPayoff(comparisons) {
+  if (!comparisons || comparisons.length === 0) return Infinity;
+  let total = 0;
+  for (const c of comparisons) {
+    const gap = typicalGap(c);
+    total += gap != null ? gap : computeCalibrationPayoff([c]);
+  }
+  return total / comparisons.length;
+}
+function defaultSearchBounds(value) {
+  const v = Number(value) || 0;
+  if (v === 0) return { min: -1, max: 1 };
+  const tidy = (x) => Number(x.toPrecision(6));
+  return v > 0 ? { min: tidy(v / 4), max: tidy(v * 4) } : { min: tidy(v * 4), max: tidy(v / 4) };
+}
+function rangeProblem(min, max) {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return "Enter both a minimum and a maximum.";
+  if (min >= max) return "The minimum must be below the maximum.";
+  return null;
+}
+var MEANINGFUL_IMPROVEMENT = 0.02;
 function reflectIntoBounds(value, min, max) {
   if (max <= min) return min;
   let v = value;
@@ -43843,36 +43864,54 @@ function reflectIntoBounds(value, min, max) {
 function calibrateModel(model, paramSpecs, config2, options = {}) {
   const { maxEvaluations = 500, restarts = 3, seed = 42, onProgress, isCancelled } = options;
   if (paramSpecs.length === 0) {
-    return { bestParams: {}, payoff: Infinity, comparisons: [], evaluations: 0, converged: false, subscriptedTargetsSkipped: [] };
+    return { bestParams: {}, payoff: Infinity, startPayoff: Infinity, improved: false, comparisons: [], startComparisons: [], atBounds: [], evaluations: 0, converged: false, subscriptedTargetsSkipped: [] };
   }
+  for (const p of paramSpecs) {
+    const problem = rangeProblem(p.min, p.max);
+    if (problem) throw new Error(`Range for ${p.id}: ${problem}`);
+  }
+  const runConfig2 = { ...config2, seed: config2?.seed ?? seed };
   const subscriptedTargetsSkipped = subscriptedTargets(model).map((target) => target.label || target.name);
   const rng = createPrng(seed);
   let evaluationsUsed = 0;
   let best = null;
-  function evaluate(rawX) {
-    const clamped = rawX.map((v, i) => reflectIntoBounds(v, paramSpecs[i].min, paramSpecs[i].max));
+  let start = null;
+  function score(clamped) {
     const overrides = Object.fromEntries(paramSpecs.map((p, i) => [p.id, clamped[i]]));
     const { model: overriddenModel } = applyOverrides(model, overrides);
-    let payoff = Infinity, comparisons = [];
     try {
-      const result = buildModel(overriddenModel, config2).run();
-      comparisons = compareEmpiricalData(model, result).comparisons;
-      payoff = computeCalibrationPayoff(comparisons);
+      const result = buildModel(overriddenModel, runConfig2).run();
+      const comparisons = compareEmpiricalData(model, result).comparisons;
+      return { payoff: fitGapPayoff(comparisons), comparisons };
     } catch {
-      payoff = Infinity;
+      return { payoff: Infinity, comparisons: [] };
     }
+  }
+  function evaluate(rawX) {
+    const clamped = rawX.map((v, i) => reflectIntoBounds(v, paramSpecs[i].min, paramSpecs[i].max));
+    const { payoff, comparisons } = score(clamped);
     evaluationsUsed++;
     onProgress?.(evaluationsUsed, maxEvaluations, best?.payoff ?? Infinity);
     if (!best || payoff < best.payoff) best = { rawX: rawX.slice(), clamped, payoff, comparisons };
     return payoff;
   }
+  const overridable = listOverridableVariables(model);
+  const currentValues = paramSpecs.map((p) => {
+    const v = overridable.find((o) => o.id === p.id);
+    const value = Number.isFinite(p.start) ? p.start : Number(v?.value);
+    return Number.isFinite(value) ? value : (p.min + p.max) / 2;
+  });
+  const currentClamped = currentValues.map((v, i) => Math.min(paramSpecs[i].max, Math.max(paramSpecs[i].min, v)));
+  const currentInRange = currentValues.every((v, i) => v >= paramSpecs[i].min && v <= paramSpecs[i].max);
+  start = score(currentValues);
   const evalBudgetPerRestart = Math.max(1, Math.floor(maxEvaluations / restarts));
   let converged = false;
   for (let r = 0; r < restarts && evaluationsUsed < maxEvaluations; r++) {
     if (isCancelled?.()) break;
-    const x0 = paramSpecs.map((p) => {
+    const x0 = paramSpecs.map((p, i) => {
       const mid = (p.min + p.max) / 2;
-      if (r === 0) return mid;
+      if (r === 0) return currentClamped[i];
+      if (r === 1) return mid;
       return mid + (rng() - 0.5) * (p.max - p.min) * 0.5;
     });
     const remaining = maxEvaluations - evaluationsUsed;
@@ -43881,11 +43920,32 @@ function calibrateModel(model, paramSpecs, config2, options = {}) {
     const runResult = nelderMead(evaluate, x0, { maxEvaluations: budget, isCancelled });
     if (runResult.converged) converged = true;
   }
-  if (!best) return { bestParams: {}, payoff: Infinity, comparisons: [], evaluations: evaluationsUsed, converged: false, subscriptedTargetsSkipped };
+  const improved = !!best && Number.isFinite(best.payoff) && (!Number.isFinite(start.payoff) || start.payoff - best.payoff > Math.max(1e-3, MEANINGFUL_IMPROVEMENT * start.payoff));
+  if (!best || !improved && Number.isFinite(start.payoff)) {
+    return {
+      bestParams: Object.fromEntries(paramSpecs.map((p, i) => [p.id, currentClamped[i]])),
+      payoff: start.payoff,
+      startPayoff: start.payoff,
+      improved: false,
+      comparisons: start.comparisons,
+      startComparisons: start.comparisons,
+      atBounds: [],
+      currentOutsideRange: !currentInRange,
+      evaluations: evaluationsUsed,
+      converged,
+      subscriptedTargetsSkipped
+    };
+  }
+  const atBounds = paramSpecs.filter((p, i) => Math.abs(best.clamped[i] - p.min) <= 0.01 * (p.max - p.min) || Math.abs(best.clamped[i] - p.max) <= 0.01 * (p.max - p.min)).map((p) => p.id);
   return {
     bestParams: Object.fromEntries(paramSpecs.map((p, i) => [p.id, best.clamped[i]])),
     payoff: best.payoff,
+    startPayoff: start.payoff,
+    improved: true,
     comparisons: best.comparisons,
+    startComparisons: start.comparisons,
+    atBounds,
+    currentOutsideRange: !currentInRange,
     evaluations: evaluationsUsed,
     converged,
     subscriptedTargetsSkipped
@@ -46299,7 +46359,7 @@ async function buildImportLink(model, { baseUrl = "", targetId = null } = {}) {
 }
 
 // src/tools.js
-var VERSION = "0.8.126";
+var VERSION = "0.8.127";
 var MAX_FILE_BYTES = 5 * 1024 * 1024;
 var MAX_STEPS = 2e5;
 var CALIBRATION_BUDGET_MS = 9e4;
@@ -47854,13 +47914,6 @@ async function checkFit(args, folder) {
   if (args.format === "json") return asJson(fitData(model, result, changes));
   return [...changedLine(changes), fitReport(model, result)].join("\n");
 }
-function defaultBounds(value) {
-  const v = Number(value) || 0;
-  if (v === 0) return { min: -1, max: 1 };
-  const span = Math.abs(v) * 10;
-  const tidy = (x) => Number(x.toPrecision(6));
-  return v > 0 ? { min: 0, max: tidy(v + span) } : { min: tidy(v - span), max: 0 };
-}
 async function calibrate(args, folder) {
   const model = await modelFrom(args, folder);
   const validation = validationReport(model);
@@ -47883,7 +47936,7 @@ async function calibrate(args, folder) {
         throw new ToolError(`The range for "${w}" must be two numbers [min, max] with min below max (got ${JSON.stringify(range)}).`);
       }
     }
-    const b = Array.isArray(range) && range.length === 2 ? { min: Number(range[0]), max: Number(range[1]) } : own?.min != null && own?.max != null ? { min: Number(own.min), max: Number(own.max) } : defaultBounds(v.value);
+    const b = Array.isArray(range) && range.length === 2 ? { min: Number(range[0]), max: Number(range[1]) } : own?.min != null && own?.max != null ? { min: Number(own.min), max: Number(own.max) } : defaultSearchBounds(v.value);
     specs.push({ id: v.id, name: v.name, was: v.value, ...b });
   }
   const config2 = { ...model.experimentDefaults, ...runConfig(model, args) };
@@ -47920,23 +47973,42 @@ async function calibrate(args, folder) {
       afterText: formatGap(afterGap)
     };
   });
+  const improved = outcome.improved !== false;
+  const atBounds = (outcome.atBounds || []).map((id) => specs.find((s) => s.id === id)?.name || id);
   const { model: fitted } = applyOverrides(model, outcome.bestParams);
-  const savedText = args.saveAs ? await save({ name: args.saveAs, model: fitted }, folder) : null;
+  const savedText = args.saveAs && improved ? await save({ name: args.saveAs, model: fitted }, folder) : null;
   if (args.format === "json") {
     return asJson({
       ok: true,
       model: { name: model.name || "model" },
       constants,
+      improved,
+      atBounds,
       converged: !!outcome.converged,
       gaps,
       skipped: outcome.subscriptedTargetsSkipped || [],
-      savedAs: args.saveAs || null,
+      savedAs: savedText ? args.saveAs : null,
       savedMessage: savedText,
-      modelChanged: !!args.saveAs,
+      modelChanged: !!savedText,
       note: "A close fit shows these values are consistent with the data, not that they are right \u2014 check they are believable before relying on them."
     });
   }
+  if (!improved) {
+    const lines2 = [
+      "No better values found in these ranges: the model as it stands fits at least as well, so it has not been changed.",
+      "",
+      "Searched:",
+      ...specs.map((s) => `- ${s.name}: ${fmt(s.min)} to ${fmt(s.max)} (now ${fmt(s.was)})`),
+      "",
+      "Typical gap from the data:",
+      ...gaps.map((g) => `- ${g.name}: ${g.beforeText}`),
+      "",
+      "Try widening a range with `ranges`, adding another constant that may be wrong, or check whether the data and the variable it is attached to really measure the same thing."
+    ];
+    return lines2.join("\n");
+  }
   const lines = ["Best values found:", ...constants.map((s) => `- ${s.name}: ${fmt(s.was)} \u2192 ${fmt(s.now)} (searched ${fmt(s.min)} to ${fmt(s.max)})`)];
+  if (atBounds.length) lines.push(`${atBounds.join(", ")} ended at the edge of the searched range, so a wider range (\`ranges\`) might fit better.`);
   if (!outcome.converged) lines.push("The search ran out of runs before settling, so these are the best found, not necessarily the best possible.");
   lines.push("", "Typical gap from the data:", ...gaps.map((g) => `- ${g.name}: ${g.beforeText} \u2192 ${g.afterText}`));
   if (outcome.subscriptedTargetsSkipped?.length) lines.push(`Not matched (no element chosen): ${outcome.subscriptedTargetsSkipped.join(", ")}.`);
@@ -49459,7 +49531,7 @@ server.registerTool("loop_calibrate", {
     model: modelArg,
     file: fileArg,
     constants: external_exports.array(external_exports.string()).describe("Names of the constants to adjust"),
-    ranges: external_exports.record(external_exports.array(external_exports.number()).length(2)).optional().describe(`Search range per constant, e.g. { "word_of_mouth": [0, 1] }. Default: the constant's own min/max, else 10\xD7 its value either way.`),
+    ranges: external_exports.record(external_exports.array(external_exports.number()).length(2)).optional().describe(`Search range per constant, e.g. { "word_of_mouth": [0, 1] }. Default: the constant's own min/max, else a quarter to four times its value.`),
     saveAs: external_exports.string().optional().describe("Save the fitted model under this name"),
     format: formatArg,
     ...runArgs
