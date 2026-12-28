@@ -21,6 +21,9 @@ const broken = { ...good, flows: [{ ...good.flows[0], equation: 'pop * missing_t
 function send(text) {
   fireEvent.change(screen.getByLabelText('Describe the system'), { target: { value: text } });
   fireEvent.keyDown(screen.getByLabelText('Describe the system'), { key: 'Enter' });
+  // A thin first description gets a "not said yet" nudge; most tests want the build.
+  const anyway = screen.queryByTestId('build-anyway');
+  if (anyway) fireEvent.click(anyway);
 }
 
 beforeEach(() => { localStorage.clear(); vi.clearAllMocks(); });
@@ -459,5 +462,35 @@ describe('AIDesigner — units', () => {
     fireEvent.click(screen.getByTestId('add-units'));
     expect(callModelBuilder).not.toHaveBeenCalled();
     expect(screen.getByText(/nothing to add/)).toBeTruthy();
+  });
+});
+
+describe('AIDesigner: Interview-style help', () => {
+  test('a thin first description gets a "not said yet" nudge; Build anyway builds it', async () => {
+    callModelBuilder.mockResolvedValueOnce(JSON.stringify(good));
+    render(<AIDesigner model={empty} onChange={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Describe the system'), { target: { value: 'a population' } });
+    fireEvent.keyDown(screen.getByLabelText('Describe the system'), { key: 'Enter' });
+    expect(screen.getByTestId('describe-gaps').textContent).toMatch(/feedback loop/);
+    expect(callModelBuilder).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('build-anyway'));
+    expect((await screen.findByTestId('diff-summary')).textContent).toMatch(/New model/);
+  });
+
+  test('the proposal opens with what was understood', async () => {
+    callModelBuilder.mockResolvedValueOnce(JSON.stringify(good));
+    render(<AIDesigner model={empty} onChange={vi.fn()} />);
+    send('a growing population');
+    expect((await screen.findByTestId('understood')).textContent).toMatch(/what I understood/);
+  });
+
+  test('a failed reply offers Try again, which resends without repeating the message', async () => {
+    callModelBuilder.mockRejectedValueOnce(new Error('network down')).mockResolvedValueOnce(JSON.stringify(good));
+    render(<AIDesigner model={empty} onChange={vi.fn()} />);
+    send('a growing population');
+    fireEvent.click(await screen.findByTestId('describe-retry'));
+    expect((await screen.findByTestId('diff-summary')).textContent).toMatch(/New model/);
+    expect(screen.getAllByText('a growing population')).toHaveLength(1);
+    expect(screen.queryByTestId('describe-retry')).toBeNull();
   });
 });
