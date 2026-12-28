@@ -10,8 +10,9 @@
 // against compareEmpiricalData.
 
 import { buildModel } from './index.js';
-import { applyOverrides } from './applyOverrides.js';
+import { applyOverrides, listOverridableVariables } from './applyOverrides.js';
 import { compareEmpiricalData, subscriptedTargets } from './compareData.js';
+import { typicalGap } from './fitSummary.js';
 import { createPrng } from './distributions.js';
 
 // ── Generic Nelder-Mead simplex search ─────────────────────────────────────
@@ -125,6 +126,45 @@ export function computeCalibrationPayoff(comparisons) {
   return total / comparisons.length;
 }
 
+// What the search actually minimises, and what Fit to data shows: the mean
+// "typical gap" (typicalGap in fitSummary.js) over the targets. Using the
+// same measure for both means a search that reports "better" is better on
+// the number the modeller reads. A target whose gap cannot be scaled (all
+// observations zero) falls back to its range-normalised rmse.
+export function fitGapPayoff(comparisons) {
+  if (!comparisons || comparisons.length === 0) return Infinity;
+  let total = 0;
+  for (const c of comparisons) {
+    const gap = typicalGap(c);
+    total += gap != null ? gap : computeCalibrationPayoff([c]);
+  }
+  return total / comparisons.length;
+}
+
+// Range a constant is searched over when it has no min/max of its own:
+// a quarter to four times its current value (same sign). The old rule, zero
+// to eleven times the value, put the search's starting point on a flat
+// stretch where every run looks equally bad, and the search settled there.
+// A zero value has no "times", so it gets a small fixed span.
+export function defaultSearchBounds(value) {
+  const v = Number(value) || 0;
+  if (v === 0) return { min: -1, max: 1 };
+  const tidy = x => Number(x.toPrecision(6));
+  return v > 0 ? { min: tidy(v / 4), max: tidy(v * 4) } : { min: tidy(v * 4), max: tidy(v / 4) };
+}
+
+// Plain-language problem with a range, or null. The search never guesses
+// a bound, so a bad one is refused before any run is spent.
+export function rangeProblem(min, max) {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return 'Enter both a minimum and a maximum.';
+  if (min >= max) return 'The minimum must be below the maximum.';
+  return null;
+}
+
+// A new best must beat the starting values by at least this fraction of the
+// starting gap (and by 0.1 percentage point) to count as "better".
+const MEANINGFUL_IMPROVEMENT = 0.02;
+
 // Reflects a value back into [min, max] rather than a flat clamp — a flat
 // clamp gives Nelder-Mead's simplex a zero-gradient plateau outside bounds
 // (nothing to follow back toward the feasible region); reflection keeps a
@@ -154,10 +194,15 @@ function reflectIntoBounds(value, min, max) {
 // via a seeded PRNG so the same seed always reproduces the same search,
 // same reproducibility guarantee monteCarlo.js's own runs give).
 //
-// Returns { bestParams: {id: value}, payoff, comparisons, evaluations,
-//   converged, subscriptedTargetsSkipped } — comparisons is the WINNING
-// run's compareEmpiricalData().comparisons, for the UI's before/after
-// display. `converged` is honest: false means the evaluation budget ran
+// Returns { bestParams: {id: value}, payoff, startPayoff, improved,
+//   comparisons, startComparisons, atBounds, evaluations, converged,
+//   subscriptedTargetsSkipped } — comparisons is the WINNING run's
+// compareEmpiricalData().comparisons and startComparisons the model's own
+// as it stands, for the UI's before/after display. The first search starts
+// from the current values, and when nothing beats them `improved` is false
+// and bestParams are the current values, so a result is never worse than
+// what the model already has. atBounds lists parameters that ended at the
+// edge of their range (the range may be too narrow). `converged` is honest: false means the evaluation budget ran
 // out before the simplex actually settled, not that a good fit wasn't
 // found — report that state to the user rather than silently implying
 // success either way.
@@ -165,8 +210,15 @@ export function calibrateModel(model, paramSpecs, config, options = {}) {
   const { maxEvaluations = 500, restarts = 3, seed = 42, onProgress, isCancelled } = options;
 
   if (paramSpecs.length === 0) {
-    return { bestParams: {}, payoff: Infinity, comparisons: [], evaluations: 0, converged: false, subscriptedTargetsSkipped: [] };
+    return { bestParams: {}, payoff: Infinity, startPayoff: Infinity, improved: false, comparisons: [], startComparisons: [], atBounds: [], evaluations: 0, converged: false, subscriptedTargetsSkipped: [] };
   }
+  for (const p of paramSpecs) {
+    const problem = rangeProblem(p.min, p.max);
+    if (problem) throw new Error(`Range for ${p.id}: ${problem}`);
+  }
+  // Stochastic terms with no saved seed would give every trial run different
+  // noise, and the search would chase it. One fixed seed for every trial.
+  const runConfig = { ...config, seed: config?.seed ?? seed };
 
   // Known caveat (documented, not silently swallowed): compareEmpiricalData
   // gathers targets from evidence/reference-mode backing links regardless
@@ -181,32 +233,49 @@ export function calibrateModel(model, paramSpecs, config, options = {}) {
   const rng = createPrng(seed);
   let evaluationsUsed = 0;
   let best = null; // { rawX, clamped, payoff, comparisons }
+  let start = null; // the model as it stands: { payoff, comparisons }
+
+  function score(clamped) {
+    const overrides = Object.fromEntries(paramSpecs.map((p, i) => [p.id, clamped[i]]));
+    const { model: overriddenModel } = applyOverrides(model, overrides);
+    try {
+      const result = buildModel(overriddenModel, runConfig).run();
+      const comparisons = compareEmpiricalData(model, result).comparisons;
+      return { payoff: fitGapPayoff(comparisons), comparisons };
+    } catch {
+      return { payoff: Infinity, comparisons: [] }; // an infeasible/erroring parameter combination is simply a bad point, not a crash
+    }
+  }
 
   function evaluate(rawX) {
     const clamped = rawX.map((v, i) => reflectIntoBounds(v, paramSpecs[i].min, paramSpecs[i].max));
-    const overrides = Object.fromEntries(paramSpecs.map((p, i) => [p.id, clamped[i]]));
-    const { model: overriddenModel } = applyOverrides(model, overrides);
-    let payoff = Infinity, comparisons = [];
-    try {
-      const result = buildModel(overriddenModel, config).run();
-      comparisons = compareEmpiricalData(model, result).comparisons;
-      payoff = computeCalibrationPayoff(comparisons);
-    } catch {
-      payoff = Infinity; // an infeasible/erroring parameter combination is simply a bad point, not a crash
-    }
+    const { payoff, comparisons } = score(clamped);
     evaluationsUsed++;
     onProgress?.(evaluationsUsed, maxEvaluations, best?.payoff ?? Infinity);
     if (!best || payoff < best.payoff) best = { rawX: rawX.slice(), clamped, payoff, comparisons };
     return payoff;
   }
 
+  // The values the model has now, kept inside the ranges. This is the first
+  // place the search looks, and the bar every result must beat.
+  const overridable = listOverridableVariables(model);
+  const currentValues = paramSpecs.map(p => {
+    const v = overridable.find(o => o.id === p.id);
+    const value = Number.isFinite(p.start) ? p.start : Number(v?.value);
+    return Number.isFinite(value) ? value : (p.min + p.max) / 2;
+  });
+  const currentClamped = currentValues.map((v, i) => Math.min(paramSpecs[i].max, Math.max(paramSpecs[i].min, v)));
+  const currentInRange = currentValues.every((v, i) => v >= paramSpecs[i].min && v <= paramSpecs[i].max);
+  start = score(currentValues);
+
   const evalBudgetPerRestart = Math.max(1, Math.floor(maxEvaluations / restarts));
   let converged = false;
   for (let r = 0; r < restarts && evaluationsUsed < maxEvaluations; r++) {
     if (isCancelled?.()) break;
-    const x0 = paramSpecs.map(p => {
+    const x0 = paramSpecs.map((p, i) => {
       const mid = (p.min + p.max) / 2;
-      if (r === 0) return mid; // first restart: exact midpoint, deterministic regardless of seed
+      if (r === 0) return currentClamped[i]; // first start: where the model is now, deterministic regardless of seed
+      if (r === 1) return mid;
       return mid + (rng() - 0.5) * (p.max - p.min) * 0.5;
     });
     const remaining = maxEvaluations - evaluationsUsed;
@@ -216,12 +285,28 @@ export function calibrateModel(model, paramSpecs, config, options = {}) {
     if (runResult.converged) converged = true;
   }
 
-  if (!best) return { bestParams: {}, payoff: Infinity, comparisons: [], evaluations: evaluationsUsed, converged: false, subscriptedTargetsSkipped };
+  // Nothing usable found, or nothing beat the model as it is: hand back the
+  // current values rather than something worse, and say so.
+  const improved = !!best && Number.isFinite(best.payoff)
+    && (!Number.isFinite(start.payoff) || start.payoff - best.payoff > Math.max(0.001, MEANINGFUL_IMPROVEMENT * start.payoff));
+  if (!best || (!improved && Number.isFinite(start.payoff))) {
+    return {
+      bestParams: Object.fromEntries(paramSpecs.map((p, i) => [p.id, currentClamped[i]])),
+      payoff: start.payoff, startPayoff: start.payoff, improved: false,
+      comparisons: start.comparisons, startComparisons: start.comparisons,
+      atBounds: [], currentOutsideRange: !currentInRange,
+      evaluations: evaluationsUsed, converged, subscriptedTargetsSkipped,
+    };
+  }
 
+  const atBounds = paramSpecs
+    .filter((p, i) => Math.abs(best.clamped[i] - p.min) <= 0.01 * (p.max - p.min) || Math.abs(best.clamped[i] - p.max) <= 0.01 * (p.max - p.min))
+    .map(p => p.id);
   return {
     bestParams: Object.fromEntries(paramSpecs.map((p, i) => [p.id, best.clamped[i]])),
-    payoff: best.payoff,
-    comparisons: best.comparisons,
+    payoff: best.payoff, startPayoff: start.payoff, improved: true,
+    comparisons: best.comparisons, startComparisons: start.comparisons,
+    atBounds, currentOutsideRange: !currentInRange,
     evaluations: evaluationsUsed,
     converged,
     subscriptedTargetsSkipped,

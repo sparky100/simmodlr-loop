@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useCalibration } from './useCalibration.js';
+import { defaultSearchBounds } from '../../engine/calibrate.js';
 import { listOverridableVariables, applyOverrides } from '../../engine/applyOverrides.js';
 import { gatherTargets, compareEmpiricalData, subscriptedTargets } from '../../engine/compareData.js';
 import { typicalGap, formatGap } from '../../engine/fitSummary.js';
@@ -10,19 +11,6 @@ import { IconCheck, IconAlertTriangle } from '../shared/Icon.jsx';
 
 const DEFAULT_MAX_EVALUATIONS = 500;
 const DEFAULT_RESTARTS = 3;
-
-// Default bounds for a parameter with no min/max of its own — ±10x its
-// current value, per the plan. A zero-valued constant has no meaningful
-// "10x" (0 * 10 = 0, a zero-width bound that would make it un-calibratable)
-// so it falls back to a small fixed span instead.
-function defaultBounds(value) {
-  const v = Number(value) || 0;
-  if (v === 0) return { min: -1, max: 1 };
-  const span = Math.abs(v) * 10;
-  // Rounded so a value like 0.15 gives a range of 0–1.65, not 1.650000503.
-  const tidy = x => Number(x.toPrecision(6));
-  return v > 0 ? { min: 0, max: tidy(v + span) } : { min: tidy(v - span), max: 0 };
-}
 
 // 4D (FN-12): parameter calibration — pick parameters + bounds, run
 // Nelder-Mead against the model's own empirical data (evidence/reference-
@@ -58,7 +46,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
     if (bounds[v.id]) return bounds[v.id];
     const constant = (model.constants || []).find(c => c.id === v.baseId);
     if (constant?.min != null && constant?.max != null) return { min: constant.min, max: constant.max };
-    return defaultBounds(v.value);
+    return defaultSearchBounds(v.value);
   }
 
   function toggle(id) {
@@ -117,7 +105,7 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
       <SkippedNote skipped={skipped} d={d} />
 
       <h4 style={{ fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, color: d.text, margin: `0 0 ${t.space.xs}` }}>Which constants may it change?</h4>
-      <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `0 0 ${t.space.sm}` }}>For each, the range it may search. It starts from the constant’s own min/max, or 10× its value either way.</p>
+      <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `0 0 ${t.space.sm}` }}>For each, the range it may search. It starts from the constant’s own min/max, or a quarter to four times its value.</p>
       {overridable.length === 0 ? (
         <p style={{ fontSize: t.fontSize.xs, color: d.textMuted }}>No constants in this model to adjust.</p>
       ) : (

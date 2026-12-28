@@ -223,10 +223,10 @@ test('check fit and calibrate reproduce the in-app walkthrough, and saveAs keeps
 
   const fitted = await call('loop_calibrate', { model: walkthrough, constants: ['advertising_effect', 'word_of_mouth'], saveAs: 'Walkthrough fitted' });
   assert.equal(fitted.isError, false, fitted.text);
-  assert.match(fitted.text, /customers: 52% → 2%/);
+  assert.match(fitted.text, /customers: 52% → [12](\.\d)?%/);
   assert.match(fitted.text, /Saved "Walkthrough fitted"/);
   const after = await call('loop_check_fit', { file: 'Walkthrough fitted' });
-  assert.match(after.text, /typically 2% away from the data — a close fit/);
+  assert.match(after.text, /typically [12](\.\d)?% away from the data — a close fit/);
 
   const unknown = await call('loop_calibrate', { model: walkthrough, constants: ['nope'] });
   assert.equal(unknown.isError, true);

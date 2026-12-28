@@ -1,3 +1,25 @@
+## Fit to data: the search no longer makes the fit worse (1 of 4)
+**Date:** December 2026 | **Status:** In progress (PRs 1 of 4 is this one; the others stack on it, merge in order)
+
+From the 28 December Fit to data review (`fit-to-data/review-2026-12-28.md` in project files).
+The search started at the middle of its range (default 0 to 11x the current value), landed on a
+flat stretch where every run looks equally bad, said it had converged, and offered values that
+made the fit far worse (SIR test: typical gap 61% to 6,746%). Now (`src/engine/calibrate.js`):
+- The first start is the model's current values; a result is never worse than them. When nothing
+  beats them by a clear margin `improved` is false and the values returned are the current ones.
+- Default range is a quarter to four times the value (`defaultSearchBounds`, shared by the panel
+  and `loop_calibrate`). Ranges are checked (`rangeProblem`); an inverted one throws.
+- It minimises the same "typical gap" the screen shows (`fitGapPayoff`), not a different measure.
+- Stochastic models use one fixed seed for every trial run.
+- The outcome also carries `startPayoff`, `startComparisons` and `atBounds` (constants that ended at
+  the edge of their range) for the panel to use in PR 2.
+`loop_calibrate` says "No better values found in these ranges" and does not save in that case.
+MCP 0.8.127. Tests: `tests/engine/calibrateHonestSearch.test.js` (SIR cases); CalibrationPanel,
+MCP e2e and tool tests updated for the new default range and slightly better walkthrough fit.
+The panel still shows its old results screen for a "no improvement" outcome until PR 2.
+
+---
+
 ## Published simulator e2e: match the results heading by role
 **Date:** December 2026 | **Status:** Complete
 
