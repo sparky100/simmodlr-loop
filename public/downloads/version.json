@@ -1,5 +1,5 @@
 {
-  "version": "0.8.128",
-  "notes": "Fit to data results now also report data points that fall outside the run's time span. Calibrate behaviour is unchanged from 0.8.127.",
-  "serverSha256": "1777f748a224189219a380d6f0821662fb40d3c776f0e605110e71454b69834d"
+  "version": "0.8.129",
+  "notes": "loop_calibrate can also fit where a stock starts, when its starting value is a plain number (name it \"Name (starting value)\"). Fit to data in the app does the same.",
+  "serverSha256": "aa220e0a97cfc1f8b4e87037e4fe196e5ab41b36b8dfe8e0ab42dc7cd0792759"
 }

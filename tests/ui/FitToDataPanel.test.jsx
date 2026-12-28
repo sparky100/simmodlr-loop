@@ -80,3 +80,15 @@ describe('FitToDataPanel — a result that is not the model as it stands', () =>
     expect(screen.getByTestId('fit-outside-run').textContent).toMatch(/1 data point is outside the run's time span \(the run covers 0 to 10\)/);
   });
 });
+
+describe('FitToDataPanel — empty state', () => {
+  test('offers a button that opens the Evidence form, and none when the model is view-only (no handler)', () => {
+    const open = vi.fn();
+    const { unmount } = render(<FitToDataPanel model={model(false)} result={null} onChange={vi.fn()} onResult={vi.fn()} onOpenEvidence={open} />);
+    fireEvent.click(screen.getByText('Add or import data'));
+    expect(open).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<FitToDataPanel model={model(false)} result={null} onChange={vi.fn()} onResult={vi.fn()} />);
+    expect(screen.queryByText('Add or import data')).toBeNull();
+  });
+});

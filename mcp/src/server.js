@@ -245,7 +245,7 @@ server.registerTool('loop_calibrate', {
   inputSchema: {
     model: modelArg,
     file: fileArg,
-    constants: z.array(z.string()).describe('Names of the constants to adjust'),
+    constants: z.array(z.string()).describe('Names of the constants to adjust. A stock\'s starting value can be adjusted too when it is a plain number: use "Name (starting value)".'),
     ranges: z.record(z.array(z.number()).length(2)).optional().describe('Search range per constant, e.g. { "word_of_mouth": [0, 1] }. Default: the constant\'s own min/max, else a quarter to four times its value.'),
     saveAs: z.string().optional().describe('Save the fitted model under this name'),
     format: formatArg,

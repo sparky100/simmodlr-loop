@@ -1,3 +1,3 @@
 {
-  "notes": "Fit to data results now also report data points that fall outside the run's time span. Calibrate behaviour is unchanged from 0.8.127."
+  "notes": "loop_calibrate can also fit where a stock starts, when its starting value is a plain number (name it \"Name (starting value)\"). Fit to data in the app does the same."
 }

@@ -1371,6 +1371,8 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
         onOpenRunHistory: () => changeActiveView('history'),
         viewOnly,
         onAdoptProposal: isOwner ? handleAdoptProposal : undefined,
+        // Fit to data's empty state: straight to Design, Details, Evidence, where data is typed in or imported.
+        onOpenEvidence: viewOnly ? undefined : () => { setAuthoringMode('forms'); setFocusFormsTab('evidence'); changeActiveView('model'); },
       }),
       activeView === 'history' && React.createElement(ResultsShell, { modelId, model, userId, zenMode, onZenModeChange: setZenMode, runComparison }),
       activeView === 'access' && React.createElement('div', { style: { flex: 1, overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch', display: 'flex', justifyContent: 'center' } }, React.createElement('div', { style: { width: '100%', maxWidth: '800px' } }, React.createElement(CollaboratorsPanel, { modelId, userId, model, isOwner, onChange: handleModelChange, onExportXmile: handleExportXmile, onExportJson: handleExportJson, inline: true, rowVersion, onVersionChange: setRowVersion }))),
