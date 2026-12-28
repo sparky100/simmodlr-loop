@@ -1270,6 +1270,11 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
             style: { padding: '6px 14px', background: d.accent, color: d.accentText, border: 'none', borderRadius: t.radius.md, cursor: 'pointer', fontWeight: t.fontWeight.semibold, fontSize: t.fontSize.sm },
           }, 'Continue Interview'),
           React.createElement('button', {
+            type: 'button', onClick: () => handleInterviewFormalised(pendingInterview?.id),
+            title: 'Keeps the Interview; clears this banner and the library label until you add to it again.',
+            style: { padding: '6px 10px', background: 'transparent', color: d.text, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm },
+          }, 'Mark as finished'),
+          React.createElement('button', {
             type: 'button', onClick: handleDismissInterviewDraft,
             style: { padding: '6px 10px', background: 'transparent', color: d.textMuted, border: `1px solid ${d.border}`, borderRadius: t.radius.md, cursor: 'pointer', fontSize: t.fontSize.sm },
           }, 'Dismiss'),

@@ -146,6 +146,15 @@ describe('ModelDetail — unfinished Interview draft banner', () => {
     expect(screen.queryByTestId('interview-draft-banner')).toBeNull();
   });
 
+  test('Mark as finished hides the banner and records the session as formalised', async () => {
+    latestSession = draftSession();
+    renderDetail();
+    await screen.findByTestId('interview-draft-banner');
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as finished' }));
+    expect(screen.queryByTestId('interview-draft-banner')).toBeNull();
+    expect(markInterviewSessionFormalised).toHaveBeenCalledWith('sess1');
+  });
+
   test('Dismiss hides it for this session state and a new turn brings it back', async () => {
     latestSession = draftSession();
     const first = renderDetail();
