@@ -15,7 +15,7 @@ test.describe('published simulator (logged out)', () => {
 
     // Open the interactive view; the engine runs in a real Web Worker.
     await page.getByRole('button', { name: 'Try it' }).click();
-    await expect(page.getByText('The results')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The results', exact: true })).toBeVisible();
     await expect(page.getByText('Goals')).toBeVisible();
     await expect(page.getByText('Capacity above 20')).toBeVisible();
     // The stock grows from 10 at 2/year for 10 years -> 30.
@@ -26,7 +26,7 @@ test.describe('published simulator (logged out)', () => {
   test('a published case updates the results and names itself', async ({ page }) => {
     await page.goto('/s/m-e2e');
     await page.getByRole('button', { name: 'Try it' }).click();
-    await expect(page.getByText('The results')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The results', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: /High demand/ }).first().click();
     await expect(page.getByText(/The model under “High demand”/)).toBeVisible();
