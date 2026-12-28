@@ -1,4 +1,4 @@
-## Fit to data: honest search, clearer panel (parts 1 and 2 of 4)
+## Fit to data: honest search, clearer panel (parts 1 to 3 of 4)
 **Date:** December 2026 | **Status:** In progress (4 PRs stacked, merge in order)
 
 From the 28 December Fit to data review (`fit-to-data/review-2026-12-28.md` in project files).
@@ -31,6 +31,15 @@ MCP e2e and tool tests updated for the new default range and slightly better wal
 - Data points outside the run's time span are counted and named (`OutsideRunNote`); all-outside
   data says so instead of "no data". `compareEmpiricalData` also returns `allOutsideRun`.
 - Apply is hidden on a view-only model.
+
+**Part 3 of 4: Apply is safe.**
+- For the owner, Apply goes through `onAdopt` (`handleAdoptProposal` in `ModelDetail.jsx`, the same
+  path as adopting a proposal): a Versions checkpoint labelled "Before fit to data: beta 0.4 → 0.3529"
+  first, then a checked save. If the checkpoint or save fails nothing is applied and the reason shows.
+  Anyone else still edits in place with `onChange`.
+- After Apply the model is re-run automatically with the values just written (the panel passes the new
+  model to `rerun(m)`, since it has not re-rendered yet), so the fit above is already the new one.
+- Undo next to "Applied" restores the earlier values (also checkpointed) and re-runs.
 
 ---
 

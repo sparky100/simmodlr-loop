@@ -43,7 +43,7 @@ export function staleReason(model, result, resultContext) {
   return null;
 }
 
-export default function FitToDataPanel({ model, result, resultContext = null, onChange, onResult, viewOnly = false }) {
+export default function FitToDataPanel({ model, result, resultContext = null, onChange, onResult, viewOnly = false, onAdopt = null }) {
   const { C: d } = useTheme();
   const sim = useSimulation();
   const improveRef = useRef(null);
@@ -55,7 +55,12 @@ export default function FitToDataPanel({ model, result, resultContext = null, on
 
   // The same seed the search uses, so after Apply the fit shown here is the
   // fit the search found, even for a model with random terms.
-  const rerun = onResult ? () => sim.run(JSON.parse(JSON.stringify(model)), { ...runConfigFor(model), seed: model.experimentDefaults?.seed ?? 42 }) : null;
+  // `m` is passed by Apply and Undo, which re-run the model they have just
+  // written, before this component has rendered with it.
+  const rerun = onResult ? (m) => {
+    const target = m && Array.isArray(m.stocks) ? m : model;
+    sim.run(JSON.parse(JSON.stringify(target)), { ...runConfigFor(target), seed: target.experimentDefaults?.seed ?? 42 });
+  } : null;
   const running = sim.status === 'running';
   const stale = staleReason(model, result, resultContext);
 
@@ -78,7 +83,7 @@ export default function FitToDataPanel({ model, result, resultContext = null, on
           <>
             {!result && rerun && (
               <div style={{ marginBottom: t.space.md }}>
-                <button type="button" onClick={rerun} disabled={running}
+                <button type="button" onClick={() => rerun()} disabled={running}
                   style={{ padding: '8px 16px', border: 'none', borderRadius: t.radius.md, background: d.accent, color: d.accentText, cursor: running ? 'default' : 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, opacity: running ? 0.6 : 1 }}
                 >{running ? 'Running…' : 'Run the model and check the fit'}</button>
               </div>
@@ -89,14 +94,14 @@ export default function FitToDataPanel({ model, result, resultContext = null, on
             {stale && rerun && (
               <div data-testid="fit-stale" role="status" style={{ display: 'flex', alignItems: 'center', gap: t.space.sm, flexWrap: 'wrap', padding: t.space.sm, marginBottom: t.space.md, background: d.surfaceAlt, border: `1px solid ${d.warning}`, borderRadius: t.radius.md, fontSize: t.fontSize.sm, color: d.text }}>
                 <span style={{ flex: '1 1 220px' }}>{`${stale} The fit below is about that run.`}</span>
-                <button type="button" onClick={rerun} disabled={running}
+                <button type="button" onClick={() => rerun()} disabled={running}
                   style={{ padding: '6px 14px', border: 'none', borderRadius: t.radius.md, background: d.accent, color: d.accentText, cursor: running ? 'default' : 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, opacity: running ? 0.6 : 1 }}
                 >{running ? 'Running…' : 'Re-run the model'}</button>
               </div>
             )}
             <ModelFitPanel model={model} result={result} onImprove={() => improveRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })} />
             <div ref={improveRef} style={{ borderTop: `1px solid ${d.border}`, marginTop: t.space.lg, paddingTop: t.space.lg }}>
-              <CalibrationPanel model={model} result={result} onChange={onChange} onRerun={rerun} rerunning={running} viewOnly={viewOnly} />
+              <CalibrationPanel model={model} result={result} onChange={onChange} onRerun={rerun} rerunning={running} viewOnly={viewOnly} onAdopt={onAdopt} />
             </div>
           </>
         )}

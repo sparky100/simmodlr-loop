@@ -19,7 +19,7 @@ const DEFAULT_RESTARTS = 3;
 // of Run → Fit to data (FitToDataPanel.jsx), worded for modellers rather
 // than optimisation specialists; `onRerun` re-runs the model after Apply so
 // the fit report above shows the new values' fit.
-export default function CalibrationPanel({ model, result, onChange, onRerun = null, rerunning = false, viewOnly = false }) {
+export default function CalibrationPanel({ model, result, onChange, onRerun = null, rerunning = false, viewOnly = false, onAdopt = null }) {
   const { C: d } = useTheme();
   const { run, cancel, status, outcome, progress, error } = useCalibration();
 
@@ -35,6 +35,9 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
   const [maxEvaluations, setMaxEvaluations] = useState(DEFAULT_MAX_EVALUATIONS);
   const [restarts, setRestarts] = useState(DEFAULT_RESTARTS);
   const [applied, setApplied] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState(null);
+  const [before, setBefore] = useState(null); // the model as it was before Apply, for Undo
 
   // Ranges are kept as the text typed, so clearing a box or typing "0." is
   // not turned into a number under the user's fingers. Only the edited box
@@ -85,11 +88,43 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
     run(model, paramSpecs, config, { maxEvaluations: Number(maxEvaluations), restarts: Number(restarts), seed: 42 });
   }
 
-  function handleApply() {
-    if (!outcome?.bestParams) return;
+  // Write a model into the editor. For the owner this goes through the same
+  // path as adopting a proposal: a checkpoint of the model as it is first
+  // (Versions tab), then a checked save. Anyone else edits in place.
+  async function commit(nextModel, label) {
+    if (onAdopt) {
+      const { error: adoptError } = await onAdopt(nextModel, label);
+      if (adoptError) { setApplyError(adoptError); return false; }
+    } else {
+      onChange?.(nextModel);
+    }
+    return true;
+  }
+
+  async function handleApply() {
+    if (!outcome?.bestParams || applying) return;
     const { model: nextModel } = applyOverrides(model, outcome.bestParams);
-    onChange?.(nextModel);
+    const changes = Object.entries(outcome.bestParams).map(([id, value]) => `${overridable.find(v => v.id === id)?.name || id} ${String(Number(Number(startValues[id] ?? overridable.find(v => v.id === id)?.value).toPrecision(4)))} → ${String(Number(Number(value).toPrecision(4)))}`).join(', ');
+    setApplying(true);
+    setApplyError(null);
+    const ok = await commit(nextModel, `Before fit to data: ${changes}`.slice(0, 120));
+    setApplying(false);
+    if (!ok) return;
+    setBefore(model);
     setApplied(true);
+    onRerun?.(nextModel); // show the new fit straight away
+  }
+
+  async function handleUndo() {
+    if (!before || applying) return;
+    setApplying(true);
+    setApplyError(null);
+    const ok = await commit(before, 'Before undoing the fit to data values');
+    setApplying(false);
+    if (!ok) return;
+    setBefore(null);
+    setApplied(false);
+    onRerun?.(before);
   }
 
   const running = status === 'running';
@@ -273,19 +308,30 @@ export default function CalibrationPanel({ model, result, onChange, onRerun = nu
             </table>
           )}
 
-          {!viewOnly && <div style={{ display: 'flex', gap: t.space.sm, alignItems: 'center', flexWrap: 'wrap' }}>
-            <button
-              onClick={handleApply}
-              style={{ padding: '8px 16px', border: `1px solid ${d.accent}`, borderRadius: t.radius.md, background: applied ? d.accent + '18' : 'none', color: d.accent, cursor: 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, display: 'flex', alignItems: 'center', gap: '6px' }}
-            >{applied ? <><IconCheck size={13} />Applied to model</> : 'Apply these values to the model'}</button>
-            {applied && onRerun && (
-              <button
-                onClick={onRerun}
-                disabled={rerunning}
-                style={{ padding: '8px 16px', border: 'none', borderRadius: t.radius.md, background: d.accent, color: d.accentText, cursor: rerunning ? 'default' : 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, opacity: rerunning ? 0.6 : 1 }}
-              >{rerunning ? 'Running…' : 'Re-run and check the fit'}</button>
-            )}
-          </div>}
+          {!viewOnly && (
+            <div style={{ display: 'flex', gap: t.space.sm, alignItems: 'center', flexWrap: 'wrap' }}>
+              {!applied ? (
+                <button
+                  onClick={handleApply}
+                  disabled={applying}
+                  style={{ padding: '8px 16px', border: `1px solid ${d.accent}`, borderRadius: t.radius.md, background: 'none', color: d.accent, cursor: applying ? 'default' : 'pointer', fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold, opacity: applying ? 0.6 : 1 }}
+                >{applying ? 'Applying…' : 'Apply these values to the model'}</button>
+              ) : (
+                <>
+                  <span data-testid="calibration-applied" style={{ display: 'flex', alignItems: 'center', gap: '6px', color: d.accent, fontSize: t.fontSize.sm, fontWeight: t.fontWeight.semibold }}><IconCheck size={13} />{rerunning ? 'Applied. Re-running the model…' : 'Applied. The fit above is for the new values.'}</span>
+                  <button
+                    onClick={handleUndo}
+                    disabled={applying || rerunning}
+                    style={{ padding: '6px 14px', border: `1px solid ${d.border}`, borderRadius: t.radius.md, background: 'none', color: d.text, cursor: 'pointer', fontSize: t.fontSize.sm }}
+                  >Undo</button>
+                </>
+              )}
+            </div>
+          )}
+          {applyError && <p role="alert" style={{ fontSize: t.fontSize.xs, color: d.danger, margin: `${t.space.xs} 0 0` }}>{applyError}</p>}
+          {applied && onAdopt && (
+            <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `${t.space.xs} 0 0` }}>The model as it was is saved as a version (the Versions tab), so you can also go back from there.</p>
+          )}
           {applied && !onRerun && (
             <p style={{ fontSize: t.fontSize.xs, color: d.textMuted, margin: `${t.space.xs} 0 0` }}>Run the model again to see the new fit.</p>
           )}
