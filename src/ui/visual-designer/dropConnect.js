@@ -28,6 +28,20 @@ export function inferDropConnectKind(sourceKind) {
 
 // The menu shown at the drop point: all variable kinds with the inferred one
 // first (it's the recommended pick), the rest in palette order.
+// Where a connection drag was released, in screen pixels. A mouse release
+// carries clientX/Y, but a finger lifting is a `touchend`, which has none:
+// the lifted point is in changedTouches. Without this the drop menu got an
+// undefined position and opened off-screen on phones.
+export function releasePoint(event, fallback = { x: 0, y: 0 }) {
+  const touch = event?.changedTouches?.[0] || event?.touches?.[0];
+  const x = Number.isFinite(event?.clientX) ? event.clientX : touch?.clientX;
+  const y = Number.isFinite(event?.clientY) ? event.clientY : touch?.clientY;
+  return {
+    x: Number.isFinite(x) ? x : fallback.x,
+    y: Number.isFinite(y) ? y : fallback.y,
+  };
+}
+
 export function dropConnectMenu(sourceKind) {
   const inferred = inferDropConnectKind(sourceKind);
   return [inferred, ...KIND_ORDER.filter(k => k !== inferred)];
