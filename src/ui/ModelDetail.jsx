@@ -18,6 +18,7 @@ const TableTab = lazyScreen(() => import('./editors/TableTab.jsx'));
 const VisualDesigner = lazyScreen(() => import('./visual-designer/VisualDesigner.jsx'));
 const AIDesigner = lazyScreen(() => import('./ai-designer/AIDesigner.jsx'));
 const InterviewDesigner = lazyScreen(() => import('./interview-designer/InterviewDesigner.jsx'));
+const SharedInterviewDraft = lazyScreen(() => import('./interview-designer/SharedInterviewDraft.jsx'));
 const AskPanel = lazyScreen(() => import('./ask-designer/AskPanel.jsx'));
 const ExecuteShell = lazyScreen(() => import('./execute/ExecuteShell.jsx'));
 const ResultsShell = lazyScreen(() => import('./execute/ResultsShell.jsx'));
@@ -1351,7 +1352,8 @@ export default function ModelDetail({ modelId, userId, userEmail, userName, user
       ),
       activeView === 'model' && authoringMode === 'ai'     && React.createElement(AIDesigner, { model, onChange: handleModelChange, userId, pendingPrompt: describeHandoff, onSwitchMode: switchAuthoringMode, onInterviewFormalised: handleInterviewFormalised }),
       activeView === 'model' && authoringMode === 'ask'    && React.createElement(AskPanel, { model, modelId, run: simulationResult ? { result: simulationResult, model: resultContext?.model || model, current: resultContext?.signature === currentSignature } : null, pendingQuestion: askHandoff, onConsumePending: () => setAskHandoff(null) }),
-      activeView === 'interview' && React.createElement(InterviewDesigner, { model, onChange: handleModelChange, userId, modelId, onSwitchMode: switchAuthoringMode, onHandoffToDescribe: (handoff) => { setDescribeHandoff({ ...handoff, id: Date.now() }); switchAuthoringMode('ai'); } }),
+      activeView === 'interview' && !isOwner && React.createElement(SharedInterviewDraft, { modelId }),
+      activeView === 'interview' && isOwner && React.createElement(InterviewDesigner, { model, onChange: handleModelChange, userId, modelId, onSwitchMode: switchAuthoringMode, onHandoffToDescribe: (handoff) => { setDescribeHandoff({ ...handoff, id: Date.now() }); switchAuthoringMode('ai'); } }),
       activeView === 'execute' && React.createElement(ExecuteShell, {
         model, modelId, validationErrors, userId, onChange: handleModelChange,
         simulationResult, onResult: handleSimulationResult, resultContext,

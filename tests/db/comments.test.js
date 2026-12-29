@@ -165,6 +165,9 @@ describe('migration 020', () => {
     const { ANCHOR_TYPES } = await import('../../src/db/comments.js');
     const m = sql.match(/anchor_type in\s*\(([^)]*)\)/);
     const inSql = [...m[1].matchAll(/'([a-z_]+)'/g)].map(x => x[1]);
+    // Migration 029 adds the draft-map anchors to the same check.
+    const m29 = readFileSync(resolve('supabase/migrations/029_comments_on_draft_map.sql'), 'utf8').match(/anchor_type in\s*\(([^)]*)\)/);
+    inSql.push(...[...m29[1].matchAll(/'([a-z_]+)'/g)].map(x => x[1]).filter(x => !inSql.includes(x)));
     expect(inSql.sort()).toEqual([...ANCHOR_TYPES].sort());
   });
 
@@ -173,5 +176,22 @@ describe('migration 020', () => {
     for (const name of ['read', 'insert', 'update', 'delete']) expect(sql).toContain(`"sd_model_comments: ${name}"`);
     expect(sql).not.toMatch(/to anon/i);
     expect(sql).toContain('revoke execute on function sd_comment_role(uuid) from public, anon');
+  });
+});
+
+describe('draftMapBadges', () => {
+  test('counts open threads per element and per section, flags challenges, skips resolved and other anchors', async () => {
+    const { draftMapBadges } = await import('../../src/ui/shared/commentThreads.js');
+    const threads = groupThreads([
+      row({ id: 'a', anchor_type: 'draft_element', anchor_id: 'v1' }),
+      row({ id: 'b', anchor_type: 'draft_element', anchor_id: 'v1', kind: 'challenge' }),
+      row({ id: 'c', anchor_type: 'draft_element', anchor_id: 'v2', status: 'resolved' }),
+      row({ id: 'd', anchor_type: 'draft_group', anchor_id: 'Sales' }),
+      row({ id: 'e', anchor_type: 'variable', anchor_id: 'v1' }),
+    ]);
+    const b = draftMapBadges(threads);
+    expect(b.elements).toEqual({ v1: { count: 2, challenge: true } });
+    expect(b.groups).toEqual({ Sales: { count: 1, challenge: false } });
+    expect(draftMapBadges(null)).toEqual({ elements: {}, groups: {} });
   });
 });

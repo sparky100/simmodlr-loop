@@ -1,7 +1,8 @@
 import { supabase } from './supabase.js';
 
 // Model comments: threads anchored to a variable, assumption, evidence
-// record, causal link, scenario or proposal. See
+// record, causal link, scenario or proposal, or (migration 029) to an element
+// or section of the Interview's draft map. See
 // docs/decisions/ADR-045-model-comments.md and migration 020.
 //
 // Stored in their own table, not in model_json: viewers cannot write the
@@ -16,7 +17,7 @@ import { supabase } from './supabase.js';
 const TABLE = 'sd_model_comments';
 const COLUMNS = 'id, model_id, parent_id, author_id, author_email, anchor_type, anchor_id, anchor_label, kind, body, model_row_version, status, resolved_by, resolved_at, created_at, edited_at';
 
-export const ANCHOR_TYPES = ['model', 'variable', 'assumption', 'evidence', 'causal_link', 'scenario', 'proposal'];
+export const ANCHOR_TYPES = ['model', 'variable', 'assumption', 'evidence', 'causal_link', 'scenario', 'proposal', 'draft_element', 'draft_group'];
 export const COMMENT_KINDS = ['comment', 'challenge'];
 export const MAX_BODY_LENGTH = 4000;
 
