@@ -63,3 +63,25 @@ Comments are allowed on locked and view-only models: locking protects the model,
 1. Data: migration 020, `src/db/comments.js`, pure thread helpers, this ADR.
 2. UI: `CommentThread` and entry points on the inspector, assumption and evidence cards and scenario panel; challenge badges; a Discussion card on the Overview.
 3. Proposals as scenarios with a status (ADR to follow), then the review screen.
+
+## Addendum (2026-12-29): comments on the Interview's draft map
+
+Collaborators could not see the Interview draft (`sd_interview_sessions` is
+owner-only, migrations 006 and 023), so nothing there could be discussed until
+the owner built the model. Two additions:
+
+- **Migration 028** adds `sd_shared_interview_draft(model_id)`, a security
+  definer function returning only `extracted_state`, `updated_at` and
+  `formalised_at` of the model's latest session, to anyone with access to the
+  model (the `sd_comment_role` test). No policy was added to the table, so the
+  transcript stays private and nothing is writable. Non-owners see the draft
+  read only (`SharedInterviewDraft.jsx`).
+- **Migration 029** adds anchor types `draft_element` (the element's id in the
+  draft) and `draft_group` (the section name). Same table, same rules. Counts
+  show on map nodes and section chips; the owner sees them too, and the
+  threads listed under "Comments from collaborators" in the draft panel.
+
+Known limits: a section thread is tied to the section name, so renaming a
+section orphans it (the label still reads); threads are not re-anchored when
+the draft is built into a model; links and the draft's assumptions or
+reference modes cannot be commented on.

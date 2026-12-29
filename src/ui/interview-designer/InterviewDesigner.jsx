@@ -12,6 +12,9 @@ import DraftMapPreview from './DraftMapPreview.jsx';
 import DrawControls from './DrawControls.jsx';
 import ConfirmDialog from '../shared/ConfirmDialog.jsx';
 import ReportButton from '../shared/ReportButton.jsx';
+import { useComments } from '../shared/CommentsContext.jsx';
+import { CommentBadge, ThreadView } from '../shared/CommentsSection.jsx';
+import { draftMapBadges } from '../shared/commentThreads.js';
 import { canShowFullDraft, defaultReviewFocus, draftGroupNames, focusedDraftState, isLargeDraft, primaryRingLoop } from './draftMapLayout.js';
 import t from '../shared/tokens.js';
 import { useTheme } from '../shared/ThemeContext.jsx';
@@ -436,6 +439,13 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
   }
 
   const nameOf = useMemo(() => extractedNameLookup(extractedState), [extractedState]);
+  // What collaborators have said about the draft (they read it, read only,
+  // through SharedInterviewDraft). Counts go on the map; the threads are
+  // listed under "Comments from collaborators" so the owner can reply.
+  const comments = useComments();
+  const draftBadges = useMemo(() => draftMapBadges(comments?.threads), [comments?.threads]);
+  const draftThreads = useMemo(() => (comments?.threads || []).filter(x => x.root.anchor_type === 'draft_element' || x.root.anchor_type === 'draft_group'), [comments?.threads]);
+  const openDraftThreads = draftThreads.filter(x => x.root.status === 'open');
   const strategy = getStrategy(activeStrategy);
   const elements = useMemo(() => draftElementList(extractedState), [extractedState]);
   const loops = useMemo(() => draftLoops(extractedState), [extractedState]);
@@ -597,6 +607,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
           <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.role === 'outside' ? 'Outside input' : el.roleLabel}`}</span>
           {el.group && el.role !== 'outside' && <span style={{ color: d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.group}`}</span>}
           {el.basis && <span style={{ color: el.basis === 'inferred' ? d.warning : d.textMuted, fontSize: t.fontSize.xs }}>{` · ${el.basis}`}</span>}
+          <CommentBadge anchorType="draft_element" anchorId={el.id} />
           {canEdit && (
             <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
               <button type="button" aria-label={`Edit ${el.name}`} onClick={() => startEditingElement(el)} style={rowActionBtn}>Edit</button>
@@ -807,7 +818,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
             disabled={turnLoading} onAddVariable={drawVariable} onAddLink={drawLink} />
           {isMobile && elements.length >= 2 && (
             <div data-testid="phone-picture" style={{ marginBottom: t.space.md }}>
-              <DraftMapPreview state={tapMapState} compact largeText height={280} testId="phone-map-preview" {...mapTap} />
+              <DraftMapPreview state={tapMapState} compact largeText height={280} testId="phone-map-preview" elementBadges={draftBadges.elements} groupBadges={draftBadges.groups} {...mapTap} />
             </div>
           )}
         </>
@@ -816,7 +827,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
         <div data-testid="live-picture" style={{ marginBottom: t.space.md }}>
           <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>The picture so far</strong>
           <div style={{ marginTop: 4 }}>
-            <DraftMapPreview state={tapMapState} compact height={300} testId="live-map-preview" {...mapTap} />
+            <DraftMapPreview state={tapMapState} compact height={300} testId="live-map-preview" elementBadges={draftBadges.elements} groupBadges={draftBadges.groups} {...mapTap} />
           </div>
           <div style={{ marginTop: 2, fontSize: t.fontSize.xs, color: d.textMuted }}>
             {liveRingLoop ? `Loop ${liveRingLoop.id} is drawn as the ring. ` : ''}Check the picture shows everything.
@@ -844,6 +855,14 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
       <BoundedList title="What we've captured" items={elements} limit={8} renderItem={el => renderElementItem(el, { canEdit: !reviewOpen })} />
       <BoundedList title="Causal links" items={causalLinks} limit={8} renderItem={link => renderLinkItem(link, { canEdit: !reviewOpen })} />
       {loopsSection({ limit: 8 })}
+      {draftThreads.length > 0 && (
+        <div data-testid="draft-collaborator-comments" style={{ marginBottom: t.space.md }}>
+          <strong style={{ fontSize: t.fontSize.sm, color: d.text }}>{`Comments from collaborators${openDraftThreads.length ? ` (${openDraftThreads.length} open)` : ''}`}</strong>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: t.space.sm, marginTop: t.space.xs }}>
+            {(openDraftThreads.length ? openDraftThreads : draftThreads).map(x => <ThreadView key={x.root.id} thread={x} showAnchor />)}
+          </div>
+        </div>
+      )}
       <BoundedList title="Reference modes" items={referenceModes} limit={6} renderItem={renderReferenceMode} />
       <BoundedList title="Goals" items={goals} limit={6} renderItem={g => g.label} />
       <BoundedList title="Assumptions" items={assumptions} limit={6} renderItem={renderAssumption} />
@@ -929,7 +948,7 @@ export default function InterviewDesigner({ model, userId, modelId, onSwitchMode
               </div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', flex: isMobile ? undefined : 1, minWidth: 0, minHeight: isMobile ? 280 : 0, height: isMobile ? 280 : undefined }}>
-              <DraftMapPreview state={previewState} height={isMobile ? 280 : '100%'} />
+              <DraftMapPreview state={previewState} height={isMobile ? 280 : '100%'} elementBadges={draftBadges.elements} groupBadges={draftBadges.groups} />
             </div>
           </div>
           <div style={{ minWidth: 0, overflowY: isMobile ? 'visible' : 'auto', paddingRight: isMobile ? 0 : 4, paddingTop: isMobile ? t.space.md : 0 }}>

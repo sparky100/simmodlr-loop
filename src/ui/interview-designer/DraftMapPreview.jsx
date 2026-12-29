@@ -19,6 +19,11 @@ const clip = (text, max) => {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 };
 
+// Hover text for an open-discussion count on a node or a section chip.
+function badgeTitle(b) {
+  return `${b.count} open discussion${b.count === 1 ? '' : 's'}${b.challenge ? ', including a challenge' : ''}`;
+}
+
 function boxEdge(center, toward, hw, hh) {
   const dx = toward.x - center.x;
   const dy = toward.y - center.y;
@@ -35,7 +40,7 @@ function boxEdge(center, toward, hw, hh) {
 // it, tap another to link them, tap a link's sign to change it, tap empty space
 // to cancel. onNodeTap(id), onSignTap(linkId) and onBackgroundTap() are given
 // only when the host wants the map editable.
-export default function DraftMapPreview({ state: fullState, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null, moveMode = false, onMoveEnd = null, largeText = false }) {
+export default function DraftMapPreview({ state: fullState, height = 420, testId = 'draft-map-preview', compact = false, selectedId = null, selectedLinkId = null, hint = '', hintActions = null, onNodeTap = null, onSignTap = null, onBackgroundTap = null, moveMode = false, onMoveEnd = null, largeText = false, elementBadges = null, groupBadges = null }) {
   const editable = !!(onNodeTap || onSignTap || (moveMode && onMoveEnd));
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -167,6 +172,12 @@ export default function DraftMapPreview({ state: fullState, height = 420, testId
                 style={{ padding: '3px 10px', minHeight: 28, borderRadius: 14, border: `1px solid ${on ? colour : d.border}`, background: on ? `${colour}22` : 'none', color: d.text, fontSize: 12, fontWeight: on ? 700 : 500, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {name && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 4, background: colour }} />}
                 {name || 'All sections'}
+                {name && groupBadges?.[name] && (
+                  <span data-testid={`draft-group-badge-${name}`} title={badgeTitle(groupBadges[name])}
+                    style={{ fontSize: 10, borderRadius: 8, padding: '0 6px', background: `${groupBadges[name].challenge ? d.warning : d.accent}26`, color: groupBadges[name].challenge ? d.warning : d.accent }}>
+                    {groupBadges[name].count} open
+                  </span>
+                )}
               </button>
             );
           })}
@@ -266,6 +277,13 @@ export default function DraftMapPreview({ state: fullState, height = 420, testId
                     {selectedId === el.id && (
                       <rect data-testid="draft-node-selected" x={p.x - hw - 4} y={p.y - hh - 4} width={NODE_WIDTH + 8} height={NODE_HEIGHT + 8} rx={shape.rx + 3}
                         fill="none" stroke={d.accent} strokeWidth={3} pointerEvents="none" />
+                    )}
+                    {elementBadges?.[el.id] && (
+                      <g data-testid={`draft-node-badge-${el.id}`} pointerEvents="none">
+                        <title>{badgeTitle(elementBadges[el.id])}</title>
+                        <circle cx={p.x + hw - 2} cy={p.y - hh + 2} r={largeText ? 12 : 10} fill={elementBadges[el.id].challenge ? d.warning : d.accent} />
+                        <text x={p.x + hw - 2} y={p.y - hh + 2 + (largeText ? 5 : 4)} textAnchor="middle" fontSize={largeText ? 14 : 11} fontWeight={700} fill={d.surface}>{elementBadges[el.id].count}</text>
+                      </g>
                     )}
                     {lines.map((line, i) => (
                       <text key={i} x={p.x} y={p.y + (largeText ? 6 : 4) + (i - (lines.length - 1) / 2) * (largeText ? 21 : 14)} textAnchor="middle" fontSize={largeText ? 19 : 12} fontWeight={600} fill={d.text} fontFamily="inherit">{line}</text>

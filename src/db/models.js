@@ -464,6 +464,15 @@ export async function getLatestInterviewSession(modelId) {
     .maybeSingle();
 }
 
+// The Interview's draft map for a collaborator (migration 028). Returns only
+// the picture (extracted_state) of the latest session, never the transcript;
+// the table itself stays owner-only. data is an array of 0 or 1 rows.
+export async function getSharedInterviewDraft(modelId) {
+  const { data, error } = await supabase.rpc('sd_shared_interview_draft', { p_model_id: modelId });
+  if (error) return { data: null, error };
+  return { data: Array.isArray(data) ? (data[0] || null) : (data || null), error: null };
+}
+
 // The library card's "Interview unfinished" label: every unformalised session
 // of the signed-in owner (RLS keeps this owner-only). The caller decides which
 // have real content, with interviewDraftSummary.

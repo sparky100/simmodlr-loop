@@ -8,7 +8,7 @@ import { MAX_BODY_LENGTH } from '../../db/comments.js';
 // What a thread about one thing looks like, everywhere it appears. Bodies are
 // plain text: React escapes them, and nothing here sets innerHTML.
 
-const CHALLENGEABLE = new Set(['assumption', 'evidence', 'variable', 'causal_link']);
+const CHALLENGEABLE = new Set(['assumption', 'evidence', 'variable', 'causal_link', 'draft_element']);
 
 function who(row, userId) {
   if (row.author_id === userId) return 'You';

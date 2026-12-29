@@ -76,3 +76,23 @@ export function isDetached(thread, model) {
     default: return false; // scenarios and proposals live in their own tables
   }
 }
+
+/**
+ * Open-discussion counts for the Interview's draft map: one entry per element
+ * id and per section name that has an open thread, `{ count, challenge }`.
+ * Resolved threads are not counted, like every other badge.
+ */
+export function draftMapBadges(threads) {
+  const elements = {};
+  const groups = {};
+  for (const th of threads || []) {
+    const { anchor_type: type, anchor_id: id, status, kind } = th.root;
+    if (status !== 'open' || !id) continue;
+    const bucket = type === 'draft_element' ? elements : type === 'draft_group' ? groups : null;
+    if (!bucket) continue;
+    const b = bucket[id] || (bucket[id] = { count: 0, challenge: false });
+    b.count += 1;
+    if (kind === 'challenge') b.challenge = true;
+  }
+  return { elements, groups };
+}
