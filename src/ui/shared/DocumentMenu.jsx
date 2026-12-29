@@ -110,7 +110,7 @@ export default function DocumentMenu({
           ref={popoverRef}
           role="menu"
           style={{
-            position: 'fixed', top: `${pos.top}px`, left: `${pos.left}px`, zIndex: t.zIndex.dropdown,
+            position: 'fixed', top: `${pos.top}px`, left: `${pos.left}px`, zIndex: t.zIndex.modal + 50, // above sheets and dialogs the Report button can sit inside
             minWidth: '220px', maxWidth: '90vw', boxSizing: 'border-box',
             background: d.surfaceAlt, border: `1px solid ${d.border}`, borderRadius: t.radius.md,
             boxShadow: t.shadow.md, padding: '4px', opacity: pos.visible ? 1 : 0,
