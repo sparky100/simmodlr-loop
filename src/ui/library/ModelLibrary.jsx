@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { getModels, getPublicModels, getSharedModels, getCollaboratedModelIds, createModel, deleteModel, duplicateModel, updateModelField, createScenario, getUnformalisedInterviewSessions } from '../../db/models.js';
+import { getModels, getPublicModels, getSharedModels, getCollaboratedModelIds, createModel, deleteModel, duplicateModel, updateModelField, createScenario, getUnformalisedInterviewSessions, createInterviewSession, updateInterviewSession } from '../../db/models.js';
 import { interviewDraftSummary } from '../../llm/interview/draftStatus.js';
 import { splitImportedScenarios } from '../../db/scenarioTransfer.js';
 import { referenceModels } from '../../data/referenceModels.js';
@@ -7,6 +7,7 @@ import { validateModel } from '../../engine/validator.js';
 import { useModelSummaries } from './modelSummaries.js';
 import { formatValidationReport, copyText } from '../../reports/validationReport.js';
 import { xmileToModelJson } from '../../engine/xmile.js';
+import { isLensCausalMap, lensMapToDraft } from '../../llm/interview/lensMapImport.js';
 import { mdlToModelJson } from '../../engine/mdlImport.js';
 import { backfillCausalLinks } from '../shared/equationCausalLinks.js';
 import { prepareNewModelJson } from '../shared/prepareNewModelJson.js';
@@ -315,6 +316,7 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
     reader.onload = async () => {
       try {
         const parsed = JSON.parse(reader.result);
+        if (isLensCausalMap(parsed)) { await createFromLensMap(parsed, file.name.replace(/\.json$/i, '')); return; }
         const { errors, warnings } = validateModel(parsed);
         if (errors.length > 0) { reportValidationFailure(parsed, errors, warnings, file.name.replace(/\.json$/i, '')); return; }
         await createFromJson(parsed, 'visual', newName || parsed.name || file.name.replace(/\.json$/i, ''), newDesc || parsed.description || '');
@@ -323,6 +325,34 @@ export default function ModelLibrary({ userId, userEmail, userName, userAvatar, 
       input.value = '';
     };
     reader.readAsText(file);
+  }
+
+  // A causal map saved from Lens: becomes a new model with an Interview draft
+  // holding the map, opened on the Interview so the person can check it and
+  // carry on to a simulation.
+  async function createFromLensMap(parsed, fallbackName) {
+    const draft = lensMapToDraft(parsed);
+    if (draft.error) { setImportError(draft.error); return; }
+    const name = (newName || draft.name || fallbackName || '').trim();
+    if (!name) { setImportError('Model name is required.'); nameInputRef.current?.focus(); return; }
+    setCreating(true);
+    setImportError('');
+    const { data: model, error: modelError } = await createModel(userId, name, (newDesc || draft.description || '').trim());
+    if (modelError || !model) { setCreating(false); setImportError('Could not create the model. Try again.'); return; }
+    const { data: session, error: sessionError } = await createInterviewSession(model.id, userId, 'causal_mapping');
+    const saved = session && !sessionError
+      ? await updateInterviewSession(session.id, { extracted_state: draft.state })
+      : { error: sessionError || new Error('no session') };
+    setCreating(false);
+    if (saved.error) {
+      setImportError('The model was created but the map could not be added to its Interview. Open the model and try the import again.');
+      return;
+    }
+    setShowCreate(false);
+    setNewName('');
+    setNewDesc('');
+    setCreateMode('start');
+    onOpenModel(model.id, 'interview');
   }
 
   async function handlePasteValidate() {
