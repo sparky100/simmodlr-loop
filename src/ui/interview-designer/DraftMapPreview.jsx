@@ -151,6 +151,9 @@ export default function DraftMapPreview({ state: fullState, height = 420, testId
   });
   const hasOutside = elements.some(el => el.role === 'outside');
   const fill = height === '100%';
+  // A tall map (many concepts) would shrink to a narrow strip if it had to fit
+  // the box height. Let it use the full width at its natural height and scroll.
+  const scrollTall = fill && layout.height > 700;
 
   return (
     <div
@@ -183,14 +186,15 @@ export default function DraftMapPreview({ state: fullState, height = 420, testId
           })}
         </div>
       )}
+      <div data-testid={scrollTall ? 'draft-map-scroll' : undefined} style={scrollTall ? { flex: 1, minHeight: 0, overflowY: 'auto' } : { display: 'contents' }}>
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
         width="100%"
-        height={fill ? '100%' : compact ? undefined : height}
+        height={scrollTall ? undefined : fill ? '100%' : compact ? undefined : height}
         ref={svgRef}
         preserveAspectRatio="xMidYMid meet"
         role="img" aria-label="Causal map preview"
-        style={{ display: 'block', width: '100%', height: fill ? '100%' : compact ? 'auto' : height, flex: fill ? 1 : undefined, minHeight: 0, touchAction: dragging ? 'none' : editable ? 'manipulation' : undefined, userSelect: dragging ? 'none' : undefined }}
+        style={{ display: 'block', width: '100%', height: scrollTall ? 'auto' : fill ? '100%' : compact ? 'auto' : height, flex: fill && !scrollTall ? 1 : undefined, minHeight: 0, touchAction: dragging ? 'none' : editable ? 'manipulation' : undefined, userSelect: dragging ? 'none' : undefined }}
         onClick={editable && onBackgroundTap ? () => onBackgroundTap() : undefined}
       >
         <defs>
@@ -305,6 +309,7 @@ export default function DraftMapPreview({ state: fullState, height = 420, testId
           </g>
         ))}
       </svg>
+      </div>
       {hint && (
         <div data-testid="draft-map-hint" role="status" style={{ padding: '6px 10px', borderTop: `1px solid ${d.border}`, fontSize: 12, color: d.text, background: d.surfaceAlt, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 8px' }}>
           <span style={{ flex: '1 1 160px' }}>{hint}</span>
