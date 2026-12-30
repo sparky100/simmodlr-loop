@@ -1,3 +1,19 @@
+## Import a causal map from Lens
+**Date:** December 2026 | **Status:** Complete when this PR and the Lens PR that adds the button are merged
+
+Lens's Causal map view has a "Build a model in Loop" button that saves a JSON file
+(`format: "lens-causal-map"`, `version: 1`: name, description, `variables` with id and name,
+`causalLinks` with fromId, toId and polarity + or -). In New model, Import JSON now recognises it
+(`isLensCausalMap` in `src/llm/interview/lensMapImport.js`): `lensMapToDraft` checks it and turns it
+into an Interview draft (every variable a stated factor, every link stated; links to missing
+variables are dropped with a warning), `createFromLensMap` in ModelLibrary makes the model with an
+empty body plus a `causal_mapping` Interview session holding that draft, and opens the Interview.
+Nothing is shared between the apps beyond the file. Other versions of the format are refused with a
+message rather than guessed. No MCP change. Tests: `tests/ui/lensMapImport.test.js`,
+`tests/ui/ModelLibrary.lensMapImport.test.jsx`.
+
+---
+
 ## Fit to data: honest search, clearer panel (parts 1 to 4 of 4)
 **Date:** December 2026 | **Status:** Complete when all four PRs (#606, #607, #608, #609) are merged, in that order
 
