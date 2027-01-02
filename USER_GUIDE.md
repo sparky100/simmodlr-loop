@@ -14,8 +14,6 @@ You don't have to build the diagram by hand — the fastest path for a first mod
 
 ## 2. Signing in and starting a model
 
-The sign-in page explains, before you are asked for anything, what Loop is, why an account is needed, what it costs, and what is stored and who can see it. If you arrived by a model link or an import link, it also says why that link needs an account. For a model link it offers the public simulator page (`/s/<id>`), which needs no account if the model has been published.
-
 After signing in, you land on the **Model Library** — a grid of your saved models, a search box, and tag filters, with tabs for **My Models**, **Public Models**, **Shared with me**, **Templates**, and **Recent runs**. If you have no models yet, you'll see *"Start your first model"* with two buttons: **Use a Template** and **Create a Model**.
 
 Click **Create a Model** (or the **+ New Model** button once you have models). A dialog asks for a **Name** (required) and an optional **Description**, then a **START WITH** section with the options below:
